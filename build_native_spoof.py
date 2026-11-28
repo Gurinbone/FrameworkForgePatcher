@@ -6,7 +6,9 @@ of framework.jar and Settings.apk for Xiaomi HyperOS 4 (Android 17, API 37).
 Generates unified .diff patches and SMALI_HOOKS_GUIDE.md.
 """
 
+import argparse
 import difflib
+import importlib.util
 import hashlib
 import os
 import re
@@ -620,9 +622,22 @@ def patch_other_personal_settings_xml(xml_content: str) -> str:
     return xml_content[:insert_pos] + entry + xml_content[insert_pos:]
 
 
-def process_settings():
+def load_notif_fix_module():
+    notif_script = BASE_DIR.parent / "cn-notif-fix/build_notif_fix.py"
+    if not notif_script.is_file():
+        raise FileNotFoundError(f"CN notification fix pipeline not found: {notif_script}")
+    spec = importlib.util.spec_from_file_location("cn_notif_fix_build", str(notif_script))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def process_settings(include_spoof: bool = True, include_notif: bool = False, notif_mod=None):
+    mode_label = " + ".join(
+        ([ "SPOOF UI" ] if include_spoof else []) + ([ "CN NOTIF FIX UI" ] if include_notif else [])
+    )
     print("\n" + "=" * 65)
-    print(">>> [PHASE 2] PATCHING SETTINGS.APK (OPTION B: FULL APKTOOL DECODE & --copy-original)")
+    print(f">>> [PHASE 2] PATCHING SETTINGS.APK ({mode_label})")
     print("=" * 65)
 
     settings_work = WORK_DIR / "settings"
@@ -634,68 +649,74 @@ def process_settings():
     print("\n[*] Decoding stock Settings.apk with apktool...")
     run_cmd(["apktool", "d", "-f", str(SETTINGS_APK), "-o", str(decoded)])
 
-    # 1. Inject device_spoof_pif_settings.xml
-    print("[*] Injecting res/xml/device_spoof_pif_settings.xml...")
-    os.makedirs(decoded / "res/xml", exist_ok=True)
-    shutil.copy2(BASE_DIR / "res/xml/device_spoof_pif_settings.xml", decoded / "res/xml/device_spoof_pif_settings.xml")
+    if include_spoof:
+        # 1. Inject device_spoof_pif_settings.xml
+        print("[*] Injecting res/xml/device_spoof_pif_settings.xml...")
+        os.makedirs(decoded / "res/xml", exist_ok=True)
+        shutil.copy2(BASE_DIR / "res/xml/device_spoof_pif_settings.xml", decoded / "res/xml/device_spoof_pif_settings.xml")
 
-    # 2. Patch res/xml/other_personal_settings.xml
-    print("[*] Injecting Additional Settings entry into other_personal_settings.xml...")
-    ops_xml_file = decoded / "res/xml/other_personal_settings.xml"
-    orig_ops_xml = ops_xml_file.read_text(encoding="utf-8")
-    patched_ops_xml = patch_other_personal_settings_xml(orig_ops_xml)
-    ops_xml_file.write_text(patched_ops_xml, encoding="utf-8")
+        # 2. Patch res/xml/other_personal_settings.xml
+        print("[*] Injecting Additional Settings entry into other_personal_settings.xml...")
+        ops_xml_file = decoded / "res/xml/other_personal_settings.xml"
+        orig_ops_xml = ops_xml_file.read_text(encoding="utf-8")
+        patched_ops_xml = patch_other_personal_settings_xml(orig_ops_xml)
+        ops_xml_file.write_text(patched_ops_xml, encoding="utf-8")
 
-    diff_xml = "".join(difflib.unified_diff(
-        orig_ops_xml.splitlines(True), patched_ops_xml.splitlines(True),
-        fromfile="a/res/xml/other_personal_settings.xml",
-        tofile="b/res/xml/other_personal_settings.xml"
-    ))
+        diff_xml = "".join(difflib.unified_diff(
+            orig_ops_xml.splitlines(True), patched_ops_xml.splitlines(True),
+            fromfile="a/res/xml/other_personal_settings.xml",
+            tofile="b/res/xml/other_personal_settings.xml"
+        ))
 
-    # 3. Inject smali_classes13 (SpoofSettingsFragment HyperOS Native)
-    print("\n[*] Injecting smali_classes13 (SpoofSettingsFragment)...")
-    smali_c13_root = decoded / "smali_classes13"
-    os.makedirs(smali_c13_root / "com/android/settings/spoof", exist_ok=True)
+        # 3. Inject smali_classes13 (SpoofSettingsFragment HyperOS Native)
+        print("\n[*] Injecting smali_classes13 (SpoofSettingsFragment)...")
+        smali_c13_root = decoded / "smali_classes13"
+        os.makedirs(smali_c13_root / "com/android/settings/spoof", exist_ok=True)
 
-    run_cmd([f"cp -r {BASE_DIR}/smali/com/android/settings/spoof/* {smali_c13_root}/com/android/settings/spoof/"], shell=True)
+        run_cmd([f"cp -r {BASE_DIR}/smali/com/android/settings/spoof/* {smali_c13_root}/com/android/settings/spoof/"], shell=True)
 
-    # Sanitize any unicode escapes or invalid const/high16 literals
-    print("[*] Sanitizing smali bytecode...")
-    for root_dir, _, smali_files in os.walk(smali_c13_root):
-        for s_file in smali_files:
-            if s_file.endswith(".smali"):
-                fp = Path(root_dir) / s_file
-                txt = fp.read_text(encoding="utf-8")
-                changed = False
-                if r"\u002d" in txt:
-                    txt = txt.replace(r"\u002d", "-")
-                    changed = True
-                def fix_const_high16(m):
-                    arg = m.group(2)
-                    if arg.startswith("0x") or arg.startswith("-0x") or "x" in arg:
-                        return m.group(0)
-                    try:
-                        val = int(arg)
-                        return f"const/high16 {m.group(1)}, 0x{val:04x}0000"
-                    except ValueError:
-                        return m.group(0)
-                new_txt = re.sub(r"const/high16\s+([vp]\d+),\s*([^\s]+)", fix_const_high16, txt)
-                if new_txt != txt:
-                    txt = new_txt
-                    changed = True
-                if changed:
-                    fp.write_text(txt, encoding="utf-8")
+        # Sanitize any unicode escapes or invalid const/high16 literals
+        print("[*] Sanitizing smali bytecode...")
+        for root_dir, _, smali_files in os.walk(smali_c13_root):
+            for s_file in smali_files:
+                if s_file.endswith(".smali"):
+                    fp = Path(root_dir) / s_file
+                    txt = fp.read_text(encoding="utf-8")
+                    changed = False
+                    if r"\u002d" in txt:
+                        txt = txt.replace(r"\u002d", "-")
+                        changed = True
+                    def fix_const_high16(m):
+                        arg = m.group(2)
+                        if arg.startswith("0x") or arg.startswith("-0x") or "x" in arg:
+                            return m.group(0)
+                        try:
+                            val = int(arg)
+                            return f"const/high16 {m.group(1)}, 0x{val:04x}0000"
+                        except ValueError:
+                            return m.group(0)
+                    new_txt = re.sub(r"const/high16\s+([vp]\d+),\s*([^\s]+)", fix_const_high16, txt)
+                    if new_txt != txt:
+                        txt = new_txt
+                        changed = True
+                    if changed:
+                        fp.write_text(txt, encoding="utf-8")
+
+        settings_diff_path = PATCHES_DIR / "settings_xml.diff"
+        settings_diff_path.write_text(diff_xml, encoding="utf-8")
+        print(f"[+] Saved settings XML diff to {settings_diff_path}")
+
+    if include_notif and notif_mod is not None:
+        notif_diff = notif_mod.apply_notif_settings_to_decoded(decoded)
+        notif_patches_dir = notif_mod.PATCHES_DIR
+        notif_patches_dir.mkdir(parents=True, exist_ok=True)
+        (notif_patches_dir / "settings_notiffix_xml.diff").write_text(notif_diff, encoding="utf-8")
 
     # 4. Recompile Settings.apk with apktool b --copy-original (Preserves Xiaomi signature)
     out_settings = OUT_DIR / "Settings.apk"
     print(f"\n[*] Rebuilding Settings.apk with apktool b --copy-original to {out_settings}...")
     run_cmd(["apktool", "b", "--copy-original", str(decoded), "-o", str(out_settings)])
     print(f"[+] Successfully generated Settings.apk with original Xiaomi signature (Size: {out_settings.stat().st_size / 1024 / 1024:.2f} MB, SHA-256: {sha256_file(out_settings)})")
-
-    # Save settings XML diff
-    settings_diff_path = PATCHES_DIR / "settings_xml.diff"
-    settings_diff_path.write_text(diff_xml, encoding="utf-8")
-    print(f"[+] Saved settings XML diff to {settings_diff_path}")
 
 
 def generate_guide():
@@ -851,67 +872,122 @@ This reference guide documents all framework and Settings.apk modification point
     print(f"[+] Generated {guide_path}")
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Unified Native Spoof (PIF/FLAG_SECURE) & CN Notification Fix Build Pipeline"
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["both", "spoof", "notif"],
+        default="both",
+        help="Components to build & deploy: 'both' (default), 'spoof' (PIF/FLAG_SECURE only), or 'notif' (CN notification fix only)",
+    )
+    parser.add_argument("--spoof-only", action="store_true", help="Alias for --mode spoof")
+    parser.add_argument("--notif-only", action="store_true", help="Alias for --mode notif")
+    args = parser.parse_args()
+    if args.spoof_only and args.notif_only:
+        parser.error("Cannot specify both --spoof-only and --notif-only")
+    if args.spoof_only:
+        args.mode = "spoof"
+    elif args.notif_only:
+        args.mode = "notif"
+    return args
+
+
 def main():
+    args = parse_args()
+    include_spoof = args.mode in ("both", "spoof")
+    include_notif = args.mode in ("both", "notif")
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     PATCHES_DIR.mkdir(parents=True, exist_ok=True)
     WORK_DIR.mkdir(parents=True, exist_ok=True)
 
     print("=" * 65)
-    print("NATIVE SPOOF & PLAY INTEGRITY FIX (PIF) BUILD PIPELINE")
+    print(f"HYPEROS 4 ROM PATCH PIPELINE [MODE: {args.mode.upper()}]")
     print("=" * 65)
 
-    process_framework()
-    process_services()
-    process_settings()
-    generate_guide()
+    notif_mod = None
+    if include_spoof:
+        process_framework()
+        process_services()
+        generate_guide()
+
+    if include_notif:
+        notif_mod = load_notif_fix_module()
+        notif_mod.OUT_DIR.mkdir(parents=True, exist_ok=True)
+        notif_mod.PATCHES_DIR.mkdir(parents=True, exist_ok=True)
+        notif_mod.WORK_DIR.mkdir(parents=True, exist_ok=True)
+        notif_mod.process_miui_services()
+        notif_mod.process_powerkeeper()
+        notif_mod.generate_guide()
+        if notif_mod.WORK_DIR.exists():
+            shutil.rmtree(notif_mod.WORK_DIR)
+
+    process_settings(include_spoof=include_spoof, include_notif=include_notif, notif_mod=notif_mod)
 
     # Deploy to kitchen directories if present
     native_so = OUT_DIR / "libnativespoof.so"
     for target_dir in [Path("/home/jefino9488/MIO-KITCHEN/hos_4dash"), Path("/home/jefino9488/MIO-KITCHEN/hos4_dash")]:
-        fw = target_dir / "system/system/framework/framework.jar"
-        srv = target_dir / "system/system/framework/services.jar"
+        if include_spoof:
+            fw = target_dir / "system/system/framework/framework.jar"
+            srv = target_dir / "system/system/framework/services.jar"
+            lib_dst = target_dir / "system/system/lib64/libnativespoof.so"
+            if fw.parent.exists():
+                shutil.copy2(OUT_DIR / "framework.jar", fw)
+                print(f"[+] Deployed to {fw}")
+            if srv.parent.exists():
+                shutil.copy2(OUT_DIR / "services.jar", srv)
+                print(f"[+] Deployed to {srv}")
+            if native_so.exists() and lib_dst.parent.exists():
+                shutil.copy2(native_so, lib_dst)
+                print(f"[+] Deployed to {lib_dst}")
+                fs_cfg = target_dir / "config/system_fs_config"
+                if fs_cfg.exists():
+                    txt = fs_cfg.read_text(encoding="utf-8")
+                    if "system/system/lib64/libnativespoof.so" not in txt:
+                        fs_cfg.write_text(txt.rstrip("\n") + "\nsystem/system/lib64/libnativespoof.so 0 0 0644\n", encoding="utf-8")
+                        print(f"[+] Added libnativespoof.so to {fs_cfg}")
+                fc_cfg = target_dir / "config/system_file_contexts"
+                if fc_cfg.exists():
+                    txt = fc_cfg.read_text(encoding="utf-8")
+                    additions = []
+                    if "/system/lib64/libnativespoof\\.so" not in txt:
+                        additions.append("/system/lib64/libnativespoof\\.so u:object_r:system_lib_file:s0")
+                    if "/system/system/lib64/libnativespoof\\.so" not in txt:
+                        additions.append("/system/system/lib64/libnativespoof\\.so u:object_r:system_lib_file:s0")
+                    if additions:
+                        fc_cfg.write_text(txt.rstrip("\n") + "\n" + "\n".join(additions) + "\n", encoding="utf-8")
+                        print(f"[+] Added libnativespoof.so to {fc_cfg}")
+
+        if include_notif and notif_mod is not None:
+            ms_dst = target_dir / "system_ext/framework/miui-services.jar"
+            pk_dst = target_dir / "system_ext/app/PowerKeeper/PowerKeeper.apk"
+            if ms_dst.parent.exists():
+                shutil.copy2(notif_mod.OUT_DIR / "miui-services.jar", ms_dst)
+                print(f"[+] Deployed to {ms_dst}")
+            if pk_dst.parent.exists():
+                shutil.copy2(notif_mod.OUT_DIR / "PowerKeeper.apk", pk_dst)
+                print(f"[+] Deployed to {pk_dst}")
+            notif_mod.remove_stale_oat(target_dir)
+
         sett = target_dir / "system_ext/priv-app/Settings/Settings.apk"
-        lib_dst = target_dir / "system/system/lib64/libnativespoof.so"
-        if fw.parent.exists():
-            shutil.copy2(OUT_DIR / "framework.jar", fw)
-            print(f"[+] Deployed to {fw}")
-        if srv.parent.exists():
-            shutil.copy2(OUT_DIR / "services.jar", srv)
-            print(f"[+] Deployed to {srv}")
         if sett.parent.exists():
             shutil.copy2(OUT_DIR / "Settings.apk", sett)
             print(f"[+] Deployed to {sett}")
-        if native_so.exists() and lib_dst.parent.exists():
-            shutil.copy2(native_so, lib_dst)
-            print(f"[+] Deployed to {lib_dst}")
-            fs_cfg = target_dir / "config/system_fs_config"
-            if fs_cfg.exists():
-                txt = fs_cfg.read_text(encoding="utf-8")
-                if "system/system/lib64/libnativespoof.so" not in txt:
-                    fs_cfg.write_text(txt.rstrip("\n") + "\nsystem/system/lib64/libnativespoof.so 0 0 0644\n", encoding="utf-8")
-                    print(f"[+] Added libnativespoof.so to {fs_cfg}")
-            fc_cfg = target_dir / "config/system_file_contexts"
-            if fc_cfg.exists():
-                txt = fc_cfg.read_text(encoding="utf-8")
-                additions = []
-                if "/system/lib64/libnativespoof\\.so" not in txt:
-                    additions.append("/system/lib64/libnativespoof\\.so u:object_r:system_lib_file:s0")
-                if "/system/system/lib64/libnativespoof\\.so" not in txt:
-                    additions.append("/system/system/lib64/libnativespoof\\.so u:object_r:system_lib_file:s0")
-                if additions:
-                    fc_cfg.write_text(txt.rstrip("\n") + "\n" + "\n".join(additions) + "\n", encoding="utf-8")
-                    print(f"[+] Added libnativespoof.so to {fc_cfg}")
 
     # Clean temporary work directory
     shutil.rmtree(WORK_DIR)
 
     print("\n" + "=" * 65)
-    print(">>> PIPELINE EXECUTION COMPLETED 100% SUCCESSFULLY!")
-    print(f">>> Patched framework.jar: {OUT_DIR / 'framework.jar'}")
-    print(f">>> Patched services.jar:  {OUT_DIR / 'services.jar'}")
-    print(f">>> Patched Settings.apk:  {OUT_DIR / 'Settings.apk'}")
-    print(f">>> Smali Patches:         {PATCHES_DIR}")
-    print(f">>> Reference Guide:       {BASE_DIR / 'SMALI_HOOKS_GUIDE.md'}")
+    print(f">>> PIPELINE EXECUTION COMPLETED 100% SUCCESSFULLY! [MODE: {args.mode}]")
+    if include_spoof:
+        print(f">>> Patched framework.jar:     {OUT_DIR / 'framework.jar'}")
+        print(f">>> Patched services.jar:      {OUT_DIR / 'services.jar'}")
+    if include_notif and notif_mod is not None:
+        print(f">>> Patched miui-services.jar: {notif_mod.OUT_DIR / 'miui-services.jar'}")
+        print(f">>> Patched PowerKeeper.apk:   {notif_mod.OUT_DIR / 'PowerKeeper.apk'}")
+    print(f">>> Patched Settings.apk:      {OUT_DIR / 'Settings.apk'}")
     print("=" * 65)
 
 
