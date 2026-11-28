@@ -13,6 +13,7 @@ for:
 import argparse
 import difflib
 import hashlib
+import importlib.util
 import os
 import re
 import shutil
@@ -1131,7 +1132,27 @@ def parse_args():
     parser.add_argument("--output-dir", type=Path, help="Directory to write patched outputs (skips kitchen deploy unless --deploy is passed)")
     parser.add_argument("--no-deploy", action="store_true", help="Skip deploying outputs to hos_4dash/hos4_dash")
     parser.add_argument("--deploy", action="store_true", help="Force deploy to hos_4dash/hos4_dash even with --output-dir")
-    return parser.parse_args()
+    parser.add_argument("--export-module", action="store_true", help="Package patched outputs as a flashable KernelSU/APatch/Magisk module ZIP")
+    parser.add_argument("--pack-only", action="store_true", help="Package existing files in --output-dir (or out/) without rebuilding")
+    parser.add_argument("--module-zip", type=Path, help="Output path for exported module ZIP (implies --export-module)")
+    parser.add_argument("--module-id", default="hyperos_cn_notiffix", help="Module ID in module.prop / kam.toml")
+    parser.add_argument("--module-name", default="HyperOS CN Notification Fix", help="Display name in module.prop / kam.toml")
+    parser.add_argument("--module-version", default="v1.0.0", help="Module version string")
+    parser.add_argument("--module-author", default="jefino9488", help="Module author string")
+    args = parser.parse_args()
+    if args.module_zip is not None or args.pack_only:
+        args.export_module = True
+    return args
+
+
+def _load_module_exporter():
+    mod_path = BASE_DIR.parent / "native-spoof-pif/module_exporter.py"
+    if not mod_path.is_file():
+        raise FileNotFoundError(f"module_exporter.py not found at {mod_path}")
+    spec = importlib.util.spec_from_file_location("module_exporter", str(mod_path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def main():
@@ -1147,21 +1168,23 @@ def main():
         OUT_DIR = args.output_dir.resolve()
         PATCHES_DIR = OUT_DIR / "patches"
 
-    do_deploy = not args.no_deploy and (args.output_dir is None or args.deploy)
+    do_deploy = not args.no_deploy and (args.output_dir is None or args.deploy) and not args.pack_only
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    PATCHES_DIR.mkdir(parents=True, exist_ok=True)
-    WORK_DIR.mkdir(parents=True, exist_ok=True)
+    if not args.pack_only:
+        PATCHES_DIR.mkdir(parents=True, exist_ok=True)
+        WORK_DIR.mkdir(parents=True, exist_ok=True)
 
     print("=" * 65)
     print("CN HYPEROS NOTIFICATION FIX STANDALONE PIPELINE")
     print("=" * 65)
 
-    process_miui_services()
-    process_powerkeeper()
-    process_settings()
-    if args.output_dir is None:
-        generate_guide()
+    if not args.pack_only:
+        process_miui_services()
+        process_powerkeeper()
+        process_settings()
+        if args.output_dir is None:
+            generate_guide()
 
     if do_deploy:
         for target_dir in KITCHEN_TARGETS:
@@ -1181,12 +1204,31 @@ def main():
                 print(f"[+] Deployed to {st_dst}")
             remove_stale_oat(target_dir)
 
-    shutil.rmtree(WORK_DIR)
+    exported_zip = None
+    if args.export_module:
+        mod_zip = args.module_zip.resolve() if args.module_zip is not None else (OUT_DIR / "HyperOS_CN_NotifFix_module.zip")
+        exporter = _load_module_exporter()
+        exported_zip = exporter.export_root_module(
+            source_dir=OUT_DIR,
+            output_zip=mod_zip,
+            mode="notif",
+            module_id=args.module_id,
+            module_name=args.module_name,
+            version=args.module_version,
+            author=args.module_author,
+        )
+        print(f"[+] Exported KernelSU/APatch/Magisk module: {exported_zip} ({exported_zip.stat().st_size / 1024 / 1024:.2f} MB)")
+
+    if WORK_DIR.exists():
+        shutil.rmtree(WORK_DIR)
     print("\n" + "=" * 65)
     print(">>> CN NOTIFICATION FIX PIPELINE COMPLETED SUCCESSFULLY!")
-    print(f">>> Patched miui-services.jar: {OUT_DIR / 'miui-services.jar'}")
-    print(f">>> Patched PowerKeeper.apk:   {OUT_DIR / 'PowerKeeper.apk'}")
-    print(f">>> Patched Settings.apk:      {OUT_DIR / 'Settings.apk'}")
+    if not args.pack_only:
+        print(f">>> Patched miui-services.jar: {OUT_DIR / 'miui-services.jar'}")
+        print(f">>> Patched PowerKeeper.apk:   {OUT_DIR / 'PowerKeeper.apk'}")
+        print(f">>> Patched Settings.apk:      {OUT_DIR / 'Settings.apk'}")
+    if exported_zip is not None:
+        print(f">>> Flashable Root Module:     {exported_zip}")
     print("=" * 65)
 
 
