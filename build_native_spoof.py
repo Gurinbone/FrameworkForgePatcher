@@ -886,6 +886,18 @@ def parse_args():
     )
     parser.add_argument("--spoof-only", action="store_true", help="Alias for --mode spoof")
     parser.add_argument("--notif-only", action="store_true", help="Alias for --mode notif")
+    parser.add_argument(
+        "--input-dir",
+        type=Path,
+        help="Override stock input directory (framework.jar, services.jar, miui-services.jar, PowerKeeper.apk, Settings.apk)",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="Override output directory for patched files (skips hos_4dash/hos4_dash deploy unless --deploy is passed)",
+    )
+    parser.add_argument("--no-deploy", action="store_true", help="Skip deploying outputs to hos_4dash/hos4_dash")
+    parser.add_argument("--deploy", action="store_true", help="Force deploy to hos_4dash/hos4_dash even when --output-dir is set")
     args = parser.parse_args()
     if args.spoof_only and args.notif_only:
         parser.error("Cannot specify both --spoof-only and --notif-only")
@@ -897,9 +909,21 @@ def parse_args():
 
 
 def main():
+    global FRAMEWORK_JAR, SERVICES_JAR, SETTINGS_APK, OUT_DIR, PATCHES_DIR
     args = parse_args()
     include_spoof = args.mode in ("both", "spoof")
     include_notif = args.mode in ("both", "notif")
+
+    if args.input_dir is not None:
+        in_dir = args.input_dir.resolve()
+        FRAMEWORK_JAR = in_dir / "framework.jar"
+        SERVICES_JAR = in_dir / "services.jar"
+        SETTINGS_APK = in_dir / "Settings.apk"
+    if args.output_dir is not None:
+        OUT_DIR = args.output_dir.resolve()
+        PATCHES_DIR = OUT_DIR / "patches"
+
+    do_deploy = not args.no_deploy and (args.output_dir is None or args.deploy)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     PATCHES_DIR.mkdir(parents=True, exist_ok=True)
@@ -908,75 +932,96 @@ def main():
     print("=" * 65)
     print(f"HYPEROS 4 ROM PATCH PIPELINE [MODE: {args.mode.upper()}]")
     print("=" * 65)
+    if args.input_dir is not None:
+        print(f"[*] Custom input dir : {args.input_dir.resolve()}")
+    if args.output_dir is not None:
+        print(f"[*] Custom output dir: {OUT_DIR}")
 
     notif_mod = None
     if include_spoof:
         process_framework()
         process_services()
-        generate_guide()
+        if args.output_dir is None:
+            generate_guide()
 
     if include_notif:
         notif_mod = load_notif_fix_module()
+        if args.input_dir is not None:
+            in_dir = args.input_dir.resolve()
+            notif_mod.MIUI_SERVICES_JAR = in_dir / "miui-services.jar"
+            notif_mod.POWERKEEPER_APK = in_dir / "PowerKeeper.apk"
+            notif_mod.SETTINGS_APK = in_dir / "Settings.apk"
+            notif_mod.SETTINGS_EXPLICIT = True
+        if args.output_dir is not None:
+            notif_mod.OUT_DIR = OUT_DIR
+            notif_mod.PATCHES_DIR = OUT_DIR / "patches"
         notif_mod.OUT_DIR.mkdir(parents=True, exist_ok=True)
         notif_mod.PATCHES_DIR.mkdir(parents=True, exist_ok=True)
         notif_mod.WORK_DIR.mkdir(parents=True, exist_ok=True)
         notif_mod.process_miui_services()
         notif_mod.process_powerkeeper()
-        notif_mod.generate_guide()
+        if args.output_dir is None:
+            notif_mod.generate_guide()
         if notif_mod.WORK_DIR.exists():
             shutil.rmtree(notif_mod.WORK_DIR)
 
     process_settings(include_spoof=include_spoof, include_notif=include_notif, notif_mod=notif_mod)
 
+    native_so_src = BASE_DIR / "out/libnativespoof.so"
+    if include_spoof and native_so_src.exists() and (OUT_DIR / "libnativespoof.so") != native_so_src:
+        shutil.copy2(native_so_src, OUT_DIR / "libnativespoof.so")
+        print(f"[+] Copied libnativespoof.so -> {OUT_DIR / 'libnativespoof.so'}")
+
     # Deploy to kitchen directories if present
     native_so = OUT_DIR / "libnativespoof.so"
-    for target_dir in [Path("/home/jefino9488/MIO-KITCHEN/hos_4dash"), Path("/home/jefino9488/MIO-KITCHEN/hos4_dash")]:
-        if include_spoof:
-            fw = target_dir / "system/system/framework/framework.jar"
-            srv = target_dir / "system/system/framework/services.jar"
-            lib_dst = target_dir / "system/system/lib64/libnativespoof.so"
-            if fw.parent.exists():
-                shutil.copy2(OUT_DIR / "framework.jar", fw)
-                print(f"[+] Deployed to {fw}")
-            if srv.parent.exists():
-                shutil.copy2(OUT_DIR / "services.jar", srv)
-                print(f"[+] Deployed to {srv}")
-            if native_so.exists() and lib_dst.parent.exists():
-                shutil.copy2(native_so, lib_dst)
-                print(f"[+] Deployed to {lib_dst}")
-                fs_cfg = target_dir / "config/system_fs_config"
-                if fs_cfg.exists():
-                    txt = fs_cfg.read_text(encoding="utf-8")
-                    if "system/system/lib64/libnativespoof.so" not in txt:
-                        fs_cfg.write_text(txt.rstrip("\n") + "\nsystem/system/lib64/libnativespoof.so 0 0 0644\n", encoding="utf-8")
-                        print(f"[+] Added libnativespoof.so to {fs_cfg}")
-                fc_cfg = target_dir / "config/system_file_contexts"
-                if fc_cfg.exists():
-                    txt = fc_cfg.read_text(encoding="utf-8")
-                    additions = []
-                    if "/system/lib64/libnativespoof\\.so" not in txt:
-                        additions.append("/system/lib64/libnativespoof\\.so u:object_r:system_lib_file:s0")
-                    if "/system/system/lib64/libnativespoof\\.so" not in txt:
-                        additions.append("/system/system/lib64/libnativespoof\\.so u:object_r:system_lib_file:s0")
-                    if additions:
-                        fc_cfg.write_text(txt.rstrip("\n") + "\n" + "\n".join(additions) + "\n", encoding="utf-8")
-                        print(f"[+] Added libnativespoof.so to {fc_cfg}")
+    if do_deploy:
+        for target_dir in [Path("/home/jefino9488/MIO-KITCHEN/hos_4dash"), Path("/home/jefino9488/MIO-KITCHEN/hos4_dash")]:
+            if include_spoof:
+                fw = target_dir / "system/system/framework/framework.jar"
+                srv = target_dir / "system/system/framework/services.jar"
+                lib_dst = target_dir / "system/system/lib64/libnativespoof.so"
+                if fw.parent.exists():
+                    shutil.copy2(OUT_DIR / "framework.jar", fw)
+                    print(f"[+] Deployed to {fw}")
+                if srv.parent.exists():
+                    shutil.copy2(OUT_DIR / "services.jar", srv)
+                    print(f"[+] Deployed to {srv}")
+                if native_so.exists() and lib_dst.parent.exists():
+                    shutil.copy2(native_so, lib_dst)
+                    print(f"[+] Deployed to {lib_dst}")
+                    fs_cfg = target_dir / "config/system_fs_config"
+                    if fs_cfg.exists():
+                        txt = fs_cfg.read_text(encoding="utf-8")
+                        if "system/system/lib64/libnativespoof.so" not in txt:
+                            fs_cfg.write_text(txt.rstrip("\n") + "\nsystem/system/lib64/libnativespoof.so 0 0 0644\n", encoding="utf-8")
+                            print(f"[+] Added libnativespoof.so to {fs_cfg}")
+                    fc_cfg = target_dir / "config/system_file_contexts"
+                    if fc_cfg.exists():
+                        txt = fc_cfg.read_text(encoding="utf-8")
+                        additions = []
+                        if "/system/lib64/libnativespoof\\.so" not in txt:
+                            additions.append("/system/lib64/libnativespoof\\.so u:object_r:system_lib_file:s0")
+                        if "/system/system/lib64/libnativespoof\\.so" not in txt:
+                            additions.append("/system/system/lib64/libnativespoof\\.so u:object_r:system_lib_file:s0")
+                        if additions:
+                            fc_cfg.write_text(txt.rstrip("\n") + "\n" + "\n".join(additions) + "\n", encoding="utf-8")
+                            print(f"[+] Added libnativespoof.so to {fc_cfg}")
 
-        if include_notif and notif_mod is not None:
-            ms_dst = target_dir / "system_ext/framework/miui-services.jar"
-            pk_dst = target_dir / "system_ext/app/PowerKeeper/PowerKeeper.apk"
-            if ms_dst.parent.exists():
-                shutil.copy2(notif_mod.OUT_DIR / "miui-services.jar", ms_dst)
-                print(f"[+] Deployed to {ms_dst}")
-            if pk_dst.parent.exists():
-                shutil.copy2(notif_mod.OUT_DIR / "PowerKeeper.apk", pk_dst)
-                print(f"[+] Deployed to {pk_dst}")
-            notif_mod.remove_stale_oat(target_dir)
+            if include_notif and notif_mod is not None:
+                ms_dst = target_dir / "system_ext/framework/miui-services.jar"
+                pk_dst = target_dir / "system_ext/app/PowerKeeper/PowerKeeper.apk"
+                if ms_dst.parent.exists():
+                    shutil.copy2(notif_mod.OUT_DIR / "miui-services.jar", ms_dst)
+                    print(f"[+] Deployed to {ms_dst}")
+                if pk_dst.parent.exists():
+                    shutil.copy2(notif_mod.OUT_DIR / "PowerKeeper.apk", pk_dst)
+                    print(f"[+] Deployed to {pk_dst}")
+                notif_mod.remove_stale_oat(target_dir)
 
-        sett = target_dir / "system_ext/priv-app/Settings/Settings.apk"
-        if sett.parent.exists():
-            shutil.copy2(OUT_DIR / "Settings.apk", sett)
-            print(f"[+] Deployed to {sett}")
+            sett = target_dir / "system_ext/priv-app/Settings/Settings.apk"
+            if sett.parent.exists():
+                shutil.copy2(OUT_DIR / "Settings.apk", sett)
+                print(f"[+] Deployed to {sett}")
 
     # Clean temporary work directory
     shutil.rmtree(WORK_DIR)
