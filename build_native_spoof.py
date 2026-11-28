@@ -119,10 +119,63 @@ def patch_activity_thread(content: str) -> str:
     m = pattern.search(content)
     if not m:
         raise ValueError("Could not find mBoundApplication assignment anchor in ActivityThread.smali")
-    
+
     reg = m.group(2)
     hook = f"\n\n    # --- Native Spoof Hook ---\n    invoke-static {{{reg}}}, Landroid/security/spoof/NativeSpoofHook;->init(Ljava/lang/Object;)V\n    # -------------------------"
     return content[:m.end()] + hook + content[m.end():]
+
+
+def _inject_after_prologue(content: str, method_sig: str, hook_smali: str, desc: str, min_locals: int = 2) -> str:
+    idx = content.find(method_sig)
+    if idx == -1:
+        raise ValueError(f"Could not find {method_sig} ({desc})")
+    end_idx = content.find(".end method", idx)
+    if end_idx == -1:
+        raise ValueError(f"Missing .end method for {method_sig} ({desc})")
+    body = content[idx:end_idx]
+    loc_m = re.search(r"\.locals\s+(\d+)", body)
+    if not loc_m:
+        raise ValueError(f"Missing .locals in {method_sig} ({desc})")
+    if int(loc_m.group(1)) < min_locals:
+        body = body[:loc_m.start(1)] + str(min_locals) + body[loc_m.end(1):]
+        loc_m = re.search(r"\.locals\s+(\d+)", body)
+
+    insert_pos = loc_m.end()
+    offset = 0
+    in_annot = False
+    for ln in body[insert_pos:].splitlines(keepends=True):
+        s = ln.strip()
+        if s.startswith(".annotation"):
+            in_annot = True
+            offset += len(ln)
+            continue
+        if in_annot:
+            offset += len(ln)
+            if s == ".end annotation":
+                in_annot = False
+            continue
+        if s == "" or s.startswith((".param", ".line", ".local")):
+            offset += len(ln)
+            continue
+        break
+    pos = insert_pos + offset
+    new_body = body[:pos] + hook_smali + body[pos:]
+    return content[:idx] + new_body + content[end_idx:]
+
+
+def patch_disable_secure_param(content: str, method_sig: str, param_reg: str, override_val: str, label_tag: str, desc: str) -> str:
+    hook = (
+        "\n    # --- Native Spoof Disable Secure Window Override ---\n"
+        '    const-string v0, "persist.sys.spoof.disable_secure_window"\n\n'
+        "    const/4 v1, 0x0\n\n"
+        "    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z\n\n"
+        "    move-result v0\n\n"
+        f"    if-eqz v0, :cond_{label_tag}\n\n"
+        f"    const/4 {param_reg}, {override_val}\n\n"
+        f"    :cond_{label_tag}\n"
+        "    # -------------------------------------------------\n"
+    )
+    return _inject_after_prologue(content, method_sig, hook, desc, min_locals=2)
 
 
 def patch_application_package_manager(content: str) -> str:
@@ -353,6 +406,56 @@ def patch_window_manager_service(content: str) -> str:
     return content[:idx] + new_body + content[end_idx:]
 
 
+def patch_miui_wms_impl(content: str) -> str:
+    # 1. lambda$notAllowCaptureDisplay$14 -> return false when disable_secure_window=true
+    hook_cap = (
+        "\n    # --- Native Spoof Disable Secure Capture Bypass ---\n"
+        '    const-string v0, "persist.sys.spoof.disable_secure_window"\n\n'
+        "    const/4 v1, 0x0\n\n"
+        "    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z\n\n"
+        "    move-result v0\n\n"
+        "    if-eqz v0, :cond_spoof_miui_cap_continue\n\n"
+        "    const/4 v0, 0x0\n\n"
+        "    return v0\n\n"
+        "    :cond_spoof_miui_cap_continue\n"
+        "    # --------------------------------------------------\n"
+    )
+    content = _inject_after_prologue(
+        content,
+        ".method private synthetic lambda$notAllowCaptureDisplay$14(Lcom/android/server/wm/WindowState;)Z",
+        hook_cap,
+        "WindowManagerServiceImpl.lambda$notAllowCaptureDisplay$14",
+        min_locals=2,
+    )
+
+    # 2. onSecureChangedListener -> suppress hasSecure=true notification for screen recorder / cast
+    sig = ".method public onSecureChangedListener(Lcom/android/server/wm/WindowState;Z)V"
+    idx = content.find(sig)
+    if idx == -1:
+        raise ValueError("Could not find onSecureChangedListener in WindowManagerServiceImpl.smali")
+    end_idx = content.find(".end method", idx)
+    body = content[idx:end_idx]
+    anchor = (
+        "    :goto_0\n"
+        "    iget-object v3, p1, Lcom/android/server/wm/WindowState;->mActivityRecord:Lcom/android/server/wm/ActivityRecord;"
+    )
+    if anchor not in body:
+        raise ValueError("Could not find hasSecure anchor in WindowManagerServiceImpl.onSecureChangedListener")
+    repl = (
+        "    :goto_0\n"
+        "    if-eqz v0, :cond_spoof_miui_sec_done\n\n"
+        '    const-string v3, "persist.sys.spoof.disable_secure_window"\n\n'
+        "    invoke-static {v3, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z\n\n"
+        "    move-result v3\n\n"
+        "    if-eqz v3, :cond_spoof_miui_sec_done\n\n"
+        "    const/4 v0, 0x0\n\n"
+        "    :cond_spoof_miui_sec_done\n"
+        "    iget-object v3, p1, Lcom/android/server/wm/WindowState;->mActivityRecord:Lcom/android/server/wm/ActivityRecord;"
+    )
+    body = body.replace(anchor, repl, 1)
+    return content[:idx] + body + content[end_idx:]
+
+
 # ==========================================
 # 2. SETTINGS SMALI HOOK LOGIC
 # ==========================================
@@ -508,7 +611,86 @@ def process_framework():
     assemble_smali(smali_c3, unpacked / "classes3.dex")
     print(f"[+] Patched classes3.dex: {sha256_file(unpacked / 'classes3.dex')}")
 
-    # 3. Append NativeSpoofHook as classes7.dex
+    # 3. Disassemble & patch classes4.dex + classes5.dex (SurfaceView, SurfaceControl, ScreenCapture FLAG_SECURE)
+    print("\n[*] Disassembling classes4.dex (SurfaceView / SurfaceControl FLAG_SECURE)...")
+    smali_c4 = fw_work / "smali_classes4"
+    disassemble_dex(unpacked / "classes4.dex", smali_c4)
+
+    sv_file = smali_c4 / "smali/android/view/SurfaceView.smali"
+    orig_sv = sv_file.read_text(encoding="utf-8")
+    patched_sv = patch_disable_secure_param(
+        orig_sv, ".method public whitelist setSecure(Z)V", "p1", "0x0", "spoof_sv_sec", "SurfaceView.setSecure"
+    )
+    sv_file.write_text(patched_sv, encoding="utf-8")
+
+    scb_file = smali_c4 / "smali/android/view/SurfaceControl$Builder.smali"
+    orig_scb = scb_file.read_text(encoding="utf-8")
+    patched_scb = patch_disable_secure_param(
+        orig_scb,
+        ".method public greylist-max-o setSecure(Z)Landroid/view/SurfaceControl$Builder;",
+        "p1",
+        "0x0",
+        "spoof_scb_sec",
+        "SurfaceControl$Builder.setSecure",
+    )
+    scb_file.write_text(patched_scb, encoding="utf-8")
+
+    sct_file = smali_c4 / "smali/android/view/SurfaceControl$Transaction.smali"
+    orig_sct = sct_file.read_text(encoding="utf-8")
+    patched_sct = patch_disable_secure_param(
+        orig_sct,
+        ".method public greylist-max-o setSecure(Landroid/view/SurfaceControl;Z)Landroid/view/SurfaceControl$Transaction;",
+        "p2",
+        "0x0",
+        "spoof_sct_sec",
+        "SurfaceControl$Transaction.setSecure",
+    )
+    sct_file.write_text(patched_sct, encoding="utf-8")
+
+    diff_sv = "".join(difflib.unified_diff(orig_sv.splitlines(True), patched_sv.splitlines(True), fromfile="a/android/view/SurfaceView.smali", tofile="b/android/view/SurfaceView.smali"))
+    diff_scb = "".join(difflib.unified_diff(orig_scb.splitlines(True), patched_scb.splitlines(True), fromfile="a/android/view/SurfaceControl$Builder.smali", tofile="b/android/view/SurfaceControl$Builder.smali"))
+    diff_sct = "".join(difflib.unified_diff(orig_sct.splitlines(True), patched_sct.splitlines(True), fromfile="a/android/view/SurfaceControl$Transaction.smali", tofile="b/android/view/SurfaceControl$Transaction.smali"))
+
+    print("[*] Reassembling classes4.dex...")
+    assemble_smali(smali_c4, unpacked / "classes4.dex")
+    print(f"[+] Patched classes4.dex: {sha256_file(unpacked / 'classes4.dex')}")
+
+    print("\n[*] Disassembling classes5.dex (ScreenCapture policy bypass)...")
+    smali_c5 = fw_work / "smali_classes5"
+    disassemble_dex(unpacked / "classes5.dex", smali_c5)
+
+    sci_file = smali_c5 / "smali/android/window/ScreenCaptureInternal$CaptureArgs$Builder.smali"
+    orig_sci = sci_file.read_text(encoding="utf-8")
+    patched_sci = patch_disable_secure_param(
+        orig_sci,
+        ".method public blacklist setSecureContentPolicy(I)Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder;",
+        "p1",
+        "0x1",
+        "spoof_sci_pol",
+        "ScreenCaptureInternal$CaptureArgs$Builder.setSecureContentPolicy",
+    )
+    sci_file.write_text(patched_sci, encoding="utf-8")
+
+    scp_file = smali_c5 / "smali/android/window/ScreenCapture$ScreenCaptureParams$Builder.smali"
+    orig_scp = scp_file.read_text(encoding="utf-8")
+    patched_scp = patch_disable_secure_param(
+        orig_scp,
+        ".method public blacklist setSecureContentPolicy(I)Landroid/window/ScreenCapture$ScreenCaptureParams$Builder;",
+        "p1",
+        "0x1",
+        "spoof_scp_pol",
+        "ScreenCapture$ScreenCaptureParams$Builder.setSecureContentPolicy",
+    )
+    scp_file.write_text(patched_scp, encoding="utf-8")
+
+    diff_sci = "".join(difflib.unified_diff(orig_sci.splitlines(True), patched_sci.splitlines(True), fromfile="a/android/window/ScreenCaptureInternal$CaptureArgs$Builder.smali", tofile="b/android/window/ScreenCaptureInternal$CaptureArgs$Builder.smali"))
+    diff_scp = "".join(difflib.unified_diff(orig_scp.splitlines(True), patched_scp.splitlines(True), fromfile="a/android/window/ScreenCapture$ScreenCaptureParams$Builder.smali", tofile="b/android/window/ScreenCapture$ScreenCaptureParams$Builder.smali"))
+
+    print("[*] Reassembling classes5.dex...")
+    assemble_smali(smali_c5, unpacked / "classes5.dex")
+    print(f"[+] Patched classes5.dex: {sha256_file(unpacked / 'classes5.dex')}")
+
+    # 4. Append NativeSpoofHook as classes7.dex
     print("\n[*] Assembling NativeSpoofHook payload as classes7.dex...")
     payload_dex = BASE_DIR / "bin/classes.dex"
     if not payload_dex.exists():
@@ -516,15 +698,15 @@ def process_framework():
     shutil.copyfile(payload_dex, unpacked / "classes7.dex")
     print(f"[+] Injected classes7.dex: {sha256_file(unpacked / 'classes7.dex')}")
 
-    # 4. Verify untouched DEXes
+    # 5. Verify untouched DEXes
     print("\n[*] Verifying untouched DEX splits...")
-    untouched = ["classes2.dex", "classes4.dex", "classes5.dex", "classes6.dex"]
+    untouched = ["classes2.dex", "classes6.dex"]
     for u in untouched:
         curr = sha256_file(unpacked / u)
         assert curr == stock_hashes[u], f"Hash mismatch on untouched {u}!"
         print(f"    [OK] {u} untouched: {curr}")
 
-    # 5. Repackage framework.jar
+    # 6. Repackage framework.jar
     out_fw = OUT_DIR / "framework.jar"
     print(f"\n[*] Packaging patched framework JAR to {out_fw}...")
     repack_archive(unpacked, FRAMEWORK_JAR, out_fw)
@@ -532,7 +714,7 @@ def process_framework():
 
     # Save framework diffs
     fw_diff_path = PATCHES_DIR / "framework_hooks.diff"
-    fw_diff_path.write_text(diff_at + diff_apm + diff_build + diff_bver + diff_ks + diff_sp, encoding="utf-8")
+    fw_diff_path.write_text(diff_at + diff_apm + diff_build + diff_bver + diff_ks + diff_sp + diff_sv + diff_scb + diff_sct + diff_sci + diff_scp, encoding="utf-8")
     print(f"[+] Saved framework diff to {fw_diff_path}")
 
 
@@ -560,18 +742,29 @@ def process_services():
     smali_c4 = srv_work / "smali_classes4"
     disassemble_dex(unpacked / "classes4.dex", smali_c4)
 
-    # 1a. Patch WindowState.smali
+    # 1a. Patch WindowState.smali (isSecureLocked + setSecureLocked)
     ws_file = smali_c4 / "smali/com/android/server/wm/WindowState.smali"
-    print(f"[*] Patching {ws_file.name} (isSecureLocked)...")
+    print(f"[*] Patching {ws_file.name} (isSecureLocked, setSecureLocked)...")
     orig_ws = ws_file.read_text(encoding="utf-8")
     patched_ws = patch_window_state(orig_ws)
+    patched_ws = patch_disable_secure_param(
+        patched_ws, ".method setSecureLocked(Z)V", "p1", "0x0", "spoof_ws_set_sec", "WindowState.setSecureLocked"
+    )
     ws_file.write_text(patched_ws, encoding="utf-8")
 
-    # 1b. Patch WindowManagerService.smali
+    # 1b. Patch WindowManagerService.smali (getDisableSecureWindows + getCaptureArgs)
     wms_file = smali_c4 / "smali/com/android/server/wm/WindowManagerService.smali"
-    print(f"[*] Patching {wms_file.name} (getDisableSecureWindows)...")
+    print(f"[*] Patching {wms_file.name} (getDisableSecureWindows, getCaptureArgs)...")
     orig_wms = wms_file.read_text(encoding="utf-8")
     patched_wms = patch_window_manager_service(orig_wms)
+    patched_wms = patch_disable_secure_param(
+        patched_wms,
+        ".method getCaptureArgs(ILandroid/window/ScreenCaptureInternal$CaptureArgs;I)Landroid/window/ScreenCaptureInternal$LayerCaptureArgs;",
+        "p3",
+        "0x0",
+        "spoof_wms_cap_err",
+        "WindowManagerService.getCaptureArgs",
+    )
     wms_file.write_text(patched_wms, encoding="utf-8")
 
     # Record diffs
@@ -607,6 +800,100 @@ def process_services():
     srv_diff_path = PATCHES_DIR / "services_hooks.diff"
     srv_diff_path.write_text(diff_ws + diff_wms, encoding="utf-8")
     print(f"[+] Saved services diff to {srv_diff_path}")
+
+
+def patch_miui_wms_impl(content: str) -> str:
+    # 1. lambda$notAllowCaptureDisplay$14 -> return false when disable_secure_window=true
+    hook_cap = (
+        "\n    # --- Native Spoof Disable Secure Capture Bypass ---\n"
+        '    const-string v0, "persist.sys.spoof.disable_secure_window"\n\n'
+        "    const/4 v1, 0x0\n\n"
+        "    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z\n\n"
+        "    move-result v0\n\n"
+        "    if-eqz v0, :cond_spoof_miui_cap_continue\n\n"
+        "    const/4 v0, 0x0\n\n"
+        "    return v0\n\n"
+        "    :cond_spoof_miui_cap_continue\n"
+        "    # --------------------------------------------------\n"
+    )
+    content = _inject_after_prologue(
+        content,
+        ".method private synthetic lambda$notAllowCaptureDisplay$14(Lcom/android/server/wm/WindowState;)Z",
+        hook_cap,
+        "WindowManagerServiceImpl.lambda$notAllowCaptureDisplay$14",
+        min_locals=2,
+    )
+
+    # 2. onSecureChangedListener -> suppress hasSecure=true notification for screen recorder / cast
+    sig = ".method public onSecureChangedListener(Lcom/android/server/wm/WindowState;Z)V"
+    idx = content.find(sig)
+    if idx == -1:
+        raise ValueError("Could not find onSecureChangedListener in WindowManagerServiceImpl.smali")
+    end_idx = content.find(".end method", idx)
+    body = content[idx:end_idx]
+    anchor = (
+        "    :goto_0\n"
+        "    iget-object v3, p1, Lcom/android/server/wm/WindowState;->mActivityRecord:Lcom/android/server/wm/ActivityRecord;"
+    )
+    if anchor not in body:
+        raise ValueError("Could not find hasSecure anchor in WindowManagerServiceImpl.onSecureChangedListener")
+    repl = (
+        "    :goto_0\n"
+        "    if-eqz v0, :cond_spoof_miui_sec_done\n\n"
+        '    const-string v3, "persist.sys.spoof.disable_secure_window"\n\n'
+        "    invoke-static {v3, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z\n\n"
+        "    move-result v3\n\n"
+        "    if-eqz v3, :cond_spoof_miui_sec_done\n\n"
+        "    const/4 v0, 0x0\n\n"
+        "    :cond_spoof_miui_sec_done\n"
+        "    iget-object v3, p1, Lcom/android/server/wm/WindowState;->mActivityRecord:Lcom/android/server/wm/ActivityRecord;"
+    )
+    body = body.replace(anchor, repl, 1)
+    return content[:idx] + body + content[end_idx:]
+
+
+def process_miui_services_secure(miui_in: Path, miui_out: Path):
+    print("\n" + "=" * 65)
+    print(">>> [PHASE 1C] PATCHING MIUI-SERVICES.JAR (HYPEROS CAPTURE BYPASS)")
+    print("=" * 65)
+
+    ms_work = WORK_DIR / "miui_services_secure"
+    if ms_work.exists():
+        shutil.rmtree(ms_work)
+    ms_work.mkdir(parents=True, exist_ok=True)
+
+    unpacked = ms_work / "unpacked"
+    with zipfile.ZipFile(miui_in, "r") as zf:
+        zf.extractall(unpacked)
+
+    c2_hash = sha256_file(unpacked / "classes2.dex")
+    smali_c1 = ms_work / "smali_c1"
+    disassemble_dex(unpacked / "classes.dex", smali_c1)
+
+    wms_impl = smali_c1 / "smali/com/android/server/wm/WindowManagerServiceImpl.smali"
+    print(f"[*] Patching {wms_impl.name} (notAllowCaptureDisplay, onSecureChangedListener)...")
+    orig = wms_impl.read_text(encoding="utf-8")
+    patched = patch_miui_wms_impl(orig)
+    wms_impl.write_text(patched, encoding="utf-8")
+
+    diff_txt = "".join(difflib.unified_diff(
+        orig.splitlines(True), patched.splitlines(True),
+        fromfile="a/com/android/server/wm/WindowManagerServiceImpl.smali",
+        tofile="b/com/android/server/wm/WindowManagerServiceImpl.smali",
+    ))
+
+    assemble_smali(smali_c1, unpacked / "classes.dex")
+    assert sha256_file(unpacked / "classes2.dex") == c2_hash, "classes2.dex mismatch!"
+
+    tmp_out = ms_work / "miui-services.jar"
+    repack_archive(unpacked, miui_in, tmp_out)
+    miui_out.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(tmp_out, miui_out)
+    print(f"[+] Patched miui-services.jar (SHA-256: {sha256_file(miui_out)})")
+
+    diff_path = PATCHES_DIR / "miui_services_secure_hooks.diff"
+    diff_path.write_text(diff_txt, encoding="utf-8")
+    print(f"[+] Saved miui-services secure diff to {diff_path}")
 
 
 def patch_other_personal_settings_xml(xml_content: str) -> str:
@@ -960,6 +1247,7 @@ def main():
         print(f"[*] Custom output dir: {OUT_DIR}")
 
     notif_mod = None
+    miui_services_patched_out = None
     if not args.pack_only:
         if include_spoof:
             process_framework()
@@ -987,6 +1275,17 @@ def main():
                 notif_mod.generate_guide()
             if notif_mod.WORK_DIR.exists():
                 shutil.rmtree(notif_mod.WORK_DIR)
+            miui_services_patched_out = notif_mod.OUT_DIR / "miui-services.jar"
+
+        if include_spoof:
+            # Layer HyperOS WindowManagerServiceImpl capture/secure-listener bypass onto miui-services.jar
+            if miui_services_patched_out is not None and miui_services_patched_out.is_file():
+                process_miui_services_secure(miui_services_patched_out, miui_services_patched_out)
+            else:
+                ms_src = (args.input_dir.resolve() / "miui-services.jar") if args.input_dir is not None else (BASE_DIR.parent / "cn-notif-fix/rom_targets/miui-services.jar")
+                if ms_src.is_file():
+                    miui_services_patched_out = OUT_DIR / "miui-services.jar"
+                    process_miui_services_secure(ms_src, miui_services_patched_out)
 
         process_settings(include_spoof=include_spoof, include_notif=include_notif, notif_mod=notif_mod)
 
@@ -1040,6 +1339,11 @@ def main():
                     shutil.copy2(notif_mod.OUT_DIR / "PowerKeeper.apk", pk_dst)
                     print(f"[+] Deployed to {pk_dst}")
                 notif_mod.remove_stale_oat(target_dir)
+            elif include_spoof and miui_services_patched_out is not None and miui_services_patched_out.is_file():
+                ms_dst = target_dir / "system_ext/framework/miui-services.jar"
+                if ms_dst.parent.exists():
+                    shutil.copy2(miui_services_patched_out, ms_dst)
+                    print(f"[+] Deployed to {ms_dst}")
 
             sett = target_dir / "system_ext/priv-app/Settings/Settings.apk"
             if sett.parent.exists():
