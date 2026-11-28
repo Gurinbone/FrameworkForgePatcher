@@ -1,0 +1,42 @@
+--- a/com/android/server/wm/WindowState.smali
++++ b/com/android/server/wm/WindowState.smali
+@@ -17526,6 +17526,17 @@
+ 
+ .method isSecureLocked()Z
+     .locals 5
++
++    # --- Native Spoof Disable Secure Window Hook ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++    const/4 v1, 0x0
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++    move-result v0
++    if-eqz v0, :cond_spoof_secure_continue
++    const/4 v0, 0x0
++    return v0
++    :cond_spoof_secure_continue
++    # -----------------------------------------------
+ 
+     .line 2351
+     iget-object v0, p0, Lcom/android/server/wm/WindowState;->mWmService:Lcom/android/server/wm/WindowManagerService;
+--- a/com/android/server/wm/WindowManagerService.smali
++++ b/com/android/server/wm/WindowManagerService.smali
+@@ -29439,7 +29439,18 @@
+ .end method
+ 
+ .method getDisableSecureWindows()Z
+-    .locals 1
++    .locals 2
++
++    # --- Native Spoof Disable Secure Window Hook ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++    const/4 v1, 0x0
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++    move-result v0
++    if-eqz v0, :cond_spoof_wms_continue
++    const/4 v0, 0x1
++    return v0
++    :cond_spoof_wms_continue
++    # -----------------------------------------------
+ 
+     .line 13503
+     iget-boolean v0, p0, Lcom/android/server/wm/WindowManagerService;->mDisableSecureWindows:Z
