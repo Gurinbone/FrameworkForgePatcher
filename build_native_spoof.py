@@ -898,6 +898,17 @@ def parse_args():
     )
     parser.add_argument("--no-deploy", action="store_true", help="Skip deploying outputs to hos_4dash/hos4_dash")
     parser.add_argument("--deploy", action="store_true", help="Force deploy to hos_4dash/hos4_dash even when --output-dir is set")
+    parser.add_argument(
+        "--export-module",
+        action="store_true",
+        help="Package patched outputs as a flashable KernelSU/APatch/Magisk module ZIP",
+    )
+    parser.add_argument("--pack-only", action="store_true", help="Package existing files in --output-dir (or out/) into module ZIP without rebuilding")
+    parser.add_argument("--module-zip", type=Path, help="Output path for exported module ZIP (implies --export-module)")
+    parser.add_argument("--module-id", default="hyperos_spoof_notiffix", help="Module ID in module.prop / kam.toml")
+    parser.add_argument("--module-name", default="HyperOS CN Notification Fix & Native Spoof", help="Display name in module.prop / kam.toml")
+    parser.add_argument("--module-version", default="v1.0.0", help="Module version string")
+    parser.add_argument("--module-author", default="jefino9488", help="Module author string")
     args = parser.parse_args()
     if args.spoof_only and args.notif_only:
         parser.error("Cannot specify both --spoof-only and --notif-only")
@@ -905,7 +916,17 @@ def parse_args():
         args.mode = "spoof"
     elif args.notif_only:
         args.mode = "notif"
+    if args.module_zip is not None or args.pack_only:
+        args.export_module = True
     return args
+
+
+def load_module_exporter():
+    mod_path = BASE_DIR / "module_exporter.py"
+    spec = importlib.util.spec_from_file_location("module_exporter", str(mod_path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def main():
@@ -923,11 +944,12 @@ def main():
         OUT_DIR = args.output_dir.resolve()
         PATCHES_DIR = OUT_DIR / "patches"
 
-    do_deploy = not args.no_deploy and (args.output_dir is None or args.deploy)
+    do_deploy = not args.no_deploy and (args.output_dir is None or args.deploy) and not args.pack_only
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    PATCHES_DIR.mkdir(parents=True, exist_ok=True)
-    WORK_DIR.mkdir(parents=True, exist_ok=True)
+    if not args.pack_only:
+        PATCHES_DIR.mkdir(parents=True, exist_ok=True)
+        WORK_DIR.mkdir(parents=True, exist_ok=True)
 
     print("=" * 65)
     print(f"HYPEROS 4 ROM PATCH PIPELINE [MODE: {args.mode.upper()}]")
@@ -938,34 +960,35 @@ def main():
         print(f"[*] Custom output dir: {OUT_DIR}")
 
     notif_mod = None
-    if include_spoof:
-        process_framework()
-        process_services()
-        if args.output_dir is None:
-            generate_guide()
+    if not args.pack_only:
+        if include_spoof:
+            process_framework()
+            process_services()
+            if args.output_dir is None:
+                generate_guide()
 
-    if include_notif:
-        notif_mod = load_notif_fix_module()
-        if args.input_dir is not None:
-            in_dir = args.input_dir.resolve()
-            notif_mod.MIUI_SERVICES_JAR = in_dir / "miui-services.jar"
-            notif_mod.POWERKEEPER_APK = in_dir / "PowerKeeper.apk"
-            notif_mod.SETTINGS_APK = in_dir / "Settings.apk"
-            notif_mod.SETTINGS_EXPLICIT = True
-        if args.output_dir is not None:
-            notif_mod.OUT_DIR = OUT_DIR
-            notif_mod.PATCHES_DIR = OUT_DIR / "patches"
-        notif_mod.OUT_DIR.mkdir(parents=True, exist_ok=True)
-        notif_mod.PATCHES_DIR.mkdir(parents=True, exist_ok=True)
-        notif_mod.WORK_DIR.mkdir(parents=True, exist_ok=True)
-        notif_mod.process_miui_services()
-        notif_mod.process_powerkeeper()
-        if args.output_dir is None:
-            notif_mod.generate_guide()
-        if notif_mod.WORK_DIR.exists():
-            shutil.rmtree(notif_mod.WORK_DIR)
+        if include_notif:
+            notif_mod = load_notif_fix_module()
+            if args.input_dir is not None:
+                in_dir = args.input_dir.resolve()
+                notif_mod.MIUI_SERVICES_JAR = in_dir / "miui-services.jar"
+                notif_mod.POWERKEEPER_APK = in_dir / "PowerKeeper.apk"
+                notif_mod.SETTINGS_APK = in_dir / "Settings.apk"
+                notif_mod.SETTINGS_EXPLICIT = True
+            if args.output_dir is not None:
+                notif_mod.OUT_DIR = OUT_DIR
+                notif_mod.PATCHES_DIR = OUT_DIR / "patches"
+            notif_mod.OUT_DIR.mkdir(parents=True, exist_ok=True)
+            notif_mod.PATCHES_DIR.mkdir(parents=True, exist_ok=True)
+            notif_mod.WORK_DIR.mkdir(parents=True, exist_ok=True)
+            notif_mod.process_miui_services()
+            notif_mod.process_powerkeeper()
+            if args.output_dir is None:
+                notif_mod.generate_guide()
+            if notif_mod.WORK_DIR.exists():
+                shutil.rmtree(notif_mod.WORK_DIR)
 
-    process_settings(include_spoof=include_spoof, include_notif=include_notif, notif_mod=notif_mod)
+        process_settings(include_spoof=include_spoof, include_notif=include_notif, notif_mod=notif_mod)
 
     native_so_src = BASE_DIR / "out/libnativespoof.so"
     if include_spoof and native_so_src.exists() and (OUT_DIR / "libnativespoof.so") != native_so_src:
@@ -1023,18 +1046,45 @@ def main():
                 shutil.copy2(OUT_DIR / "Settings.apk", sett)
                 print(f"[+] Deployed to {sett}")
 
+    exported_zip = None
+    if args.export_module:
+        # When running in default --mode both without --output-dir, stage notif artifacts alongside spoof out/
+        stage_dir = OUT_DIR
+        if include_notif and notif_mod is not None and notif_mod.OUT_DIR != OUT_DIR:
+            for extra in ("miui-services.jar", "PowerKeeper.apk"):
+                src_extra = notif_mod.OUT_DIR / extra
+                if src_extra.is_file():
+                    shutil.copy2(src_extra, stage_dir / extra)
+        mod_zip = args.module_zip.resolve() if args.module_zip is not None else (OUT_DIR / f"HyperOS_{args.mode}_module.zip")
+        exporter = load_module_exporter()
+        exported_zip = exporter.export_root_module(
+            source_dir=stage_dir,
+            output_zip=mod_zip,
+            mode=args.mode,
+            module_id=args.module_id,
+            module_name=args.module_name,
+            version=args.module_version,
+            author=args.module_author,
+            lib_fallback_dir=BASE_DIR / "out",
+        )
+        print(f"[+] Exported KernelSU/APatch/Magisk module: {exported_zip} ({exported_zip.stat().st_size / 1024 / 1024:.2f} MB)")
+
     # Clean temporary work directory
-    shutil.rmtree(WORK_DIR)
+    if WORK_DIR.exists():
+        shutil.rmtree(WORK_DIR)
 
     print("\n" + "=" * 65)
     print(f">>> PIPELINE EXECUTION COMPLETED 100% SUCCESSFULLY! [MODE: {args.mode}]")
-    if include_spoof:
-        print(f">>> Patched framework.jar:     {OUT_DIR / 'framework.jar'}")
-        print(f">>> Patched services.jar:      {OUT_DIR / 'services.jar'}")
-    if include_notif and notif_mod is not None:
-        print(f">>> Patched miui-services.jar: {notif_mod.OUT_DIR / 'miui-services.jar'}")
-        print(f">>> Patched PowerKeeper.apk:   {notif_mod.OUT_DIR / 'PowerKeeper.apk'}")
-    print(f">>> Patched Settings.apk:      {OUT_DIR / 'Settings.apk'}")
+    if not args.pack_only:
+        if include_spoof:
+            print(f">>> Patched framework.jar:     {OUT_DIR / 'framework.jar'}")
+            print(f">>> Patched services.jar:      {OUT_DIR / 'services.jar'}")
+        if include_notif and notif_mod is not None:
+            print(f">>> Patched miui-services.jar: {notif_mod.OUT_DIR / 'miui-services.jar'}")
+            print(f">>> Patched PowerKeeper.apk:   {notif_mod.OUT_DIR / 'PowerKeeper.apk'}")
+        print(f">>> Patched Settings.apk:      {OUT_DIR / 'Settings.apk'}")
+    if exported_zip is not None:
+        print(f">>> Flashable Root Module:     {exported_zip}")
     print("=" * 65)
 
 
