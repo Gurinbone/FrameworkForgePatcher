@@ -712,10 +712,12 @@ def process_settings(include_spoof: bool = True, include_notif: bool = False, no
         notif_patches_dir.mkdir(parents=True, exist_ok=True)
         (notif_patches_dir / "settings_notiffix_xml.diff").write_text(notif_diff, encoding="utf-8")
 
-    # 4. Recompile Settings.apk with apktool b --copy-original (Preserves Xiaomi signature)
+    # 4. Recompile Settings.apk with apktool b --copy-original + zipalign
+    unaligned_settings = settings_work / "Settings_unaligned.apk"
     out_settings = OUT_DIR / "Settings.apk"
-    print(f"\n[*] Rebuilding Settings.apk with apktool b --copy-original to {out_settings}...")
-    run_cmd(["apktool", "b", "--copy-original", str(decoded), "-o", str(out_settings)])
+    print(f"\n[*] Rebuilding & zipaligning Settings.apk with apktool b --copy-original to {out_settings}...")
+    run_cmd(["apktool", "b", "--copy-original", str(decoded), "-o", str(unaligned_settings)])
+    run_cmd(["zipalign", "-f", "-p", "4", str(unaligned_settings), str(out_settings)])
     print(f"[+] Successfully generated Settings.apk with original Xiaomi signature (Size: {out_settings.stat().st_size / 1024 / 1024:.2f} MB, SHA-256: {sha256_file(out_settings)})")
 
 
