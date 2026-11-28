@@ -879,9 +879,11 @@ def process_powerkeeper():
         fp.write_text(patched, encoding="utf-8")
         diffs.append(make_diff(f"PowerKeeper/{rel}", orig, patched))
 
+    unaligned_pk = pk_work / "PowerKeeper_unaligned.apk"
     out_pk = OUT_DIR / "PowerKeeper.apk"
-    print(f"[*] Rebuilding PowerKeeper.apk (--copy-original) to {out_pk}...")
-    run_cmd(["apktool", "b", "--copy-original", str(decoded), "-o", str(out_pk)])
+    print(f"[*] Rebuilding & zipaligning PowerKeeper.apk (--copy-original) to {out_pk}...")
+    run_cmd(["apktool", "b", "--copy-original", str(decoded), "-o", str(unaligned_pk)])
+    run_cmd(["zipalign", "-f", "-p", "4", str(unaligned_pk), str(out_pk)])
     print(f"[+] Generated PowerKeeper.apk (SHA-256: {sha256_file(out_pk)})")
 
     diff_path = PATCHES_DIR / "powerkeeper_notiffix.diff"
@@ -954,9 +956,11 @@ def process_settings():
 
     diff_text = apply_notif_settings_to_decoded(decoded)
 
+    unaligned_settings = st_work / "Settings_unaligned.apk"
     out_settings = OUT_DIR / "Settings.apk"
-    print(f"[*] Rebuilding Settings.apk (--copy-original) to {out_settings}...")
-    run_cmd(["apktool", "b", "--copy-original", str(decoded), "-o", str(out_settings)])
+    print(f"[*] Rebuilding & zipaligning Settings.apk (--copy-original) to {out_settings}...")
+    run_cmd(["apktool", "b", "--copy-original", str(decoded), "-o", str(unaligned_settings)])
+    run_cmd(["zipalign", "-f", "-p", "4", str(unaligned_settings), str(out_settings)])
     print(f"[+] Generated Settings.apk (SHA-256: {sha256_file(out_settings)})")
 
     diff_path = PATCHES_DIR / "settings_notiffix_xml.diff"
