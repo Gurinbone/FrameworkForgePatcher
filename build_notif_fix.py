@@ -10,6 +10,7 @@ for:
   3. /system_ext/priv-app/Settings/Settings.apk (additive toggle UI)
 """
 
+import argparse
 import difflib
 import hashlib
 import os
@@ -29,6 +30,7 @@ WORK_DIR = BASE_DIR / "work"
 MIUI_SERVICES_JAR = ROM_TARGETS / "miui-services.jar"
 POWERKEEPER_APK = ROM_TARGETS / "PowerKeeper.apk"
 SETTINGS_APK = ROM_TARGETS / "Settings.apk"
+SETTINGS_EXPLICIT = False
 
 KITCHEN_TARGETS = [
     Path("/home/jefino9488/MIO-KITCHEN/hos_4dash"),
@@ -131,6 +133,16 @@ def replace_once(content: str, pattern: str, replacement: str, desc: str) -> str
     if count != 1:
         raise ValueError(f"Expected 1 occurrence for [{desc}], found {count}")
     return content.replace(pattern, replacement, 1)
+
+
+def replace_any_once(content: str, patterns: list[str], replacement: str, desc: str) -> str:
+    for pattern in patterns:
+        if pattern in content:
+            count = content.count(pattern)
+            if count != 1:
+                raise ValueError(f"Expected 1 occurrence for [{desc}], found {count}")
+            return content.replace(pattern, replacement, 1)
+    raise ValueError(f"Anchor not found for [{desc}]")
 
 
 def make_diff(rel_path: str, orig: str, patched: str) -> str:
@@ -236,11 +248,18 @@ def patch_broadcast_queue_stub(content: str) -> str:
         raise ValueError("isInternationalSpecialAction not found")
     m1_end = content.find(".end method", m1_idx)
     m1_body = content[m1_idx:m1_end]
-    a1 = (
-        "    const/4 v0, 0x1\n\n"
-        "    const/4 v1, 0x0\n\n"
-        "    if-eqz v0, :cond_2"
-    )
+    a1_variants = [
+        (
+            "    sget-boolean v0, Lmiui/os/Build;->IS_INTERNATIONAL_BUILD:Z\n\n"
+            "    const/4 v1, 0x0\n\n"
+            "    if-eqz v0, :cond_2"
+        ),
+        (
+            "    const/4 v0, 0x1\n\n"
+            "    const/4 v1, 0x0\n\n"
+            "    if-eqz v0, :cond_2"
+        ),
+    ]
     r1 = (
         "    sget-boolean v0, Lmiui/os/Build;->IS_INTERNATIONAL_BUILD:Z\n\n"
         "    if-nez v0, :cond_notiffix_isa\n\n"
@@ -250,7 +269,7 @@ def patch_broadcast_queue_stub(content: str) -> str:
         "    const/4 v1, 0x0\n\n"
         "    if-eqz v0, :cond_2"
     )
-    m1_new = replace_once(m1_body, a1, r1, "BroadcastQueueModernStubImpl.isInternationalSpecialAction")
+    m1_new = replace_any_once(m1_body, a1_variants, r1, "BroadcastQueueModernStubImpl.isInternationalSpecialAction")
     content = content[:m1_idx] + m1_new + content[m1_end:]
 
     # 2. checkApplicationAutoStart -> make c2dm toggleable + exempt push-capable pkgs before reject
@@ -260,11 +279,18 @@ def patch_broadcast_queue_stub(content: str) -> str:
     m2_end = content.find(".end method", m2_idx)
     m2_body = content[m2_idx:m2_end]
 
-    a2 = (
-        "    const/4 v2, 0x1\n\n"
-        "    if-eqz v2, :cond_1\n\n"
-        "    const-string v2, \"com.google.android.c2dm.intent.RECEIVE\""
-    )
+    a2_variants = [
+        (
+            "    sget-boolean v2, Lmiui/os/Build;->IS_INTERNATIONAL_BUILD:Z\n\n"
+            "    if-eqz v2, :cond_1\n\n"
+            "    const-string v2, \"com.google.android.c2dm.intent.RECEIVE\""
+        ),
+        (
+            "    const/4 v2, 0x1\n\n"
+            "    if-eqz v2, :cond_1\n\n"
+            "    const-string v2, \"com.google.android.c2dm.intent.RECEIVE\""
+        ),
+    ]
     r2 = (
         "    sget-boolean v2, Lmiui/os/Build;->IS_INTERNATIONAL_BUILD:Z\n\n"
         "    if-nez v2, :cond_notiffix_c2dm\n\n"
@@ -274,7 +300,7 @@ def patch_broadcast_queue_stub(content: str) -> str:
         "    if-eqz v2, :cond_1\n\n"
         "    const-string v2, \"com.google.android.c2dm.intent.RECEIVE\""
     )
-    m2_new = replace_once(m2_body, a2, r2, "BroadcastQueueModernStubImpl.c2dmToggle")
+    m2_new = replace_any_once(m2_body, a2_variants, r2, "BroadcastQueueModernStubImpl.c2dmToggle")
 
     a3 = (
         "    :cond_11\n"
@@ -295,19 +321,42 @@ def patch_broadcast_queue_stub(content: str) -> str:
 
 
 def patch_autostart_stub(content: str) -> str:
-    # 1. canRestartServiceLocked -> replace hardcoded 'return v1' with toggle + mode check
+    # 1. canRestartServiceLocked -> stock mode check OR previously-hardcoded 'return v1' -> toggle + mode check
     m1_idx = content.find(".method public canRestartServiceLocked(Ljava/lang/String;ILjava/lang/String;Landroid/content/ComponentName;Z)Z")
     if m1_idx == -1:
         raise ValueError("canRestartServiceLocked not found")
     m1_end = content.find(".end method", m1_idx)
     m1_body = content[m1_idx:m1_end]
-    a1 = (
+    a1_stock = (
+        "    .local p1, \"mode\":I\n"
+        "    :goto_0\n"
+        "    if-nez p1, :cond_3\n\n"
+        "    .line 270\n"
+        "    return v1\n\n"
+        "    .line 273\n"
+        "    :cond_3"
+    )
+    r1_stock = (
+        "    .local p1, \"mode\":I\n"
+        "    :goto_0\n"
+        "    if-nez p1, :cond_notiffix_rs_check\n\n"
+        "    .line 270\n"
+        "    return v1\n\n"
+        "    :cond_notiffix_rs_check\n"
+        "    invoke-static {}, Lcom/miui/server/notiffix/CnNotifFixHook;->bypassBg()Z\n\n"
+        "    move-result p1\n\n"
+        "    if-eqz p1, :cond_3\n\n"
+        "    return v1\n\n"
+        "    .line 273\n"
+        "    :cond_3"
+    )
+    a1_patched = (
         "    .local p1, \"mode\":I\n"
         "    :goto_0\n"
         "    return v1\n\n"
         "    .line 273"
     )
-    r1 = (
+    r1_patched = (
         "    .local p1, \"mode\":I\n"
         "    :goto_0\n"
         "    if-nez p1, :cond_notiffix_rs_check\n\n"
@@ -320,7 +369,10 @@ def patch_autostart_stub(content: str) -> str:
         "    :cond_notiffix_rs_fallthrough\n"
         "    .line 273"
     )
-    m1_new = replace_once(m1_body, a1, r1, "AutoStartManagerServiceStubImpl.canRestartServiceLocked")
+    if a1_stock in m1_body:
+        m1_new = replace_once(m1_body, a1_stock, r1_stock, "AutoStartManagerServiceStubImpl.canRestartServiceLocked.stock")
+    else:
+        m1_new = replace_once(m1_body, a1_patched, r1_patched, "AutoStartManagerServiceStubImpl.canRestartServiceLocked")
     content = content[:m1_idx] + m1_new + content[m1_end:]
 
     # 2. isAllowStartService -> allow push-capable apps before rejecting
@@ -352,13 +404,22 @@ def patch_process_manager_service(content: str) -> str:
         raise ValueError("isForceStopEnable not found")
     m_end = content.find(".end method", m_idx)
     body = content[m_idx:m_end]
-    anchor = (
-        "    const/4 v0, 0x1\n\n"
-        "    const/4 v2, 0x0\n\n"
-        "    if-eqz v0, :cond_1\n\n"
-        "    .line 694\n"
-        "    return v2"
-    )
+    anchor_variants = [
+        (
+            "    sget-boolean v0, Lmiui/os/Build;->IS_INTERNATIONAL_BUILD:Z\n\n"
+            "    const/4 v2, 0x0\n\n"
+            "    if-eqz v0, :cond_1\n\n"
+            "    .line 694\n"
+            "    return v2"
+        ),
+        (
+            "    const/4 v0, 0x1\n\n"
+            "    const/4 v2, 0x0\n\n"
+            "    if-eqz v0, :cond_1\n\n"
+            "    .line 694\n"
+            "    return v2"
+        ),
+    ]
     repl = (
         "    sget-boolean v0, Lmiui/os/Build;->IS_INTERNATIONAL_BUILD:Z\n\n"
         "    const/4 v2, 0x0\n\n"
@@ -370,7 +431,7 @@ def patch_process_manager_service(content: str) -> str:
         "    .line 694\n"
         "    return v2"
     )
-    new_body = replace_once(body, anchor, repl, "ProcessManagerService.isForceStopEnable")
+    new_body = replace_any_once(body, anchor_variants, repl, "ProcessManagerService.isForceStopEnable")
     return content[:m_idx] + new_body + content[m_end:]
 
 
@@ -382,11 +443,18 @@ def patch_process_scene_cleaner(content: str) -> str:
     m1_end = content.find(".end method", m1_idx)
     m1_body = content[m1_idx:m1_end]
 
-    a1 = (
-        "    const/4 v4, 0x1\n\n"
-        "    if-eqz v4, :cond_4\n\n"
-        "    iget-object v4, v5, Lcom/android/server/am/ProcessRecord;->mServices:Lcom/android/server/am/ProcessServiceRecord;"
-    )
+    a1_variants = [
+        (
+            "    sget-boolean v4, Lmiui/os/Build;->IS_INTERNATIONAL_BUILD:Z\n\n"
+            "    if-eqz v4, :cond_4\n\n"
+            "    iget-object v4, v5, Lcom/android/server/am/ProcessRecord;->mServices:Lcom/android/server/am/ProcessServiceRecord;"
+        ),
+        (
+            "    const/4 v4, 0x1\n\n"
+            "    if-eqz v4, :cond_4\n\n"
+            "    iget-object v4, v5, Lcom/android/server/am/ProcessRecord;->mServices:Lcom/android/server/am/ProcessServiceRecord;"
+        ),
+    ]
     r1 = (
         "    sget-boolean v4, Lmiui/os/Build;->IS_INTERNATIONAL_BUILD:Z\n\n"
         "    if-nez v4, :cond_notiffix_fgs\n\n"
@@ -396,7 +464,7 @@ def patch_process_scene_cleaner(content: str) -> str:
         "    if-eqz v4, :cond_4\n\n"
         "    iget-object v4, v5, Lcom/android/server/am/ProcessRecord;->mServices:Lcom/android/server/am/ProcessServiceRecord;"
     )
-    m1_new = replace_once(m1_body, a1, r1, "ProcessSceneCleaner.handleSwipeKill.fgToggle")
+    m1_new = replace_any_once(m1_body, a1_variants, r1, "ProcessSceneCleaner.handleSwipeKill.fgToggle")
 
     a2 = (
         "    if-nez v4, :cond_5\n\n"
@@ -422,11 +490,18 @@ def patch_process_scene_cleaner(content: str) -> str:
     m2_end = content.find(".end method", m2_idx)
     m2_body = content[m2_idx:m2_end]
 
-    a3 = (
-        "    const/4 v2, 0x1\n\n"
-        "    if-eqz v2, :cond_1\n\n"
-        "    iget-object v2, v3, Lcom/android/server/am/ProcessRecord;->mServices:Lcom/android/server/am/ProcessServiceRecord;"
-    )
+    a3_variants = [
+        (
+            "    sget-boolean v2, Lmiui/os/Build;->IS_INTERNATIONAL_BUILD:Z\n\n"
+            "    if-eqz v2, :cond_1\n\n"
+            "    iget-object v2, v3, Lcom/android/server/am/ProcessRecord;->mServices:Lcom/android/server/am/ProcessServiceRecord;"
+        ),
+        (
+            "    const/4 v2, 0x1\n\n"
+            "    if-eqz v2, :cond_1\n\n"
+            "    iget-object v2, v3, Lcom/android/server/am/ProcessRecord;->mServices:Lcom/android/server/am/ProcessServiceRecord;"
+        ),
+    ]
     r3 = (
         "    sget-boolean v2, Lmiui/os/Build;->IS_INTERNATIONAL_BUILD:Z\n\n"
         "    if-nez v2, :cond_notiffix_other_fgs\n\n"
@@ -436,7 +511,7 @@ def patch_process_scene_cleaner(content: str) -> str:
         "    if-eqz v2, :cond_1\n\n"
         "    iget-object v2, v3, Lcom/android/server/am/ProcessRecord;->mServices:Lcom/android/server/am/ProcessServiceRecord;"
     )
-    m2_new = replace_once(m2_body, a3, r3, "ProcessSceneCleaner.killAppForHasOtherTask.fgToggle")
+    m2_new = replace_any_once(m2_body, a3_variants, r3, "ProcessSceneCleaner.killAppForHasOtherTask.fgToggle")
 
     a4 = (
         "    if-nez v2, :cond_2\n\n"
@@ -893,6 +968,8 @@ def process_powerkeeper():
 
 def resolve_settings_input() -> Path:
     """Layer on top of current hos_4dash Settings.apk if not yet tagged with cn_notif_fix_settings."""
+    if SETTINGS_EXPLICIT:
+        return SETTINGS_APK
     hos_settings = KITCHEN_TARGETS[0] / "system_ext/priv-app/Settings/Settings.apk"
     if hos_settings.is_file():
         with zipfile.ZipFile(hos_settings, "r") as zf:
@@ -1048,7 +1125,30 @@ All fixes are dynamically toggleable via **Settings -> Notifications & status ba
     print(f"[+] Generated {guide_path}")
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(description="Standalone CN HyperOS Notification Fix Pipeline")
+    parser.add_argument("--input-dir", type=Path, help="Directory containing stock miui-services.jar, PowerKeeper.apk, Settings.apk")
+    parser.add_argument("--output-dir", type=Path, help="Directory to write patched outputs (skips kitchen deploy unless --deploy is passed)")
+    parser.add_argument("--no-deploy", action="store_true", help="Skip deploying outputs to hos_4dash/hos4_dash")
+    parser.add_argument("--deploy", action="store_true", help="Force deploy to hos_4dash/hos4_dash even with --output-dir")
+    return parser.parse_args()
+
+
 def main():
+    global MIUI_SERVICES_JAR, POWERKEEPER_APK, SETTINGS_APK, SETTINGS_EXPLICIT, OUT_DIR, PATCHES_DIR
+    args = parse_args()
+    if args.input_dir is not None:
+        in_dir = args.input_dir.resolve()
+        MIUI_SERVICES_JAR = in_dir / "miui-services.jar"
+        POWERKEEPER_APK = in_dir / "PowerKeeper.apk"
+        SETTINGS_APK = in_dir / "Settings.apk"
+        SETTINGS_EXPLICIT = True
+    if args.output_dir is not None:
+        OUT_DIR = args.output_dir.resolve()
+        PATCHES_DIR = OUT_DIR / "patches"
+
+    do_deploy = not args.no_deploy and (args.output_dir is None or args.deploy)
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     PATCHES_DIR.mkdir(parents=True, exist_ok=True)
     WORK_DIR.mkdir(parents=True, exist_ok=True)
@@ -1060,24 +1160,26 @@ def main():
     process_miui_services()
     process_powerkeeper()
     process_settings()
-    generate_guide()
+    if args.output_dir is None:
+        generate_guide()
 
-    for target_dir in KITCHEN_TARGETS:
-        if not target_dir.exists():
-            continue
-        ms_dst = target_dir / "system_ext/framework/miui-services.jar"
-        pk_dst = target_dir / "system_ext/app/PowerKeeper/PowerKeeper.apk"
-        st_dst = target_dir / "system_ext/priv-app/Settings/Settings.apk"
-        if ms_dst.parent.exists():
-            shutil.copy2(OUT_DIR / "miui-services.jar", ms_dst)
-            print(f"[+] Deployed to {ms_dst}")
-        if pk_dst.parent.exists():
-            shutil.copy2(OUT_DIR / "PowerKeeper.apk", pk_dst)
-            print(f"[+] Deployed to {pk_dst}")
-        if st_dst.parent.exists():
-            shutil.copy2(OUT_DIR / "Settings.apk", st_dst)
-            print(f"[+] Deployed to {st_dst}")
-        remove_stale_oat(target_dir)
+    if do_deploy:
+        for target_dir in KITCHEN_TARGETS:
+            if not target_dir.exists():
+                continue
+            ms_dst = target_dir / "system_ext/framework/miui-services.jar"
+            pk_dst = target_dir / "system_ext/app/PowerKeeper/PowerKeeper.apk"
+            st_dst = target_dir / "system_ext/priv-app/Settings/Settings.apk"
+            if ms_dst.parent.exists():
+                shutil.copy2(OUT_DIR / "miui-services.jar", ms_dst)
+                print(f"[+] Deployed to {ms_dst}")
+            if pk_dst.parent.exists():
+                shutil.copy2(OUT_DIR / "PowerKeeper.apk", pk_dst)
+                print(f"[+] Deployed to {pk_dst}")
+            if st_dst.parent.exists():
+                shutil.copy2(OUT_DIR / "Settings.apk", st_dst)
+                print(f"[+] Deployed to {st_dst}")
+            remove_stale_oat(target_dir)
 
     shutil.rmtree(WORK_DIR)
     print("\n" + "=" * 65)
