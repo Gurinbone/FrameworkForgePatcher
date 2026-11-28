@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="CN notification fix">
+
+    <com.android.settingslib.miuisettings.preference.PreferenceCategory
+        android:title="Master switch"
+        android:key="notiffix_master_category">
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.notiffix.enable"
+            android:title="Fix CN notifications"
+            android:summary="Deliver push notifications reliably without switching ROM UI to Global"
+            android:defaultValue="true" />
+
+    </com.android.settingslib.miuisettings.preference.PreferenceCategory>
+
+    <com.android.settingslib.miuisettings.preference.PreferenceCategory
+        android:title="Delivery &amp; keep-alive rules"
+        android:key="notiffix_rules_category">
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.notiffix.keep_gms"
+            android:title="Keep GMS &amp; FCM push unfrozen"
+            android:summary="Prevent Greeze and PowerKeeper from freezing Play Services and deferring GCM/FCM broadcasts while screen is off"
+            android:defaultValue="true" />
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.notiffix.bypass_bg"
+            android:title="Global background push policy"
+            android:summary="Use Global Greeze push exemption, keep JobScheduler jobs, allow WakePath/AutoStart push restarts, and allow full-screen call alerts"
+            android:defaultValue="true" />
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.notiffix.swipe_protect"
+            android:title="Protect push apps on Recents swipe"
+            android:summary="Close only the UI task card without killing FCM/push-capable background app processes when swiped from Recents"
+            android:defaultValue="true" />
+
+    </com.android.settingslib.miuisettings.preference.PreferenceCategory>
+
+    <com.android.settingslib.miuisettings.preference.PreferenceCategory
+        android:title="Diagnostics &amp; tools"
+        android:key="notiffix_actions_category">
+
+        <com.android.settingslib.miuisettings.preference.Preference
+            android:key="notiffix_apply_now"
+            android:title="Apply &amp; wake GMS / push"
+            android:summary="Clear Greeze GMS net limit, disable GMS idle throttle, and reset PowerKeeper GMS limit state now" />
+
+        <com.android.settingslib.miuisettings.preference.Preference
+            android:key="notiffix_status"
+            android:title="Current policy status"
+            android:summary="Checking active hooks..." />
+
+    </com.android.settingslib.miuisettings.preference.PreferenceCategory>
+
+</PreferenceScreen>
