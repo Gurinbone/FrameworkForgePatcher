@@ -188,6 +188,7 @@ Controlled via `persist.sys.notiffix.{enable,keep_gms,bypass_bg,swipe_protect}` 
 - **Settings -> Additional settings -> Spoofing & integrity** (`SpoofSettingsFragment`, `smali_classes13`)
 - **Settings -> Notifications & status bar -> CN notification fix** (`NotifFixSettingsFragment`, `smali_classes14`)
 """
+    guide_path.parent.mkdir(parents=True, exist_ok=True)
     guide_path.write_text(content, encoding="utf-8")
     print(f"[+] Updated {guide_path}")
 
@@ -326,7 +327,7 @@ def main():
             built_artifacts.add("Settings.apk")
 
         if args.output_dir is None:
-            generate_combined_guide(ROOT_DIR / "SMALI_HOOKS_GUIDE.md")
+            generate_combined_guide(ROOT_DIR / "doc" / "SMALI_HOOKS_GUIDE.md")
 
     # 6. Deploy to kitchen directories
     if do_deploy:

@@ -7,6 +7,12 @@ Modular Android 17 / HyperOS 4 binary patcher combining:
 - **Native Settings Integration (`spoof-ui`, `notif-ui`)**: Clean preference screens injected into `Settings.apk`.
 - **Flashable Module Export**: KernelSU / APatch / Magisk systemless ZIP exporter (`--export-module`, `kam.toml`-compatible).
 
+## Screenshots
+
+| Spoofing & Integrity (`spoof-ui`) | CN Notification Fix (`notif-ui`) |
+| :---: | :---: |
+| <img src="screenshots/spoof_ui.png" alt="Spoofing &amp; integrity Settings UI" width="320" /> | <img src="screenshots/notif_ui.png" alt="CN notification fix Settings UI" width="320" /> |
+
 ## Structure
 
 ```text
@@ -20,7 +26,9 @@ FrameworkForgePatcher/
 │   └── module_exporter.py      # KernelSU/APatch/Magisk ZIP packager
 ├── spoof/                      # Spoof JNI/Java/Smali/XML/prebuilt assets
 ├── notif/                      # CN notification fix Java/Smali/XML assets
+├── doc/                        # Architecture & Smali hook docs
 ├── patches/                    # Generated unified .diff files
+├── screenshots/                # Settings UI screenshots
 ├── rom_targets/                # Stock ROM inputs (untracked)
 └── out/                        # Patched outputs (untracked)
 ```
@@ -48,7 +56,17 @@ python3 patcher.py --mode spoof --no-flag-secure
 python3 patcher.py --mode both --input-dir /path/to/stock --output-dir /path/to/out --export-module
 ```
 
-## License & Credits
+## Credits & References
+
+> Referenced for concepts and hook points during development (no third-party GPL/AGPL source or binaries are redistributed here):
+
+- **Play Integrity Fix [INJECT]** (`chiteroman`, `KOWX712`) — Reference for `pif.json`/`pif.prop` profiles, GMS/Play Store build spoofing, and native property virtualization behavior
+- **AlwaysStrong** (`Evokerr`, `JingMatrix`, `Enginex0`, `osm0sis`, `KOWX712`) — Separate module/project referenced for Strong Integrity & keybox attestation flow
+- **Obito (XdPreference Inject Module)** — `Settings.apk` XML preference-injection concept
+- **Kaorios Toolbox** ([hzzmonetvn/Kaorios-Toolbox](https://github.com/hzzmonetvn/Kaorios-Toolbox)) — Android 17 AOSP `framework.jar` hook-point reference
+- **Apktool**, **smali / baksmali**, **zipalign**, and **KernelSU / APatch / Magisk (`kam.toml`)** — Build and module packaging tooling
+
+## License
 
 Licensed under the [FrameworkForgePatcher Non-Commercial Attribution License](LICENSE) — Copyright (c) 2026 **Jefino9488**.
 
