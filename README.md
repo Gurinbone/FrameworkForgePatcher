@@ -47,3 +47,11 @@ python3 patcher.py --mode spoof --no-flag-secure
 # Custom input/output dirs + flashable KernelSU/APatch/Magisk module ZIP
 python3 patcher.py --mode both --input-dir /path/to/stock --output-dir /path/to/out --export-module
 ```
+
+## License & Credits
+
+Licensed under the [FrameworkForgePatcher Non-Commercial Attribution License](LICENSE) — Copyright (c) 2026 **Jefino9488**.
+
+- **Mandatory Credit**: Any use, fork, ROM/port build, or module release using this project must clearly credit **Jefino9488** and link to `https://github.com/FrameworksForge/FrameworkForgePatcher`.
+- **No Paid Use**: Selling, monetizing, paywalling, or shipping inside paid/VIP ROMs or modules is strictly prohibited.
+- **No False Authorship**: Claiming this project, its patches, or derivatives as self-made, or removing copyright/author notices, is not allowed.
