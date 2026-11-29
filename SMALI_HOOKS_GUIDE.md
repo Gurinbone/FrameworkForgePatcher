@@ -1,20 +1,38 @@
-# CN HyperOS Notification Fix — Smali Hook & Architecture Reference
+# FrameworkForgePatcher — Architecture & Smali Hook Reference
 
-This standalone pipeline fixes delayed and missing push notifications on CN HyperOS 4 (Android 17) while keeping CN UI (`ro.miui.build.region=cn`, `ro.product.mod_device=xaga`, `miui.os.Build.IS_INTERNATIONAL_BUILD=false`) intact.
+Unified, modular HyperOS 4 (Android 17) patcher for CN-based ROMs:
+- Keeps CN UI (`ro.miui.build.region=cn`, `ro.product.mod_device=xaga`, `miui.os.Build.IS_INTERNATIONAL_BUILD=false`) intact.
+- Features are individually selectable via `patcher.py --only / --skip`.
 
-## SystemProperties Controls
-All fixes are dynamically toggleable via **Settings -> Notifications & status bar -> CN notification fix**:
-- `persist.sys.notiffix.enable` (default `true`): Master switch
-- `persist.sys.notiffix.keep_gms` (default `true`): Prevents Greeze & PowerKeeper from freezing GMS/FCM (`com.google.android.gms`) or deferring GCM/FCM broadcasts while screen is off
-- `persist.sys.notiffix.bypass_bg` (default `true`): Switches Greeze/Aurogon (`PolicyManagerConfig`) to `InternationalPolicyManager` + `ConfigManager.isGlobal=true`, exempts `JobScheduler` jobs, bypasses `WakePathChecker` `0x2718` blocks, grants `FullScreenIntent`, and allows push-capable app service/broadcast restarts
-- `persist.sys.notiffix.swipe_protect` (default `true`): Removes UI task card on Recents swipe-up without killing FCM/push-capable background app processes
+---
 
-## Modified Targets
-1. `/system_ext/framework/miui-services.jar`:
-   - Injected `com/miui/server/notiffix/CnNotifFixHook.smali` into `classes2.dex`
-   - `PolicyManagerConfig` (`isCnModel`, `setCnModel`), `DomesticPolicyManager.deferBroadcast`, `InternationalPolicyManager.isPushApp`, `GreezeManagerService` (`triggerGMSLimitAction`, `updateGmsNetStatus`, `isAllowByGoogleFreeze`, `isAllowBroadcast`), `GreezeManagerService$11.run`, `AurogonImmobulusMode.triggerQuickFreezeAction`, `PolicyMaker` (`isGoogleApps`), `WakePathChecker`
-   - `JobServiceContextImpl.checkIfCancelJob`, `NotificationManagerServiceImpl.checkFullScreenIntent`, `BroadcastQueueModernStubImpl`, `AutoStartManagerServiceStubImpl`, `ProcessManagerService.isForceStopEnable`, `ProcessSceneCleaner` (`handleSwipeKill`, `killAppForHasOtherTask`)
-2. `/system_ext/app/PowerKeeper/PowerKeeper.apk`:
-   - `GmsObserver.updateFrameworkGmsNetStatus` & `CloudUpdateHideMode` (`gms_control` default)
-3. `/system_ext/priv-app/Settings/Settings.apk`:
-   - Added `res/xml/cn_notif_fix_settings.xml`, entry in `res/xml/notification_status_bar_settings.xml`, and `com.android.settings.notiffix.NotifFixSettingsFragment`
+## 1. Spoof & Play Integrity (`pif`)
+- **`framework.jar`**:
+  - `classes.dex`: `ActivityThread.handleBindApplication` -> `NativeSpoofHook.init(Object)`; `ApplicationPackageManager.hasSystemFeature` -> `NativeSpoofHook.hasSystemFeature`
+  - `classes3.dex`: Un-finalizes `Build` & `Build$VERSION` fields; hooks `SystemProperties` & `AndroidKeyStoreSpi.engineGetCertificateChain`
+  - `classes7.dex`: Injected `NativeSpoofHook` engine payload (`persist.sys.spoof.master`, `pif_gms`, `pif_vending`, `photos`, `/data/system/pif.json`, `/data/system/keybox.xml`)
+- **Native library**: `/system/lib64/libnativespoof.so`
+
+## 2. Complete `FLAG_SECURE` Bypass (`flag-secure`)
+Gated by `persist.sys.spoof.disable_secure_window`:
+- **`framework.jar`**:
+  - `classes4.dex`: `SurfaceView.setSecure(Z)`, `SurfaceControl$Builder.setSecure(Z)`, `SurfaceControl$Transaction.setSecure(sc, Z)` -> force `false`
+  - `classes5.dex`: `ScreenCaptureInternal$CaptureArgs$Builder.setSecureContentPolicy(I)`, `ScreenCapture$ScreenCaptureParams$Builder.setSecureContentPolicy(I)` -> force `1` (`SECURE_CONTENT_POLICY_CAPTURE`)
+- **`services.jar`** (`classes4.dex`):
+  - `WindowState.isSecureLocked()Z` (`false`), `WindowState.setSecureLocked(Z)` (`false`)
+  - `WindowManagerService.getDisableSecureWindows()Z` (`true`), `WindowManagerService.getCaptureArgs(...)` (`miCaptureErrorCode = 0`)
+- **`miui-services.jar`** (`classes.dex`):
+  - `WindowManagerServiceImpl.lambda$notAllowCaptureDisplay$14()` -> return `false`
+  - `WindowManagerServiceImpl.onSecureChangedListener()` -> force `hasSecure = false`
+
+## 3. CN Notification Fix (`notif-core`, `powerkeeper`)
+Controlled via `persist.sys.notiffix.{enable,keep_gms,bypass_bg,swipe_protect}` (default `true`):
+- **`miui-services.jar`**:
+  - Injects `com/miui/server/notiffix/CnNotifFixHook.smali` into `classes2.dex`
+  - `PolicyManagerConfig`, `DomesticPolicyManager`, `InternationalPolicyManager`, `GreezeManagerService`, `GreezeManagerService$11`, `AurogonImmobulusMode`, `PolicyMaker`, `WakePathChecker`
+  - `JobServiceContextImpl`, `NotificationManagerServiceImpl`, `BroadcastQueueModernStubImpl`, `AutoStartManagerServiceStubImpl`, `ProcessManagerService`, `ProcessSceneCleaner`
+- **`PowerKeeper.apk`**: `GmsObserver.updateFrameworkGmsNetStatus` & `CloudUpdateHideMode`
+
+## 4. Native Settings UI (`spoof-ui`, `notif-ui`)
+- **Settings -> Additional settings -> Spoofing & integrity** (`SpoofSettingsFragment`, `smali_classes13`)
+- **Settings -> Notifications & status bar -> CN notification fix** (`NotifFixSettingsFragment`, `smali_classes14`)

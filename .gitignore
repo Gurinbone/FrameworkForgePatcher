@@ -1,7 +1,10 @@
 out/
 rom_targets/
+references/
 work/
 __pycache__/
 *.pyc
 *.orig
 *.bak
+*.zip
+*.idsig

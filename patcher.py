@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""FrameworkForgePatcher: Modular HyperOS 4 (Android 17) Spoof & CN Notification Fix CLI."""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+from pathlib import Path
+
+from patcher import ALL_FEATURES, NOTIF_FEATURES, SPOOF_FEATURES
+from patcher.common import register_native_lib_fs_configs, remove_stale_oat
+from patcher.module_exporter import export_root_module
+from patcher.notif_patcher import patch_miui_services_notif, patch_powerkeeper
+from patcher.settings_patcher import patch_settings
+from patcher.spoof_patcher import (
+    patch_framework,
+    patch_miui_services_secure,
+    patch_services,
+)
+
+ROOT_DIR = Path(__file__).resolve().parent
+SPOOF_DIR = ROOT_DIR / "spoof"
+NOTIF_DIR = ROOT_DIR / "notif"
+DEFAULT_INPUT_DIR = ROOT_DIR / "rom_targets"
+DEFAULT_OUT_DIR = ROOT_DIR / "out"
+DEFAULT_PATCHES_DIR = ROOT_DIR / "patches"
+DEFAULT_WORK_DIR = ROOT_DIR / "work"
+DEFAULT_KITCHENS = [
+    ROOT_DIR.parent / "hos_4dash",
+    ROOT_DIR.parent / "hos4_dash",
+]
+
+FEATURE_DESCRIPTIONS = {
+    "pif": "Framework spoofing: Play Integrity (PIF), Google Photos unlimited, per-app device spoof, libnativespoof.so",
+    "flag-secure": "Complete FLAG_SECURE & HyperOS capture bypass (SurfaceView, SurfaceControl, ScreenCapture, WMS, MiuiWMS)",
+    "spoof-ui": "Settings.apk 'Spoofing & integrity' menu under Additional Settings",
+    "notif-core": "CN Notification Fix in miui-services.jar (Greeze/Aurogon, WakePath, Jobs, Broadcast/AutoStart, Swipe protect)",
+    "powerkeeper": "PowerKeeper.apk GMS & Doze network limit bypass",
+    "notif-ui": "Settings.apk 'CN notification fix' menu under Notifications & status bar",
+}
+
+
+def _parse_feature_tokens(values: list[str] | None) -> list[str]:
+    tokens: list[str] = []
+    if not values:
+        return tokens
+    for item in values:
+        for tok in item.split(","):
+            tok = tok.strip().lower()
+            if tok:
+                tokens.append(tok)
+    return tokens
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="FrameworkForgePatcher: Selectable HyperOS 4 Spoof, FLAG_SECURE & CN Notification Fix Pipeline"
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["both", "spoof", "notif"],
+        default="both",
+        help="Preset bundle to build: 'both' (default), 'spoof', or 'notif'",
+    )
+    parser.add_argument("--spoof-only", action="store_true", help="Alias for --mode spoof")
+    parser.add_argument("--notif-only", action="store_true", help="Alias for --mode notif")
+    parser.add_argument(
+        "--only",
+        "--features",
+        dest="only",
+        action="append",
+        help="Comma-separated exact features to apply (choices: " + ", ".join(ALL_FEATURES) + ")",
+    )
+    parser.add_argument(
+        "--skip",
+        "--disable",
+        dest="skip",
+        action="append",
+        help="Comma-separated features to exclude from the selected mode",
+    )
+    parser.add_argument("--list-features", action="store_true", help="List all selectable features and exit")
+    parser.add_argument("--no-pif", action="store_true", help="Disable 'pif' feature")
+    parser.add_argument("--no-flag-secure", action="store_true", help="Disable 'flag-secure' feature")
+    parser.add_argument("--no-spoof-ui", action="store_true", help="Disable 'spoof-ui' in Settings.apk")
+    parser.add_argument("--no-notif-core", action="store_true", help="Disable 'notif-core' in miui-services.jar")
+    parser.add_argument("--no-powerkeeper", action="store_true", help="Disable 'powerkeeper' patch")
+    parser.add_argument("--no-notif-ui", action="store_true", help="Disable 'notif-ui' in Settings.apk")
+    parser.add_argument("--input-dir", type=Path, help="Directory with stock framework.jar, services.jar, miui-services.jar, PowerKeeper.apk, Settings.apk")
+    parser.add_argument("--output-dir", type=Path, help="Output directory (skips ROM kitchen deploy unless --deploy is passed)")
+    parser.add_argument("--kitchen-dir", type=Path, action="append", help="Override target ROM kitchen directory (repeatable)")
+    parser.add_argument("--no-deploy", action="store_true", help="Skip deploying to ROM kitchen directories")
+    parser.add_argument("--deploy", action="store_true", help="Force deploy to ROM kitchen directories even with --output-dir")
+    parser.add_argument("--export-module", action="store_true", help="Export flashable KernelSU/APatch/Magisk module ZIP")
+    parser.add_argument("--pack-only", action="store_true", help="Package existing files in output dir into module ZIP without rebuilding")
+    parser.add_argument("--module-zip", type=Path, help="Exact output path for exported module ZIP (implies --export-module)")
+    parser.add_argument("--module-id", default="frameworkforge_patcher", help="Module ID in module.prop / kam.toml")
+    parser.add_argument("--module-name", default="FrameworkForge HyperOS Patcher", help="Display name in module.prop / kam.toml")
+    parser.add_argument("--module-version", default="v1.0.0", help="Module version string")
+    parser.add_argument("--module-author", default="jefino9488", help="Module author string")
+
+    args = parser.parse_args()
+    if args.spoof_only and args.notif_only:
+        parser.error("Cannot specify both --spoof-only and --notif-only")
+    if args.spoof_only:
+        args.mode = "spoof"
+    elif args.notif_only:
+        args.mode = "notif"
+    if args.module_zip is not None or args.pack_only:
+        args.export_module = True
+    return args, parser
+
+
+def resolve_selected_features(args, parser) -> set[str]:
+    if args.only:
+        raw = _parse_feature_tokens(args.only)
+        invalid = [t for t in raw if t not in ALL_FEATURES]
+        if invalid:
+            parser.error(f"Unknown feature(s) in --only: {', '.join(invalid)}")
+        selected = set(raw)
+    else:
+        if args.mode == "both":
+            selected = set(ALL_FEATURES)
+        elif args.mode == "spoof":
+            selected = set(SPOOF_FEATURES)
+        else:
+            selected = set(NOTIF_FEATURES)
+
+    skip_tokens = _parse_feature_tokens(args.skip)
+    invalid_skip = [t for t in skip_tokens if t not in ALL_FEATURES]
+    if invalid_skip:
+        parser.error(f"Unknown feature(s) in --skip: {', '.join(invalid_skip)}")
+    selected -= set(skip_tokens)
+
+    flag_map = {
+        "pif": args.no_pif,
+        "flag-secure": args.no_flag_secure,
+        "spoof-ui": args.no_spoof_ui,
+        "notif-core": args.no_notif_core,
+        "powerkeeper": args.no_powerkeeper,
+        "notif-ui": args.no_notif_ui,
+    }
+    for feat, disabled in flag_map.items():
+        if disabled:
+            selected.discard(feat)
+
+    if not selected and not args.pack_only:
+        parser.error("No features remain selected to apply.")
+    return selected
+
+
+def generate_combined_guide(guide_path: Path):
+    content = """# FrameworkForgePatcher — Architecture & Smali Hook Reference
+
+Unified, modular HyperOS 4 (Android 17) patcher for CN-based ROMs:
+- Keeps CN UI (`ro.miui.build.region=cn`, `ro.product.mod_device=xaga`, `miui.os.Build.IS_INTERNATIONAL_BUILD=false`) intact.
+- Features are individually selectable via `patcher.py --only / --skip`.
+
+---
+
+## 1. Spoof & Play Integrity (`pif`)
+- **`framework.jar`**:
+  - `classes.dex`: `ActivityThread.handleBindApplication` -> `NativeSpoofHook.init(Object)`; `ApplicationPackageManager.hasSystemFeature` -> `NativeSpoofHook.hasSystemFeature`
+  - `classes3.dex`: Un-finalizes `Build` & `Build$VERSION` fields; hooks `SystemProperties` & `AndroidKeyStoreSpi.engineGetCertificateChain`
+  - `classes7.dex`: Injected `NativeSpoofHook` engine payload (`persist.sys.spoof.master`, `pif_gms`, `pif_vending`, `photos`, `/data/system/pif.json`, `/data/system/keybox.xml`)
+- **Native library**: `/system/lib64/libnativespoof.so`
+
+## 2. Complete `FLAG_SECURE` Bypass (`flag-secure`)
+Gated by `persist.sys.spoof.disable_secure_window`:
+- **`framework.jar`**:
+  - `classes4.dex`: `SurfaceView.setSecure(Z)`, `SurfaceControl$Builder.setSecure(Z)`, `SurfaceControl$Transaction.setSecure(sc, Z)` -> force `false`
+  - `classes5.dex`: `ScreenCaptureInternal$CaptureArgs$Builder.setSecureContentPolicy(I)`, `ScreenCapture$ScreenCaptureParams$Builder.setSecureContentPolicy(I)` -> force `1` (`SECURE_CONTENT_POLICY_CAPTURE`)
+- **`services.jar`** (`classes4.dex`):
+  - `WindowState.isSecureLocked()Z` (`false`), `WindowState.setSecureLocked(Z)` (`false`)
+  - `WindowManagerService.getDisableSecureWindows()Z` (`true`), `WindowManagerService.getCaptureArgs(...)` (`miCaptureErrorCode = 0`)
+- **`miui-services.jar`** (`classes.dex`):
+  - `WindowManagerServiceImpl.lambda$notAllowCaptureDisplay$14()` -> return `false`
+  - `WindowManagerServiceImpl.onSecureChangedListener()` -> force `hasSecure = false`
+
+## 3. CN Notification Fix (`notif-core`, `powerkeeper`)
+Controlled via `persist.sys.notiffix.{enable,keep_gms,bypass_bg,swipe_protect}` (default `true`):
+- **`miui-services.jar`**:
+  - Injects `com/miui/server/notiffix/CnNotifFixHook.smali` into `classes2.dex`
+  - `PolicyManagerConfig`, `DomesticPolicyManager`, `InternationalPolicyManager`, `GreezeManagerService`, `GreezeManagerService$11`, `AurogonImmobulusMode`, `PolicyMaker`, `WakePathChecker`
+  - `JobServiceContextImpl`, `NotificationManagerServiceImpl`, `BroadcastQueueModernStubImpl`, `AutoStartManagerServiceStubImpl`, `ProcessManagerService`, `ProcessSceneCleaner`
+- **`PowerKeeper.apk`**: `GmsObserver.updateFrameworkGmsNetStatus` & `CloudUpdateHideMode`
+
+## 4. Native Settings UI (`spoof-ui`, `notif-ui`)
+- **Settings -> Additional settings -> Spoofing & integrity** (`SpoofSettingsFragment`, `smali_classes13`)
+- **Settings -> Notifications & status bar -> CN notification fix** (`NotifFixSettingsFragment`, `smali_classes14`)
+"""
+    guide_path.write_text(content, encoding="utf-8")
+    print(f"[+] Updated {guide_path}")
+
+
+def main():
+    args, parser = parse_args()
+
+    if args.list_features:
+        print("Selectable features:")
+        for feat in ALL_FEATURES:
+            print(f"  {feat:14s} - {FEATURE_DESCRIPTIONS[feat]}")
+        return
+
+    selected = resolve_selected_features(args, parser)
+    in_dir = args.input_dir.resolve() if args.input_dir is not None else DEFAULT_INPUT_DIR
+    out_dir = args.output_dir.resolve() if args.output_dir is not None else DEFAULT_OUT_DIR
+    patches_dir = (out_dir / "patches") if args.output_dir is not None else DEFAULT_PATCHES_DIR
+    work_dir = DEFAULT_WORK_DIR
+    kitchen_dirs = [p.resolve() for p in args.kitchen_dir] if args.kitchen_dir else DEFAULT_KITCHENS
+    do_deploy = not args.no_deploy and (args.output_dir is None or args.deploy) and not args.pack_only
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if not args.pack_only:
+        patches_dir.mkdir(parents=True, exist_ok=True)
+        work_dir.mkdir(parents=True, exist_ok=True)
+
+    ordered_sel = [f for f in ALL_FEATURES if f in selected]
+    scope_label = ",".join(ordered_sel) if ordered_sel else args.mode
+
+    print("=" * 65)
+    print(f"FRAMEWORKFORGE PATCHER [FEATURES: {scope_label}]")
+    print("=" * 65)
+    print(f"[*] Input dir : {in_dir}")
+    print(f"[*] Output dir: {out_dir}")
+
+    built_artifacts: set[str] = set()
+    if args.pack_only:
+        feature_artifacts = {
+            "pif": ("framework.jar", "libnativespoof.so"),
+            "flag-secure": ("framework.jar", "services.jar", "miui-services.jar"),
+            "spoof-ui": ("Settings.apk",),
+            "notif-core": ("miui-services.jar",),
+            "powerkeeper": ("PowerKeeper.apk",),
+            "notif-ui": ("Settings.apk",),
+        }
+        wanted = {fname for feat in selected for fname in feature_artifacts.get(feat, ())}
+        for fname in sorted(wanted):
+            if (out_dir / fname).is_file() or (fname == "libnativespoof.so" and (SPOOF_DIR / "prebuilt/libnativespoof.so").is_file()):
+                built_artifacts.add(fname)
+    else:
+        enable_pif = "pif" in selected
+        enable_secure = "flag-secure" in selected
+        enable_spoof_ui = "spoof-ui" in selected
+        enable_notif_core = "notif-core" in selected
+        enable_pk = "powerkeeper" in selected
+        enable_notif_ui = "notif-ui" in selected
+
+        # 1. framework.jar & libnativespoof.so
+        if enable_pif or enable_secure:
+            patch_framework(
+                fw_in=in_dir / "framework.jar",
+                fw_out=out_dir / "framework.jar",
+                spoof_dir=SPOOF_DIR,
+                patches_dir=patches_dir,
+                work_dir=work_dir,
+                enable_pif=enable_pif,
+                enable_flag_secure=enable_secure,
+            )
+            built_artifacts.add("framework.jar")
+
+        if enable_pif:
+            so_src = SPOOF_DIR / "prebuilt/libnativespoof.so"
+            if not so_src.is_file():
+                so_src = DEFAULT_OUT_DIR / "libnativespoof.so"
+            if not so_src.is_file():
+                raise FileNotFoundError(f"libnativespoof.so not found at {SPOOF_DIR / 'prebuilt/libnativespoof.so'}")
+            shutil.copy2(so_src, out_dir / "libnativespoof.so")
+            built_artifacts.add("libnativespoof.so")
+            print(f"[+] Staged libnativespoof.so -> {out_dir / 'libnativespoof.so'}")
+
+        # 2. services.jar (FLAG_SECURE bypass)
+        if enable_secure:
+            patch_services(
+                srv_in=in_dir / "services.jar",
+                srv_out=out_dir / "services.jar",
+                patches_dir=patches_dir,
+                work_dir=work_dir,
+            )
+            built_artifacts.add("services.jar")
+
+        # 3. miui-services.jar (notif-core and/or flag-secure capture bypass)
+        ms_out = out_dir / "miui-services.jar"
+        if enable_notif_core:
+            patch_miui_services_notif(
+                miui_in=in_dir / "miui-services.jar",
+                miui_out=ms_out,
+                notif_dir=NOTIF_DIR,
+                patches_dir=patches_dir,
+                work_dir=work_dir,
+            )
+            built_artifacts.add("miui-services.jar")
+
+        if enable_secure:
+            ms_src = ms_out if ("miui-services.jar" in built_artifacts and ms_out.is_file()) else (in_dir / "miui-services.jar")
+            if ms_src.is_file():
+                patch_miui_services_secure(
+                    miui_in=ms_src,
+                    miui_out=ms_out,
+                    patches_dir=patches_dir,
+                    work_dir=work_dir,
+                )
+                built_artifacts.add("miui-services.jar")
+
+        # 4. PowerKeeper.apk
+        if enable_pk:
+            patch_powerkeeper(
+                pk_in=in_dir / "PowerKeeper.apk",
+                pk_out=out_dir / "PowerKeeper.apk",
+                patches_dir=patches_dir,
+                work_dir=work_dir,
+            )
+            built_artifacts.add("PowerKeeper.apk")
+
+        # 5. Settings.apk
+        if enable_spoof_ui or enable_notif_ui:
+            patch_settings(
+                settings_in=in_dir / "Settings.apk",
+                settings_out=out_dir / "Settings.apk",
+                spoof_dir=SPOOF_DIR,
+                notif_dir=NOTIF_DIR,
+                patches_dir=patches_dir,
+                work_dir=work_dir,
+                include_spoof_ui=enable_spoof_ui,
+                include_notif_ui=enable_notif_ui,
+            )
+            built_artifacts.add("Settings.apk")
+
+        if args.output_dir is None:
+            generate_combined_guide(ROOT_DIR / "SMALI_HOOKS_GUIDE.md")
+
+    # 6. Deploy to kitchen directories
+    if do_deploy:
+        deploy_map = {
+            "framework.jar": "system/system/framework/framework.jar",
+            "services.jar": "system/system/framework/services.jar",
+            "libnativespoof.so": "system/system/lib64/libnativespoof.so",
+            "miui-services.jar": "system_ext/framework/miui-services.jar",
+            "PowerKeeper.apk": "system_ext/app/PowerKeeper/PowerKeeper.apk",
+            "Settings.apk": "system_ext/priv-app/Settings/Settings.apk",
+        }
+        for target_dir in kitchen_dirs:
+            if not target_dir.exists():
+                continue
+            for fname, rel_dst in deploy_map.items():
+                if fname not in built_artifacts:
+                    continue
+                src_fp = out_dir / fname
+                dst_fp = target_dir / rel_dst
+                if src_fp.is_file() and dst_fp.parent.exists():
+                    shutil.copy2(src_fp, dst_fp)
+                    print(f"[+] Deployed to {dst_fp}")
+            if "libnativespoof.so" in built_artifacts:
+                register_native_lib_fs_configs(target_dir)
+            if "miui-services.jar" in built_artifacts or "PowerKeeper.apk" in built_artifacts:
+                remove_stale_oat(target_dir)
+
+    # 7. Export flashable root module if requested
+    exported_zip = None
+    if args.export_module:
+        default_zip_name = f"FrameworkForge_{args.mode}_module.zip"
+        mod_zip = args.module_zip.resolve() if args.module_zip is not None else (out_dir / default_zip_name)
+        exported_zip = export_root_module(
+            source_dir=out_dir,
+            output_zip=mod_zip,
+            include_artifacts=built_artifacts,
+            label=scope_label,
+            module_id=args.module_id,
+            module_name=args.module_name,
+            version=args.module_version,
+            author=args.module_author,
+            lib_fallback_dir=SPOOF_DIR / "prebuilt",
+        )
+        print(f"[+] Exported KernelSU/APatch/Magisk module: {exported_zip} ({exported_zip.stat().st_size / 1024 / 1024:.2f} MB)")
+
+    if work_dir.exists():
+        shutil.rmtree(work_dir)
+
+    print("\n" + "=" * 65)
+    print(f">>> COMPLETED 100% SUCCESSFULLY! [{scope_label}]")
+    if not args.pack_only:
+        for fname in sorted(built_artifacts):
+            print(f">>> {fname:18s}: {out_dir / fname}")
+    if exported_zip is not None:
+        print(f">>> Flashable Module   : {exported_zip}")
+    print("=" * 65)
+
+
+if __name__ == "__main__":
+    main()
