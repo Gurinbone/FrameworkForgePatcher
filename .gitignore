@@ -1,0 +1,7 @@
+out/
+rom_targets/
+work/
+__pycache__/
+*.pyc
+*.orig
+*.bak
