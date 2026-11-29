@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:settings="http://schemas.android.com/apk/res-auto"
+    android:title="Spoofing &amp; integrity">
+
+    <!-- MASTER CONTROL -->
+    <com.android.settingslib.miuisettings.preference.PreferenceCategory
+        android:title="Master switch"
+        android:key="master_controls_category">
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.spoof.master"
+            android:title="Enable spoofing"
+            android:summary="Global switch for device spoofing and integrity features"
+            android:defaultValue="true" />
+
+    </com.android.settingslib.miuisettings.preference.PreferenceCategory>
+
+    <!-- CORE INTEGRITY & SYSTEM FEATURES -->
+    <com.android.settingslib.miuisettings.preference.PreferenceCategory
+        android:title="Play Integrity"
+        android:key="features_category">
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.spoof.pif_gms"
+            android:title="Google Play Services"
+            android:summary="Pass Play Integrity verification checks"
+            android:defaultValue="true" />
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.spoof.pif_vending"
+            android:title="Google Play Store"
+            android:summary="Spoof Store identity (Pixel 6a Beta profile)"
+            android:defaultValue="true" />
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.spoof.photos"
+            android:title="Google Photos"
+            android:summary="Unlimited original-quality backup (Pixel XL)"
+            android:defaultValue="true" />
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.spoof.disable_secure_window"
+            android:title="Disable secure window flag"
+            android:summary="Allow screenshots and screen recording across all apps"
+            android:defaultValue="true" />
+
+    </com.android.settingslib.miuisettings.preference.PreferenceCategory>
+
+    <!-- PLAY INTEGRITY PROFILE (PIF) -->
+    <com.android.settingslib.miuisettings.preference.PreferenceCategory
+        android:title="Device profile"
+        android:key="pif_profile_category">
+
+        <com.android.settingslib.miuisettings.preference.ValuePreference
+            android:key="select_pif_file"
+            android:title="Active profile"
+            android:summary="Tap to import custom .json or .prop file"
+            settings:showRightArrow="true" />
+
+        <com.android.settingslib.miuisettings.preference.Preference
+            android:key="clear_pif_file"
+            android:title="Clear custom profile"
+            android:summary="Revert to default hardcoded profile" />
+
+    </com.android.settingslib.miuisettings.preference.PreferenceCategory>
+
+    <!-- HARDWARE KEYSTORE ATTESTATION -->
+    <com.android.settingslib.miuisettings.preference.PreferenceCategory
+        android:title="Hardware keystore"
+        android:key="keybox_category">
+
+        <com.android.settingslib.miuisettings.preference.ValuePreference
+            android:key="select_keybox_file"
+            android:title="Attestation keybox"
+            android:summary="Tap to import custom keybox .xml file"
+            settings:showRightArrow="true" />
+
+        <com.android.settingslib.miuisettings.preference.Preference
+            android:key="clear_keybox_file"
+            android:title="Clear custom keybox"
+            android:summary="Revert to device physical hardware TEE" />
+
+    </com.android.settingslib.miuisettings.preference.PreferenceCategory>
+
+    <!-- APP & GAME SPOOFING -->
+    <com.android.settingslib.miuisettings.preference.PreferenceCategory
+        android:title="App spoofing"
+        android:key="app_spoof_category">
+
+        <com.android.settingslib.miuisettings.preference.ValuePreference
+            android:key="manage_app_spoof"
+            android:title="Configured applications"
+            android:summary="Select apps and choose specific device profiles"
+            settings:showRightArrow="true" />
+
+        <com.android.settingslib.miuisettings.preference.ValuePreference
+            android:key="manage_custom_profiles"
+            android:title="Custom device profiles"
+            android:summary="Create, edit, and save custom device models"
+            settings:showRightArrow="true" />
+
+        <com.android.settingslib.miuisettings.preference.Preference
+            android:key="kill_spoofed_apps"
+            android:title="Restart spoofed applications"
+            android:summary="Force stop configured apps to apply changes immediately" />
+
+    </com.android.settingslib.miuisettings.preference.PreferenceCategory>
+
+</PreferenceScreen>

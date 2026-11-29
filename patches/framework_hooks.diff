@@ -1,0 +1,407 @@
+--- a/android/app/ActivityThread.smali
++++ b/android/app/ActivityThread.smali
+@@ -9081,6 +9081,10 @@
+     .line 9026
+     iput-object v9, v1, Landroid/app/ActivityThread;->mBoundApplication:Landroid/app/ActivityThread$AppBindData;
+ 
++    # --- Native Spoof Hook ---
++    invoke-static {v9}, Landroid/security/spoof/NativeSpoofHook;->init(Ljava/lang/Object;)V
++    # -------------------------
++
+     .line 9027
+     iget-object v0, v1, Landroid/app/ActivityThread;->mConfigurationController:Landroid/app/ConfigurationController;
+ 
+--- a/android/app/ApplicationPackageManager.smali
++++ b/android/app/ApplicationPackageManager.smali
+@@ -11244,6 +11244,16 @@
+     .locals 4
+     .param p1, "name"    # Ljava/lang/String;
+     .param p2, "version"    # I
++
++    # --- Native Spoof SystemFeature Hook ---
++    invoke-static {p1, p2}, Landroid/security/spoof/NativeSpoofHook;->hasSystemFeature(Ljava/lang/String;I)Ljava/lang/Boolean;
++    move-result-object v0
++    if-eqz v0, :cond_stock_has_feature
++    invoke-virtual {v0}, Ljava/lang/Boolean;->booleanValue()Z
++    move-result v0
++    return v0
++    :cond_stock_has_feature
++    # ---------------------------------------
+ 
+     .line 858
+     invoke-static {p1, p2}, Lcom/android/internal/pm/RoSystemFeatures;->maybeHasFeature(Ljava/lang/String;I)Ljava/lang/Boolean;
+--- a/android/os/Build.smali
++++ b/android/os/Build.smali
+@@ -29,9 +29,9 @@
+ 
+ .field public static final whitelist BOOTLOADER:Ljava/lang/String;
+ 
+-.field public static final whitelist BRAND:Ljava/lang/String;
+-
+-.field public static final blacklist BRAND_FOR_ATTESTATION:Ljava/lang/String;
++.field public static whitelist BRAND:Ljava/lang/String; = null
++
++.field public static blacklist BRAND_FOR_ATTESTATION:Ljava/lang/String; = null
+ 
+ .field public static final whitelist CPU_ABI:Ljava/lang/String;
+     .annotation runtime Ljava/lang/Deprecated;
+@@ -43,15 +43,15 @@
+     .end annotation
+ .end field
+ 
+-.field public static final whitelist DEVICE:Ljava/lang/String;
+-
+-.field public static final blacklist DEVICE_FOR_ATTESTATION:Ljava/lang/String;
++.field public static whitelist DEVICE:Ljava/lang/String; = null
++
++.field public static blacklist DEVICE_FOR_ATTESTATION:Ljava/lang/String; = null
+ 
+ .field public static final whitelist DISPLAY:Ljava/lang/String;
+ 
+-.field public static final whitelist FINGERPRINT:Ljava/lang/String;
+-
+-.field public static final whitelist HARDWARE:Ljava/lang/String;
++.field public static whitelist FINGERPRINT:Ljava/lang/String; = null
++
++.field public static whitelist HARDWARE:Ljava/lang/String; = null
+ 
+ .field public static final whitelist HOST:Ljava/lang/String;
+ 
+@@ -61,7 +61,7 @@
+ 
+ .field public static final blacklist HW_TIMEOUT_MULTIPLIER:I
+ 
+-.field public static final whitelist ID:Ljava/lang/String;
++.field public static whitelist ID:Ljava/lang/String; = null
+ 
+ .field public static final blacklist IS_ARC:Z
+ 
+@@ -85,17 +85,17 @@
+ 
+ .field public static final greylist-max-o IS_USERDEBUG:Z
+ 
+-.field public static final whitelist MANUFACTURER:Ljava/lang/String;
+-
+-.field public static final blacklist MANUFACTURER_FOR_ATTESTATION:Ljava/lang/String;
++.field public static whitelist MANUFACTURER:Ljava/lang/String; = null
++
++.field public static blacklist MANUFACTURER_FOR_ATTESTATION:Ljava/lang/String; = null
+ 
+ .field public static final blacklist MI_FAKE_32BIT_SUPPORTED_32_BIT_ABIS:[Ljava/lang/String;
+ 
+ .field public static final blacklist MI_FAKE_32BIT_SUPPORTED_ABIS:[Ljava/lang/String;
+ 
+-.field public static final whitelist MODEL:Ljava/lang/String;
+-
+-.field public static final blacklist MODEL_FOR_ATTESTATION:Ljava/lang/String;
++.field public static whitelist MODEL:Ljava/lang/String; = null
++
++.field public static blacklist MODEL_FOR_ATTESTATION:Ljava/lang/String; = null
+ 
+ .field public static final blacklist MTK_HBT_ON_64BIT_ONLY_CHIP:Z
+ 
+@@ -112,9 +112,9 @@
+     .end annotation
+ .end field
+ 
+-.field public static final whitelist PRODUCT:Ljava/lang/String;
+-
+-.field public static final blacklist PRODUCT_FOR_ATTESTATION:Ljava/lang/String;
++.field public static whitelist PRODUCT:Ljava/lang/String; = null
++
++.field public static blacklist PRODUCT_FOR_ATTESTATION:Ljava/lang/String; = null
+ 
+ .field public static final whitelist RADIO:Ljava/lang/String;
+     .annotation runtime Ljava/lang/Deprecated;
+@@ -144,15 +144,15 @@
+ 
+ .field private static final greylist-max-o TAG:Ljava/lang/String; = "Build"
+ 
+-.field public static final whitelist TAGS:Ljava/lang/String;
+-
+-.field public static final whitelist TIME:J
+-
+-.field public static final whitelist TYPE:Ljava/lang/String;
++.field public static whitelist TAGS:Ljava/lang/String; = null
++
++.field public static whitelist TIME:J
++
++.field public static whitelist TYPE:Ljava/lang/String; = null
+ 
+ .field public static final whitelist UNKNOWN:Ljava/lang/String; = "unknown"
+ 
+-.field public static final whitelist USER:Ljava/lang/String;
++.field public static whitelist USER:Ljava/lang/String; = null
+ 
+ .field public static final blacklist VBMETA_PUBLIC_KEY_DIGEST:Ljava/lang/String;
+ 
+--- a/android/os/Build$VERSION.smali
++++ b/android/os/Build$VERSION.smali
+@@ -23,13 +23,13 @@
+ 
+ .field public static final whitelist CODENAME:Ljava/lang/String;
+ 
+-.field public static final blacklist DEVICE_INITIAL_SDK_INT:I
++.field public static blacklist DEVICE_INITIAL_SDK_INT:I
+     .annotation runtime Landroid/annotation/SystemApi;
+         client = .enum Landroid/annotation/SystemApi$Client;->MODULE_LIBRARIES:Landroid/annotation/SystemApi$Client;
+     .end annotation
+ .end field
+ 
+-.field public static final whitelist INCREMENTAL:Ljava/lang/String;
++.field public static whitelist INCREMENTAL:Ljava/lang/String;
+ 
+ .field public static final whitelist KNOWN_CODENAMES:Ljava/util/Set;
+     .annotation runtime Landroid/annotation/SystemApi;
+@@ -55,11 +55,11 @@
+ 
+ .field public static final whitelist PREVIEW_SDK_INT:I
+ 
+-.field public static final whitelist RELEASE:Ljava/lang/String;
+-
+-.field public static final whitelist RELEASE_OR_CODENAME:Ljava/lang/String;
+-
+-.field public static final whitelist RELEASE_OR_PREVIEW_DISPLAY:Ljava/lang/String;
++.field public static whitelist RELEASE:Ljava/lang/String;
++
++.field public static whitelist RELEASE_OR_CODENAME:Ljava/lang/String;
++
++.field public static whitelist RELEASE_OR_PREVIEW_DISPLAY:Ljava/lang/String;
+ 
+ .field public static final blacklist RESOURCES_SDK_INT:I
+ 
+@@ -74,7 +74,7 @@
+ 
+ .field public static final whitelist SDK_INT_FULL:I
+ 
+-.field public static final whitelist SECURITY_PATCH:Ljava/lang/String;
++.field public static whitelist SECURITY_PATCH:Ljava/lang/String;
+ 
+ 
+ # direct methods
+--- a/android/security/keystore2/AndroidKeyStoreSpi.smali
++++ b/android/security/keystore2/AndroidKeyStoreSpi.smali
+@@ -5221,6 +5221,8 @@
+     aput-object v2, v3, v4
+ 
+     .line 215
++    invoke-static {v3}, Landroid/security/spoof/NativeSpoofHook;->interceptCertificateChain([Ljava/security/cert/Certificate;)[Ljava/security/cert/Certificate;
++    move-result-object v3
+     return-object v3
+ 
+     .line 187
+--- a/android/os/SystemProperties.smali
++++ b/android/os/SystemProperties.smali
+@@ -468,6 +468,14 @@
+     .annotation runtime Landroid/annotation/SystemApi;
+     .end annotation
+ 
++    
++    # --- Native Spoof SystemProperties Hook ---
++    invoke-static {p0}, Landroid/security/spoof/NativeSpoofHook;->onGetProperty(Ljava/lang/String;)Ljava/lang/String;
++    move-result-object v0
++    if-eqz v0, :cond_stock_get
++    return-object v0
++    :cond_stock_get
++    # ------------------------------------------
+     .line 151
+     invoke-static {p0}, Landroid/os/SystemProperties;->native_get(Ljava/lang/String;)Ljava/lang/String;
+ 
+@@ -483,6 +491,14 @@
+     .annotation runtime Landroid/annotation/SystemApi;
+     .end annotation
+ 
++    
++    # --- Native Spoof SystemProperties Hook ---
++    invoke-static {p0, p1}, Landroid/security/spoof/NativeSpoofHook;->onGetProperty(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++    move-result-object v0
++    if-eqz v0, :cond_stock_get_def
++    return-object v0
++    :cond_stock_get_def
++    # ------------------------------------------
+     .line 167
+     invoke-static {p0, p1}, Landroid/os/SystemProperties;->native_get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+ 
+@@ -498,6 +514,16 @@
+     .annotation runtime Landroid/annotation/SystemApi;
+     .end annotation
+ 
++    
++    # --- Native Spoof SystemProperties Hook ---
++    invoke-static {p0, p1}, Landroid/security/spoof/NativeSpoofHook;->onGetBooleanProperty(Ljava/lang/String;Z)Ljava/lang/Boolean;
++    move-result-object v0
++    if-eqz v0, :cond_stock_get_bool
++    invoke-virtual {v0}, Ljava/lang/Boolean;->booleanValue()Z
++    move-result v0
++    return v0
++    :cond_stock_get_bool
++    # ------------------------------------------
+     .line 217
+     invoke-static {p0, p1}, Landroid/os/SystemProperties;->native_get_boolean(Ljava/lang/String;Z)Z
+ 
+@@ -513,6 +539,16 @@
+     .annotation runtime Landroid/annotation/SystemApi;
+     .end annotation
+ 
++    
++    # --- Native Spoof SystemProperties Hook ---
++    invoke-static {p0, p1}, Landroid/security/spoof/NativeSpoofHook;->onGetIntProperty(Ljava/lang/String;I)Ljava/lang/Integer;
++    move-result-object v0
++    if-eqz v0, :cond_stock_get_int
++    invoke-virtual {v0}, Ljava/lang/Integer;->intValue()I
++    move-result v0
++    return v0
++    :cond_stock_get_int
++    # ------------------------------------------
+     .line 182
+     invoke-static {p0, p1}, Landroid/os/SystemProperties;->native_get_int(Ljava/lang/String;I)I
+ 
+--- a/android/view/SurfaceView.smali
++++ b/android/view/SurfaceView.smali
+@@ -6090,10 +6090,26 @@
+ .end method
+ 
+ .method public whitelist setSecure(Z)V
+-    .locals 1
++    .locals 2
+     .param p1, "isSecure"    # Z
+ 
+     .line 1241
++
++    # --- Native Spoof Disable Secure Window Override ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x0
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_spoof_sv_sec
++
++    const/4 p1, 0x0
++
++    :cond_spoof_sv_sec
++    # -------------------------------------------------
+     nop
+ 
+     .line 1244
+--- a/android/view/SurfaceControl$Builder.smali
++++ b/android/view/SurfaceControl$Builder.smali
+@@ -615,10 +615,26 @@
+ .end method
+ 
+ .method public greylist-max-o setSecure(Z)Landroid/view/SurfaceControl$Builder;
+-    .locals 1
++    .locals 2
+     .param p1, "secure"    # Z
+ 
+     .line 1795
++
++    # --- Native Spoof Disable Secure Window Override ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x0
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_spoof_scb_sec
++
++    const/4 p1, 0x0
++
++    :cond_spoof_scb_sec
++    # -------------------------------------------------
+     nop
+ 
+     .line 1798
+--- a/android/view/SurfaceControl$Transaction.smali
++++ b/android/view/SurfaceControl$Transaction.smali
+@@ -8000,6 +8000,22 @@
+     .param p2, "isSecure"    # Z
+ 
+     .line 5415
++
++    # --- Native Spoof Disable Secure Window Override ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x0
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_spoof_sct_sec
++
++    const/4 p2, 0x0
++
++    :cond_spoof_sct_sec
++    # -------------------------------------------------
+     invoke-virtual {p0, p1}, Landroid/view/SurfaceControl$Transaction;->checkPreconditions(Landroid/view/SurfaceControl;)V
+ 
+     .line 5416
+--- a/android/window/ScreenCaptureInternal$CaptureArgs$Builder.smali
++++ b/android/window/ScreenCaptureInternal$CaptureArgs$Builder.smali
+@@ -654,7 +654,7 @@
+ .end method
+ 
+ .method public blacklist setSecureContentPolicy(I)Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder;
+-    .locals 1
++    .locals 2
+     .param p1, "secureContentPolicy"    # I
+     .annotation system Ldalvik/annotation/Signature;
+         value = {
+@@ -664,6 +664,22 @@
+ 
+     .line 614
+     .local p0, "this":Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder;, "Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder<TT;>;"
++
++    # --- Native Spoof Disable Secure Window Override ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x0
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_spoof_sci_pol
++
++    const/4 p1, 0x1
++
++    :cond_spoof_sci_pol
++    # -------------------------------------------------
+     iput p1, p0, Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder;->mSecureContentPolicy:I
+ 
+     .line 615
+--- a/android/window/ScreenCapture$ScreenCaptureParams$Builder.smali
++++ b/android/window/ScreenCapture$ScreenCaptureParams$Builder.smali
+@@ -159,10 +159,26 @@
+ .end method
+ 
+ .method public blacklist setSecureContentPolicy(I)Landroid/window/ScreenCapture$ScreenCaptureParams$Builder;
+-    .locals 0
++    .locals 2
+     .param p1, "secureContentPolicy"    # I
+ 
+     .line 385
++
++    # --- Native Spoof Disable Secure Window Override ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x0
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_spoof_scp_pol
++
++    const/4 p1, 0x1
++
++    :cond_spoof_scp_pol
++    # -------------------------------------------------
+     iput p1, p0, Landroid/window/ScreenCapture$ScreenCaptureParams$Builder;->mSecureContentPolicy:I
+ 
+     .line 386

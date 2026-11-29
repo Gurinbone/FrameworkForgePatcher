@@ -1,0 +1,10 @@
+--- a/res/xml/other_personal_settings.xml
++++ b/res/xml/other_personal_settings.xml
+@@ -7,6 +7,7 @@
+         <com.android.settingslib.miuisettings.preference.ValuePreference android:title="@string/locale_settings" android:key="locale_settings" android:fragment="com.android.settings.locale.MiuiLocaleSettings" settings:controller="com.android.settings.personal.LocaleController" />
+     </PreferenceCategory>
+     <PreferenceCategory android:title="@string/miui_special_feature" android:key="special_feature_category">
++        <com.android.settingslib.miuisettings.preference.Preference android:title="Spoofing &amp; integrity" android:key="device_spoof_pif_settings" android:summary="Manage device profiles, Play Integrity certification, and app spoofing" android:fragment="com.android.settings.spoof.SpoofSettingsFragment" settings:showRightArrow="true" />
+         <com.android.settingslib.miuisettings.preference.Preference android:title="@string/circle_to_search_title" android:key="circle_to_search_switch" settings:controller="com.android.settings.special.CircleToSearchController" settings:showRightArrow="true" />
+         <com.android.settingslib.miuisettings.preference.ValuePreference android:title="@string/back_strap_title" android:key="back_strap" android:fragment="com.android.settings.special.backstrap.BackStrapFragment" settings:controller="com.android.settings.special.backstrap.BackStrapController" settings:showRightArrow="true" />
+         <com.android.settingslib.miuisettings.preference.Preference android:title="@string/game_booster_title" android:key="game_booster" settings:controller="com.android.settings.special.GameBoosterController" settings:showRightArrow="true" />
