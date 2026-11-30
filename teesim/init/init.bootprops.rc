@@ -1,0 +1,23 @@
+# Bootloader & Verified Boot Property Spoofing — Native ROM Init Service
+
+on post-fs-data
+    exec_start bootprops_early
+
+on property:sys.boot_completed=1
+    start bootprops_late
+
+service bootprops_early /system_ext/bin/bootprops_spoof.sh early
+    class core
+    user root
+    group root
+    seclabel u:r:bootprops_spoof:s0
+    oneshot
+    disabled
+
+service bootprops_late /system_ext/bin/bootprops_spoof.sh late
+    class late_start
+    user root
+    group root
+    seclabel u:r:bootprops_spoof:s0
+    oneshot
+    disabled

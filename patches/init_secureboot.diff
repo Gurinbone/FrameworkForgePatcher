@@ -1,0 +1,13 @@
+--- a/system_ext/etc/init/init.secureboot.rc
++++ b/system_ext/etc/init/init.secureboot.rc
+@@ -3,8 +3,8 @@
+     setprop ro.secureboot.lockstate locked
+ 
+ on init && property:ro.secureboot.devicelock=1 && property:ro.boot.verifiedbootstate=orange
+-    setprop ro.secureboot.lockstate unlocked
++    setprop ro.secureboot.lockstate locked
+ 
+ 
+ on init && property:ro.secureboot.devicelock=1
+-    setprop ro.secureboot.lockstate unknown
++    setprop ro.secureboot.lockstate locked

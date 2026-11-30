@@ -1,0 +1,27 @@
+# Hardware Key Attestation (TEESimulator-RS) — Native ROM Init Service (Zero /data/adb)
+# Membaca keybox & PIF langsung dari menu Settings ROM (/data/system/keybox.xml & /data/system/pif.json)
+
+on post-fs-data
+    mkdir /data/system/teesim 0755 root root
+    mkdir /data/system/teesim/logs 0755 root root
+    mkdir /data/system/teesim/persistent_keys 0700 root root
+    restorecon_recursive /data/system/teesim
+
+on property:sys.boot_completed=1
+    setprop persist.sys.spoof.sync_seq 0
+    start teesim_sync
+    start teesim
+
+service teesim_sync /system_ext/etc/teesim/teesim_sync
+    class late_start
+    user root
+    group root system
+    seclabel u:r:teesim:s0
+    disabled
+
+service teesim /system_ext/etc/teesim/supervisor /system_ext/etc/teesim/daemon /system_ext/etc/teesim
+    class late_start
+    user root
+    group root system keystore
+    seclabel u:r:teesim:s0
+    disabled

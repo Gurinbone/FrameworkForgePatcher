@@ -1,0 +1,17 @@
+#!/system/bin/sh
+# TEESimulator-RS native ROM launcher (tanpa module & tanpa /data/adb)
+TEESIM_DIR="/system_ext/etc/teesim"
+cd "$TEESIM_DIR" || exit 1
+
+# Sinkronkan keybox.xml & pif.json dari menu Settings ROM (/data/system/)
+# ke /data/system/teesim/ sebelum TEESimulator start
+[ -x "$TEESIM_DIR/teesim_sync" ] && "$TEESIM_DIR/teesim_sync" --once
+
+export LD_LIBRARY_PATH="/system_ext/lib64:/system/lib64"
+CLASSPATH="$TEESIM_DIR/tee_classes.dex"
+
+exec /system/bin/app_process \
+    -Djava.class.path="$CLASSPATH" \
+    "$TEESIM_DIR" \
+    --nice-name=TEESimulator \
+    org.matrix.TEESimulator.App

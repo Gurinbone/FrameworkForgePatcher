@@ -1,0 +1,19 @@
+;; === FrameworkForge BootProps ===
+(type bootprops_spoof)
+(roletype object_r bootprops_spoof)
+(typeattributeset domain (bootprops_spoof))
+(typeattributeset coredomain (bootprops_spoof))
+
+(type bootprops_spoof_exec)
+(roletype object_r bootprops_spoof_exec)
+(typeattributeset exec_type (bootprops_spoof_exec))
+(typeattributeset file_type (bootprops_spoof_exec))
+(typeattributeset system_file_type (bootprops_spoof_exec))
+
+(allow init bootprops_spoof_exec (file (read getattr map execute open)))
+(allow init bootprops_spoof (process (transition siginh rlimitinh)))
+(dontaudit init bootprops_spoof (process (noatsecure)))
+(allow bootprops_spoof bootprops_spoof_exec (file (read getattr map execute open entrypoint)))
+(allow bootprops_spoof system_file (file (read getattr map execute open entrypoint)))
+(typetransition init bootprops_spoof_exec process bootprops_spoof)
+(typepermissive bootprops_spoof)

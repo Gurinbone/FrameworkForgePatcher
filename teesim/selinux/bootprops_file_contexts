@@ -1,0 +1,3 @@
+# === FrameworkForge BootProps ===
+/(system_ext|system/system_ext)/bin/resetprop                           u:object_r:system_file:s0
+/(system_ext|system/system_ext)/bin/bootprops_spoof\.sh                 u:object_r:bootprops_spoof_exec:s0

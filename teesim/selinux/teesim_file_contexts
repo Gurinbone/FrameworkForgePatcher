@@ -1,0 +1,12 @@
+# === FrameworkForge TEESimulator-RS ===
+/(system_ext|system/system_ext)/etc/teesim(/.*)?                        u:object_r:system_file:s0
+/(system_ext|system/system_ext)/etc/teesim/supervisor                   u:object_r:teesim_exec:s0
+/(system_ext|system/system_ext)/etc/teesim/teesim_sync                  u:object_r:teesim_exec:s0
+/(system_ext|system/system_ext)/etc/teesim/daemon                       u:object_r:system_file:s0
+/(system_ext|system/system_ext)/etc/teesim/inject                       u:object_r:system_file:s0
+/(system_ext|system/system_ext)/etc/teesim/tee_classes\.dex             u:object_r:system_file:s0
+/(system_ext|system/system_ext)/etc/teesim/libTEESimulator\.so          u:object_r:system_lib_file:s0
+/(system_ext|system/system_ext)/etc/teesim/default_target\.txt          u:object_r:system_file:s0
+/(system_ext|system/system_ext)/etc/teesim/default_security_patch\.txt  u:object_r:system_file:s0
+/(system_ext|system/system_ext)/lib64/libcertgen\.so                    u:object_r:system_lib_file:s0
+/data/system/teesim(/.*)?                                               u:object_r:teesim_data_file:s0
