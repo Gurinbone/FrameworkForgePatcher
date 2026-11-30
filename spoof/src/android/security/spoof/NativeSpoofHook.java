@@ -44,6 +44,7 @@ public final class NativeSpoofHook {
     private static final String PROP_PIF_GMS = "persist.sys.spoof.pif_gms";
     private static final String PROP_PIF_VENDING = "persist.sys.spoof.pif_vending";
     private static final String PROP_PHOTOS_SWITCH = "persist.sys.spoof.photos";
+    private static final String PROP_SPOOF_SDK_SWITCH = "persist.sys.spoof.spoof_sdk";
 
     // Granular PIF System Properties (SELinux-safe, works across all app domains)
     private static final String PROP_SPOOF_FP = "persist.sys.spoof.fingerprint";
@@ -79,7 +80,7 @@ public final class NativeSpoofHook {
     private static final String KEYBOX_TMP_PATH = "/data/local/tmp/keybox.xml";
     private static final String TRICKY_KEYBOX_PATH = "/data/adb/tricky_store/keybox.xml";
 
-    // Proven Pixel 6a configuration replicating PlayIntegrityFix INJECT pif.prop exactly
+    // Proven certified Pixel 6a Canary seed (overridden dynamically by Settings Fetch / Import PIF)
     private static final String DEFAULT_FP = "google/bluejay_beta/bluejay:CANARY/ZP11.261016.008/16754936:user/release-keys";
     private static final String DEFAULT_MANUF = "Google";
     private static final String DEFAULT_MODEL = "Pixel 6a";
@@ -114,6 +115,30 @@ public final class NativeSpoofHook {
     public static boolean isMasterEnabled() {
         return SystemProperties.getBoolean(PROP_MASTER, true)
                 || SystemProperties.getBoolean(PROP_LEGACY_MASTER, false);
+    }
+
+    /**
+     * PIFork-style Initial SDK spoof switch (default true: ro.board.first_api_level <= 32,
+     * while ro.product.first_api_level & Build.VERSION.DEVICE_INITIAL_SDK_INT use the Pixel model's launch SDK).
+     * When false, leaves real device first_api_level / DEVICE_INITIAL_SDK_INT untouched.
+     */
+    public static boolean isSpoofSdkEnabled() {
+        return SystemProperties.getBoolean(PROP_SPOOF_SDK_SWITCH, true);
+    }
+
+    private static String capInitialSdkToLegacy(String rawSdk) {
+        int val = 32;
+        if (rawSdk != null && !rawSdk.trim().isEmpty()) {
+            try {
+                val = Integer.parseInt(rawSdk.trim());
+            } catch (NumberFormatException ignored) {
+                val = 32;
+            }
+        }
+        if (val <= 0 || val > 32) {
+            val = 32;
+        }
+        return String.valueOf(val);
     }
 
     /**
@@ -249,14 +274,15 @@ public final class NativeSpoofHook {
                 }
             }
 
-            // 4. Play Store PIF Build Spoofing (spoofVendingBuild=true: Build fields only, no prop virt)
+            // 4. Play Store PIF Fingerprint-only Spoofing (matches PIFork EntryPointVending / spoofVendingFinger=1:
+            //    ONLY Build.FINGERPRINT is spoofed; MODEL/DEVICE/PRODUCT/RELEASE/SDK & props remain untouched stock)
             boolean isVending = "com.android.vending".equals(packageName)
                     || packageName.startsWith("com.android.vending");
             if (isVending) {
                 if (SystemProperties.getBoolean(PROP_PIF_VENDING, true)) {
                     JSONObject pifJson = loadPifJson();
                     if (pifJson != null && pifJson.length() > 0) {
-                        applyPlayIntegritySpoof(pifJson, false);
+                        applyVendingFingerprintSpoof(pifJson);
                     }
                 }
                 return;
@@ -271,16 +297,17 @@ public final class NativeSpoofHook {
      * System feature hook invoked from ApplicationPackageManager.hasSystemFeature(String, int).
      */
     public static Boolean hasSystemFeature(String name, int version) {
+        if (!"com.google.android.apps.photos".equals(sCurrentPackageName)) {
+            return null;
+        }
         try {
             if (!isMasterEnabled()) {
                 return null;
             }
-            if ("com.google.android.apps.photos".equals(sCurrentPackageName)) {
-                if (SystemProperties.getBoolean(PROP_PHOTOS_SWITCH, true)) {
-                    if ("com.google.android.feature.PIXEL_2016_EXPERIENCE".equals(name)
-                            || "com.google.android.feature.PIXEL_EXPERIENCE".equals(name)) {
-                        return Boolean.TRUE;
-                    }
+            if (SystemProperties.getBoolean(PROP_PHOTOS_SWITCH, true)) {
+                if ("com.google.android.feature.PIXEL_2016_EXPERIENCE".equals(name)
+                        || "com.google.android.feature.PIXEL_EXPERIENCE".equals(name)) {
+                    return Boolean.TRUE;
                 }
             }
         } catch (Throwable ignored) {}
@@ -292,10 +319,16 @@ public final class NativeSpoofHook {
      * Returns null when normal property access should continue.
      */
     public static String onGetProperty(String key) {
+        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE) {
+            return null;
+        }
         return onGetProperty(key, null);
     }
 
     public static String onGetProperty(String key, String def) {
+        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE) {
+            return null;
+        }
         if (key == null || key.startsWith("persist.sys.spoof.")) {
             return null;
         }
@@ -388,11 +421,17 @@ public final class NativeSpoofHook {
                 return pifJson.optString("SECURITY_PATCH", def);
             }
 
-            // 8. First API Level (Enforces target device baseline)
-            if (pifJson.has("DEVICE_INITIAL_SDK_INT") && ("ro.board.first_api_level".equals(key)
-                    || "ro.product.first_api_level".equals(key)
-                    || "ro.board.api_level".equals(key))) {
-                return pifJson.optString("DEVICE_INITIAL_SDK_INT", "32");
+            // 8. First API Level (PIFork migrate.sh mode:
+            //    ON:  ro.board.first_api_level <= 32, ro.product.first_api_level = model launch SDK,
+            //         ro.board.api_level untouched (stock device).
+            //    OFF: untouched real device SDK.)
+            if (isSpoofSdkEnabled() && pifJson.has("DEVICE_INITIAL_SDK_INT")) {
+                if ("ro.board.first_api_level".equals(key)) {
+                    return capInitialSdkToLegacy(pifJson.optString("DEVICE_INITIAL_SDK_INT", "32"));
+                }
+                if ("ro.product.first_api_level".equals(key)) {
+                    return pifJson.optString("DEVICE_INITIAL_SDK_INT", "32");
+                }
             }
 
             // 10. Boot State & Integrity
@@ -439,6 +478,9 @@ public final class NativeSpoofHook {
      * Intercepts SystemProperties.getInt(key, def).
      */
     public static Integer onGetIntProperty(String key, int def) {
+        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE) {
+            return null;
+        }
         String val = onGetProperty(key, null);
         if (val != null) {
             try {
@@ -452,6 +494,9 @@ public final class NativeSpoofHook {
      * Intercepts SystemProperties.getBoolean(key, def).
      */
     public static Boolean onGetBooleanProperty(String key, boolean def) {
+        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE) {
+            return null;
+        }
         String val = onGetProperty(key, null);
         if (val != null) {
             if ("1".equals(val) || "true".equalsIgnoreCase(val)) return Boolean.TRUE;
@@ -748,15 +793,43 @@ public final class NativeSpoofHook {
     }
 
     /**
+     * Applies PIFork-style fingerprint-only spoofing for com.android.vending (Play Store).
+     * Matches EntryPointVending.java (spoofVendingFinger=1, spoofBuild=0, spoofProps=0):
+     * only Build.FINGERPRINT is spoofed so Play Store avoids a banned ROM fingerprint,
+     * while MODEL/DEVICE/PRODUCT/RELEASE/SECURITY_PATCH/DEVICE_INITIAL_SDK_INT remain stock.
+     */
+    private static void applyVendingFingerprintSpoof(JSONObject pifJson) {
+        if (pifJson == null || pifJson.length() == 0) {
+            return;
+        }
+        String fp = pifJson.optString("FINGERPRINT", "");
+        if (!fp.isEmpty()) {
+            Log.i(TAG, "Applying PIF (VendingFingerprintOnly) for: " + sCurrentProcessName + " fp=" + fp);
+            setField(Build.class, "FINGERPRINT", fp);
+        }
+    }
+
+    /**
      * Applies certified Play Integrity fingerprint from loaded PIF profile.
-     * @param spoofProps true for GMS .unstable (runs [PROP-VIRT]), false for Vending (Build fields only).
+     * @param spoofProps true for GMS .unstable (runs [PROP-VIRT]), false for Build-only.
      */
     private static void applyPlayIntegritySpoof(JSONObject pifJson, boolean spoofProps) {
         if (pifJson == null || pifJson.length() == 0) {
             return;
         }
 
-        Log.i(TAG, "Applying PIF (" + (spoofProps ? "Build+Props" : "BuildOnly") + ") for: " + sCurrentProcessName);
+        boolean spoofSdk = isSpoofSdkEnabled();
+        String rawSdk = pifJson.optString("DEVICE_INITIAL_SDK_INT", "").trim();
+        String boardApi = spoofSdk ? capInitialSdkToLegacy(rawSdk) : "stock";
+        String productApi = spoofSdk ? (rawSdk.isEmpty() ? "32" : rawSdk) : "stock";
+        Log.i(TAG, "Applying PIF (" + (spoofProps ? "Build+Props" : "BuildOnly") + ") for: "
+                + sCurrentProcessName
+                + " fp=" + pifJson.optString("FINGERPRINT", "")
+                + " model=" + pifJson.optString("MODEL", "")
+                + " patch=" + pifJson.optString("SECURITY_PATCH", "")
+                + " spoofSdk=" + spoofSdk
+                + " boardApi=" + boardApi
+                + " productApi=" + productApi);
 
         Iterator<String> keys = pifJson.keys();
         while (keys.hasNext()) {
@@ -766,9 +839,11 @@ public final class NativeSpoofHook {
                 if (val.isEmpty()) continue;
 
                 if ("DEVICE_INITIAL_SDK_INT".equals(key)) {
-                    try {
-                        setIntField(Build.VERSION.class, key, Integer.parseInt(val));
-                    } catch (NumberFormatException ignored) {}
+                    if (spoofSdk) {
+                        try {
+                            setIntField(Build.VERSION.class, key, Integer.parseInt(val.trim()));
+                        } catch (NumberFormatException ignored) {}
+                    }
                 } else if ("SECURITY_PATCH".equals(key) || "RELEASE".equals(key)
                         || "INCREMENTAL".equals(key) || "SDK_INT".equals(key)) {
                     setField(Build.VERSION.class, key, val);
@@ -843,11 +918,13 @@ public final class NativeSpoofHook {
             String patch = json.optString("SECURITY_PATCH", "");
             if (!patch.isEmpty()) { kList.add("ro.build.version.security_patch"); vList.add(patch); }
 
-            String sdk = json.optString("DEVICE_INITIAL_SDK_INT", "");
-            if (!sdk.isEmpty()) {
-                kList.add("ro.board.first_api_level"); vList.add(sdk);
-                kList.add("ro.product.first_api_level"); vList.add(sdk);
-                kList.add("ro.board.api_level"); vList.add(sdk);
+            if (isSpoofSdkEnabled()) {
+                String sdk = json.optString("DEVICE_INITIAL_SDK_INT", "").trim();
+                if (!sdk.isEmpty()) {
+                    String cappedBoardSdk = capInitialSdkToLegacy(sdk);
+                    kList.add("ro.board.first_api_level"); vList.add(cappedBoardSdk);
+                    kList.add("ro.product.first_api_level"); vList.add(sdk);
+                }
             }
 
             if (includeBootSecurity) {
@@ -928,6 +1005,16 @@ public final class NativeSpoofHook {
                     else if ("caiman".equals(dev)) obj.put("MODEL", "Pixel 9 Pro");
                     else if ("komodo".equals(dev)) obj.put("MODEL", "Pixel 9 Pro XL");
                     else if ("comet".equals(dev)) obj.put("MODEL", "Pixel 9 Pro Fold");
+                    else if ("tegu".equals(dev)) obj.put("MODEL", "Pixel 9a");
+                    else if ("frankel".equals(dev)) obj.put("MODEL", "Pixel 10");
+                    else if ("blazer".equals(dev)) obj.put("MODEL", "Pixel 10 Pro");
+                    else if ("mustang".equals(dev)) obj.put("MODEL", "Pixel 10 Pro XL");
+                    else if ("rango".equals(dev)) obj.put("MODEL", "Pixel 10 Pro Fold");
+                    else if ("stallion".equals(dev)) obj.put("MODEL", "Pixel 10a");
+                    else if ("cubs".equals(dev)) obj.put("MODEL", "Pixel 11");
+                    else if ("grizzly".equals(dev)) obj.put("MODEL", "Pixel 11 Pro");
+                    else if ("kodiak".equals(dev)) obj.put("MODEL", "Pixel 11 Pro XL");
+                    else if ("yogi".equals(dev)) obj.put("MODEL", "Pixel 11 Pro Fold");
                 }
                 if (!obj.has("DEVICE_INITIAL_SDK_INT") || obj.optString("DEVICE_INITIAL_SDK_INT").isEmpty()) {
                     if ("bluejay".equals(dev)) obj.put("DEVICE_INITIAL_SDK_INT", "32");
@@ -935,6 +1022,7 @@ public final class NativeSpoofHook {
                     else if ("shiba".equals(dev) || "husky".equals(dev) || "akita".equals(dev) || "tokay".equals(dev) || "caiman".equals(dev) || "komodo".equals(dev) || "comet".equals(dev)) obj.put("DEVICE_INITIAL_SDK_INT", "34");
                     else if ("tegu".equals(dev) || "stallion".equals(dev)) obj.put("DEVICE_INITIAL_SDK_INT", "35");
                     else if ("frankel".equals(dev) || "blazer".equals(dev) || "mustang".equals(dev) || "rango".equals(dev)) obj.put("DEVICE_INITIAL_SDK_INT", "36");
+                    else if ("cubs".equals(dev) || "grizzly".equals(dev) || "kodiak".equals(dev) || "yogi".equals(dev)) obj.put("DEVICE_INITIAL_SDK_INT", "37");
                     else obj.put("DEVICE_INITIAL_SDK_INT", "32");
                 }
             } else {
