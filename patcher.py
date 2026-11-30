@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FrameworkForgePatcher: Modular HyperOS 4 (Android 17) Spoof & CN Notification Fix CLI."""
+"""FrameworkForgePatcher: Modular HyperOS 4 (Android 17) Spoof, TEESimulator-RS, BootProps & CN Notification Fix CLI."""
 
 from __future__ import annotations
 
@@ -9,7 +9,13 @@ from pathlib import Path
 
 from patcher import ALL_FEATURES, NOTIF_FEATURES, SPOOF_FEATURES
 from patcher.common import register_native_lib_fs_configs, remove_stale_oat
-from patcher.module_exporter import export_root_module
+from patcher.module_exporter import (
+    DEFAULT_MODULE_AUTHOR,
+    DEFAULT_MODULE_ID,
+    DEFAULT_MODULE_NAME,
+    DEFAULT_MODULE_VERSION,
+    export_root_module,
+)
 from patcher.notif_patcher import patch_miui_services_notif, patch_powerkeeper
 from patcher.settings_patcher import patch_settings
 from patcher.spoof_patcher import (
@@ -17,10 +23,12 @@ from patcher.spoof_patcher import (
     patch_miui_services_secure,
     patch_services,
 )
+from patcher.teesim_patcher import deploy_teesim_to_kitchen, stage_teesim_and_bootprops
 
 ROOT_DIR = Path(__file__).resolve().parent
 SPOOF_DIR = ROOT_DIR / "spoof"
 NOTIF_DIR = ROOT_DIR / "notif"
+TEESIM_DIR = ROOT_DIR / "teesim"
 DEFAULT_INPUT_DIR = ROOT_DIR / "rom_targets"
 DEFAULT_OUT_DIR = ROOT_DIR / "out"
 DEFAULT_PATCHES_DIR = ROOT_DIR / "patches"
@@ -34,6 +42,8 @@ FEATURE_DESCRIPTIONS = {
     "pif": "Framework spoofing: Play Integrity (PIF), Google Photos unlimited, per-app device spoof, libnativespoof.so",
     "flag-secure": "Complete FLAG_SECURE & HyperOS capture bypass (SurfaceView, SurfaceControl, ScreenCapture, WMS, MiuiWMS)",
     "spoof-ui": "Settings.apk 'Spoofing & integrity' menu under Additional Settings",
+    "teesim": "Native Hardware Key Attestation (TEESimulator-RS + teesim_sync bridge from Settings /data/system/keybox.xml, zero /data/adb)",
+    "boot-props": "Native Bootloader / Verified Boot Props (standalone resetprop + bootprops_spoof.sh + init.bootprops.rc + init.secureboot.rc)",
     "notif-core": "CN Notification Fix in miui-services.jar (Greeze/Aurogon, WakePath, Jobs, Broadcast/AutoStart, Swipe protect)",
     "powerkeeper": "PowerKeeper.apk GMS & Doze network limit bypass",
     "notif-ui": "Settings.apk 'CN notification fix' menu under Notifications & status bar",
@@ -54,7 +64,7 @@ def _parse_feature_tokens(values: list[str] | None) -> list[str]:
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="FrameworkForgePatcher: Selectable HyperOS 4 Spoof, FLAG_SECURE & CN Notification Fix Pipeline"
+        description="FrameworkForgePatcher: Selectable HyperOS 4 Spoof, TEESimulator-RS, BootProps, FLAG_SECURE & CN Notification Fix Pipeline"
     )
     parser.add_argument(
         "--mode",
@@ -82,10 +92,14 @@ def parse_args():
     parser.add_argument("--no-pif", action="store_true", help="Disable 'pif' feature")
     parser.add_argument("--no-flag-secure", action="store_true", help="Disable 'flag-secure' feature")
     parser.add_argument("--no-spoof-ui", action="store_true", help="Disable 'spoof-ui' in Settings.apk")
+    parser.add_argument("--no-teesim", action="store_true", help="Disable 'teesim' (TEESimulator-RS) integration")
+    parser.add_argument("--no-boot-props", action="store_true", help="Disable 'boot-props' (Verified Boot / Bootloader props)")
     parser.add_argument("--no-notif-core", action="store_true", help="Disable 'notif-core' in miui-services.jar")
     parser.add_argument("--no-powerkeeper", action="store_true", help="Disable 'powerkeeper' patch")
     parser.add_argument("--no-notif-ui", action="store_true", help="Disable 'notif-ui' in Settings.apk")
     parser.add_argument("--input-dir", type=Path, help="Directory with stock framework.jar, services.jar, miui-services.jar, PowerKeeper.apk, Settings.apk")
+    parser.add_argument("--system-ext-dir", type=Path, help="Optional path to stock /system_ext root (for merging SELinux CIL/file_contexts & init.secureboot.rc)")
+    parser.add_argument("--skip-secilc", action="store_true", help="Skip /system/bin/secilc SELinux CIL verification check")
     parser.add_argument("--output-dir", type=Path, help="Output directory (skips ROM kitchen deploy unless --deploy is passed)")
     parser.add_argument("--kitchen-dir", type=Path, action="append", help="Override target ROM kitchen directory (repeatable)")
     parser.add_argument("--no-deploy", action="store_true", help="Skip deploying to ROM kitchen directories")
@@ -93,10 +107,10 @@ def parse_args():
     parser.add_argument("--export-module", action="store_true", help="Export flashable KernelSU/APatch/Magisk module ZIP")
     parser.add_argument("--pack-only", action="store_true", help="Package existing files in output dir into module ZIP without rebuilding")
     parser.add_argument("--module-zip", type=Path, help="Exact output path for exported module ZIP (implies --export-module)")
-    parser.add_argument("--module-id", default="frameworkforge_patcher", help="Module ID in module.prop / kam.toml")
-    parser.add_argument("--module-name", default="FrameworkForge HyperOS Patcher", help="Display name in module.prop / kam.toml")
-    parser.add_argument("--module-version", default="v1.0.0", help="Module version string")
-    parser.add_argument("--module-author", default="jefino9488", help="Module author string")
+    parser.add_argument("--module-id", default=DEFAULT_MODULE_ID, help="Module ID in module.prop / kam.toml")
+    parser.add_argument("--module-name", default=DEFAULT_MODULE_NAME, help="Display name in module.prop / kam.toml")
+    parser.add_argument("--module-version", default=DEFAULT_MODULE_VERSION, help="Module version string")
+    parser.add_argument("--module-author", default=DEFAULT_MODULE_AUTHOR, help="Module author string")
 
     args = parser.parse_args()
     if args.spoof_only and args.notif_only:
@@ -135,6 +149,8 @@ def resolve_selected_features(args, parser) -> set[str]:
         "pif": args.no_pif,
         "flag-secure": args.no_flag_secure,
         "spoof-ui": args.no_spoof_ui,
+        "teesim": args.no_teesim,
+        "boot-props": args.no_boot_props,
         "notif-core": args.no_notif_core,
         "powerkeeper": args.no_powerkeeper,
         "notif-ui": args.no_notif_ui,
@@ -164,7 +180,21 @@ Unified, modular HyperOS 4 (Android 17) patcher for CN-based ROMs:
   - `classes7.dex`: Injected `NativeSpoofHook` engine payload (`persist.sys.spoof.master`, `pif_gms`, `pif_vending`, `photos`, `/data/system/pif.json`, `/data/system/keybox.xml`)
 - **Native library**: `/system/lib64/libnativespoof.so`
 
-## 2. Complete `FLAG_SECURE` Bypass (`flag-secure`)
+## 2. Native Hardware Key Attestation (`teesim`)
+Zero-`/data/adb`, non-Zygisk ROM integration in `/system_ext`:
+- **`/system_ext/etc/teesim/`**: `supervisor`, `daemon`, `inject`, `libTEESimulator.so`, patched `tee_classes.dex` (`/data/system/teesim` & `/system_ext/lib64/libcertgen.so`), `teesim_sync`, `default_target.txt`, `default_security_patch.txt`
+- **`/system_ext/lib64/libcertgen.so`**: Native Rust certificate chain generator
+- **`/system_ext/etc/init/init.teesim.rc`**: Native `init` service (`teesim_sync` + `teesim`, domain `u:r:teesim:s0`)
+- **Settings UI bridge (`teesim_sync`)**: Inotify daemon watching `/data/system/keybox.xml` & `/data/system/pif.json` written by `SpoofSettingsFragment`:
+  - Syncs `keybox.xml` -> `/data/system/teesim/keybox.xml` (`0600 root:root`) and `SECURITY_PATCH` -> `/data/system/teesim/security_patch.txt`
+  - Locks `/data/system/keybox.xml` to `0640 system:system` and removes `/data/local/tmp/keybox.xml` so Settings UI retains full read/write visibility while `NativeSpoofHook` in GMS sees `canRead() == false` and cleanly passes hardware attestation through to `TEESimulator-RS`
+- **SELinux**: Merged into `/system_ext/etc/selinux/{system_ext_sepolicy.cil,system_ext_file_contexts}` and verified via `/system/bin/secilc`
+
+## 3. Native Bootloader / Verified Boot Props (`boot-props`)
+- **`/system_ext/bin/resetprop`** + **`/system_ext/bin/bootprops_spoof.sh`**: Dual-stage `post-fs-data` (`exec_start`) and `sys.boot_completed=1` override for `ro.boot.verifiedbootstate=green`, `ro.boot.vbmeta.device_state=locked`, `ro.boot.flash.locked=1`, `ro.secureboot.lockstate=locked`, `ro.boot.veritymode=enforcing`, `ro.boot.vbmeta.size`, `ro.boot.vbmeta.digest`, `release-keys`/`user`, and `persist.log.tag.TEESimulator=S`
+- **`/system_ext/etc/init/init.bootprops.rc`** & **`/system_ext/etc/init/init.secureboot.rc`** (`orange -> locked` at `on init`)
+
+## 4. Complete `FLAG_SECURE` Bypass (`flag-secure`)
 Gated by `persist.sys.spoof.disable_secure_window`:
 - **`framework.jar`**:
   - `classes4.dex`: `SurfaceView.setSecure(Z)`, `SurfaceControl$Builder.setSecure(Z)`, `SurfaceControl$Transaction.setSecure(sc, Z)` -> force `false`
@@ -176,7 +206,7 @@ Gated by `persist.sys.spoof.disable_secure_window`:
   - `WindowManagerServiceImpl.lambda$notAllowCaptureDisplay$14()` -> return `false`
   - `WindowManagerServiceImpl.onSecureChangedListener()` -> force `hasSecure = false`
 
-## 3. CN Notification Fix (`notif-core`, `powerkeeper`)
+## 5. CN Notification Fix (`notif-core`, `powerkeeper`)
 Controlled via `persist.sys.notiffix.{enable,keep_gms,bypass_bg,swipe_protect}` (default `true`):
 - **`miui-services.jar`**:
   - Injects `com/miui/server/notiffix/CnNotifFixHook.smali` into `classes2.dex`
@@ -184,7 +214,7 @@ Controlled via `persist.sys.notiffix.{enable,keep_gms,bypass_bg,swipe_protect}` 
   - `JobServiceContextImpl`, `NotificationManagerServiceImpl`, `BroadcastQueueModernStubImpl`, `AutoStartManagerServiceStubImpl`, `ProcessManagerService`, `ProcessSceneCleaner`
 - **`PowerKeeper.apk`**: `GmsObserver.updateFrameworkGmsNetStatus` & `CloudUpdateHideMode`
 
-## 4. Native Settings UI (`spoof-ui`, `notif-ui`)
+## 6. Native Settings UI (`spoof-ui`, `notif-ui`)
 - **Settings -> Additional settings -> Spoofing & integrity** (`SpoofSettingsFragment`, `smali_classes13`)
 - **Settings -> Notifications & status bar -> CN notification fix** (`NotifFixSettingsFragment`, `smali_classes14`)
 """
@@ -205,6 +235,7 @@ def main():
     selected = resolve_selected_features(args, parser)
     in_dir = args.input_dir.resolve() if args.input_dir is not None else DEFAULT_INPUT_DIR
     out_dir = args.output_dir.resolve() if args.output_dir is not None else DEFAULT_OUT_DIR
+    system_ext_in = args.system_ext_dir.resolve() if args.system_ext_dir is not None else None
     patches_dir = (out_dir / "patches") if args.output_dir is not None else DEFAULT_PATCHES_DIR
     work_dir = DEFAULT_WORK_DIR
     kitchen_dirs = [p.resolve() for p in args.kitchen_dir] if args.kitchen_dir else DEFAULT_KITCHENS
@@ -224,28 +255,37 @@ def main():
     print(f"[*] Input dir : {in_dir}")
     print(f"[*] Output dir: {out_dir}")
 
+    enable_pif = "pif" in selected
+    enable_secure = "flag-secure" in selected
+    enable_spoof_ui = "spoof-ui" in selected
+    enable_teesim = "teesim" in selected
+    enable_boot_props = "boot-props" in selected
+    enable_notif_core = "notif-core" in selected
+    enable_pk = "powerkeeper" in selected
+    enable_notif_ui = "notif-ui" in selected
+
     built_artifacts: set[str] = set()
     if args.pack_only:
         feature_artifacts = {
             "pif": ("framework.jar", "libnativespoof.so"),
             "flag-secure": ("framework.jar", "services.jar", "miui-services.jar"),
             "spoof-ui": ("Settings.apk",),
+            "teesim": ("teesim",),
+            "boot-props": ("boot-props",),
             "notif-core": ("miui-services.jar",),
             "powerkeeper": ("PowerKeeper.apk",),
             "notif-ui": ("Settings.apk",),
         }
         wanted = {fname for feat in selected for fname in feature_artifacts.get(feat, ())}
         for fname in sorted(wanted):
-            if (out_dir / fname).is_file() or (fname == "libnativespoof.so" and (SPOOF_DIR / "prebuilt/libnativespoof.so").is_file()):
+            if (
+                (out_dir / fname).is_file()
+                or (fname == "libnativespoof.so" and (SPOOF_DIR / "prebuilt/libnativespoof.so").is_file())
+                or (fname == "teesim" and ((out_dir / "system_ext/etc/teesim/tee_classes.dex").is_file() or (TEESIM_DIR / "prebuilt/tee_classes.dex").is_file()))
+                or (fname == "boot-props" and ((out_dir / "system_ext/bin/bootprops_spoof.sh").is_file() or (TEESIM_DIR / "scripts/bootprops_spoof.sh").is_file()))
+            ):
                 built_artifacts.add(fname)
     else:
-        enable_pif = "pif" in selected
-        enable_secure = "flag-secure" in selected
-        enable_spoof_ui = "spoof-ui" in selected
-        enable_notif_core = "notif-core" in selected
-        enable_pk = "powerkeeper" in selected
-        enable_notif_ui = "notif-ui" in selected
-
         # 1. framework.jar & libnativespoof.so
         if enable_pif or enable_secure:
             patch_framework(
@@ -326,10 +366,28 @@ def main():
             )
             built_artifacts.add("Settings.apk")
 
+        # 6. Native /system_ext integration: TEESimulator-RS & Bootloader/Verified Boot Props
+        if enable_teesim or enable_boot_props:
+            stage_teesim_and_bootprops(
+                teesim_dir=TEESIM_DIR,
+                in_dir=in_dir,
+                out_dir=out_dir,
+                patches_dir=patches_dir,
+                system_ext_in=system_ext_in,
+                kitchen_dirs=kitchen_dirs,
+                enable_teesim=enable_teesim,
+                enable_boot_props=enable_boot_props,
+                skip_secilc=args.skip_secilc,
+            )
+            if enable_teesim:
+                built_artifacts.add("teesim")
+            if enable_boot_props:
+                built_artifacts.add("boot-props")
+
         if args.output_dir is None:
             generate_combined_guide(ROOT_DIR / "doc" / "SMALI_HOOKS_GUIDE.md")
 
-    # 6. Deploy to kitchen directories
+    # 7. Deploy to kitchen directories
     if do_deploy:
         deploy_map = {
             "framework.jar": "system/system/framework/framework.jar",
@@ -352,10 +410,18 @@ def main():
                     print(f"[+] Deployed to {dst_fp}")
             if "libnativespoof.so" in built_artifacts:
                 register_native_lib_fs_configs(target_dir)
+            if "teesim" in built_artifacts or "boot-props" in built_artifacts:
+                deploy_teesim_to_kitchen(
+                    out_dir=out_dir,
+                    target_dir=target_dir,
+                    teesim_dir=TEESIM_DIR,
+                    enable_teesim="teesim" in built_artifacts,
+                    enable_boot_props="boot-props" in built_artifacts,
+                )
             if "miui-services.jar" in built_artifacts or "PowerKeeper.apk" in built_artifacts:
                 remove_stale_oat(target_dir)
 
-    # 7. Export flashable root module if requested
+    # 8. Export flashable root module if requested
     exported_zip = None
     if args.export_module:
         default_zip_name = f"FrameworkForge_{args.mode}_module.zip"
@@ -370,6 +436,7 @@ def main():
             version=args.module_version,
             author=args.module_author,
             lib_fallback_dir=SPOOF_DIR / "prebuilt",
+            teesim_fallback_dir=TEESIM_DIR,
         )
         print(f"[+] Exported KernelSU/APatch/Magisk module: {exported_zip} ({exported_zip.stat().st_size / 1024 / 1024:.2f} MB)")
 
@@ -380,7 +447,12 @@ def main():
     print(f">>> COMPLETED 100% SUCCESSFULLY! [{scope_label}]")
     if not args.pack_only:
         for fname in sorted(built_artifacts):
+            if fname in ("teesim", "boot-props"):
+                continue
             print(f">>> {fname:18s}: {out_dir / fname}")
+        if "teesim" in built_artifacts or "boot-props" in built_artifacts:
+            print(f">>> {'system_ext/':18s}: {out_dir / 'system_ext'}")
+            print(f">>> {'apply script':18s}: {out_dir / 'apply_system_ext.sh'}")
     if exported_zip is not None:
         print(f">>> Flashable Module   : {exported_zip}")
     print("=" * 65)

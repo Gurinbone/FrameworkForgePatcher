@@ -2,7 +2,8 @@
 """KernelSU / APatch / Magisk Root Module Exporter (Kam-compatible).
 
 Packages only the artifacts actually generated/selected in `source_dir`
-into a flashable systemless module ZIP (`system/` + `system/system_ext/`)
+into a flashable systemless module ZIP (`system/` + `system/system_ext/`, plus
+optional `teesim/` and `bin/` runtime stacks for `teesim` / `boot-props`)
 designed for Magisk Magic Mount, APatch OverlayFS, and KernelSU metamodules.
 """
 
@@ -14,8 +15,8 @@ from pathlib import Path
 
 DEFAULT_MODULE_ID = "frameworkforge_patcher"
 DEFAULT_MODULE_NAME = "FrameworkForge HyperOS Patcher"
-DEFAULT_MODULE_VERSION = "v1.0.0"
-DEFAULT_MODULE_VERSION_CODE = "100"
+DEFAULT_MODULE_VERSION = "v1.2.5"
+DEFAULT_MODULE_VERSION_CODE = "125"
 DEFAULT_MODULE_AUTHOR = "jefino9488"
 
 
@@ -67,7 +68,14 @@ def _build_kam_toml(
     )
 
 
-def _build_customize_sh(label: str, has_pk: bool, has_settings: bool, has_lib: bool) -> str:
+def _build_customize_sh(
+    label: str,
+    has_pk: bool,
+    has_settings: bool,
+    has_lib: bool,
+    has_teesim: bool,
+    has_boot_props: bool,
+) -> str:
     replace_dirs = []
     if has_pk:
         replace_dirs.append("/system/system_ext/app/PowerKeeper")
@@ -77,6 +85,44 @@ def _build_customize_sh(label: str, has_pk: bool, has_settings: bool, has_lib: b
     if replace_dirs:
         joined = "\n".join(replace_dirs)
         replace_block = f'REPLACE="\n{joined}\n"\n'
+
+    extra_perms = []
+    if has_lib:
+        extra_perms.append('set_perm "$MODPATH/system/lib64/libnativespoof.so" 0 0 0644')
+    if has_teesim:
+        extra_perms.extend([
+            'set_perm_recursive "$MODPATH/teesim" 0 0 0755 0644',
+            'set_perm "$MODPATH/teesim/supervisor" 0 0 0755',
+            'set_perm "$MODPATH/teesim/teesim_sync" 0 0 0755',
+            'set_perm "$MODPATH/teesim/daemon" 0 0 0755',
+            'set_perm "$MODPATH/teesim/inject" 0 0 0755',
+            'set_perm "$MODPATH/system/system_ext/lib64/libcertgen.so" 0 0 0644',
+        ])
+    if has_boot_props:
+        extra_perms.extend([
+            'set_perm_recursive "$MODPATH/bin" 0 0 0755 0755',
+        ])
+    extra_perms_str = "\n".join(extra_perms)
+
+    teesim_init_block = ""
+    if has_teesim:
+        teesim_init_block = """
+ui_print "- Preparing /data/system/teesim (native Settings keybox integration)..."
+mkdir -p /data/system/teesim/logs /data/system/teesim/persistent_keys 2>/dev/null
+chmod 0755 /data/system/teesim /data/system/teesim/logs 2>/dev/null
+chmod 0700 /data/system/teesim/persistent_keys 2>/dev/null
+if [ ! -s /data/system/keybox.xml ] && [ -s /data/adb/tricky_store/keybox.xml ]; then
+  cp -f /data/adb/tricky_store/keybox.xml /data/system/keybox.xml 2>/dev/null
+  chown 1000:1000 /data/system/keybox.xml 2>/dev/null
+  chmod 0640 /data/system/keybox.xml 2>/dev/null
+  rm -f /data/local/tmp/keybox.xml 2>/dev/null
+  ui_print "- Migrated existing keybox to /data/system/keybox.xml (Settings menu)."
+fi
+if [ -d /data/adb/modules/tricky_store ] && [ "$(basename "$MODPATH")" != "tricky_store" ]; then
+  touch /data/adb/modules/tricky_store/disable 2>/dev/null
+  ui_print "! Disabled conflicting tricky_store module to avoid double keystore2 injection."
+fi
+"""
 
     return f"""#!/system/bin/sh
 SKIPUNZIP=0
@@ -116,27 +162,27 @@ shadow_stale_oat() {{
 }}
 
 if [ -f "$MODPATH/system/system_ext/framework/miui-services.jar" ]; then
-  shadow_stale_oat \
-    "/system_ext/framework/oat/arm64/miui-services.odex" \
-    "/system_ext/framework/oat/arm64/miui-services.vdex" \
+  shadow_stale_oat \\
+    "/system_ext/framework/oat/arm64/miui-services.odex" \\
+    "/system_ext/framework/oat/arm64/miui-services.vdex" \\
     "/system_ext/framework/oat/arm64/miui-services.art"
 fi
 
 if [ -f "$MODPATH/system/framework/services.jar" ]; then
-  shadow_stale_oat \
-    "/system/framework/oat/arm64/services.odex" \
-    "/system/framework/oat/arm64/services.vdex" \
+  shadow_stale_oat \\
+    "/system/framework/oat/arm64/services.odex" \\
+    "/system/framework/oat/arm64/services.vdex" \\
     "/system/framework/oat/arm64/services.art"
 fi
 
 ui_print "- Clearing package & dalvik caches for overlaid components..."
 rm -rf /data/system/package_cache/* 2>/dev/null
-rm -rf /data/dalvik-cache/arm64/*framework* /data/dalvik-cache/arm64/*services* \
+rm -rf /data/dalvik-cache/arm64/*framework* /data/dalvik-cache/arm64/*services* \\
        /data/dalvik-cache/arm64/*PowerKeeper* /data/dalvik-cache/arm64/*Settings* 2>/dev/null
-
+{teesim_init_block}
 ui_print "- Setting SELinux-safe permissions..."
-set_perm_recursive "$MODPATH/system" 0 0 0755 0644
-{"set_perm \"$MODPATH/system/lib64/libnativespoof.so\" 0 0 0644" if has_lib else ""}
+[ -d "$MODPATH/system" ] && set_perm_recursive "$MODPATH/system" 0 0 0755 0644
+{extra_perms_str}
 set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
@@ -162,8 +208,17 @@ exit 0
 """
 
 
-POST_FS_DATA_SH = """#!/system/bin/sh
-MODDIR=${0%/*}
+def _build_post_fs_data_sh(has_boot_props: bool) -> str:
+    bp_block = ""
+    if has_boot_props:
+        bp_block = """
+# Apply early Bootloader / Verified Boot properties before zygote & GMS start
+if [ -x "$MODDIR/bin/bootprops_spoof.sh" ]; then
+  sh "$MODDIR/bin/bootprops_spoof.sh" early 2>/dev/null || true
+fi
+"""
+    return f"""#!/system/bin/sh
+MODDIR=${{0%/*}}
 MARKER="$MODDIR/.cache_cleaned"
 PROP_VER="$(grep '^versionCode=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"
 LAST_VER="$(cat "$MARKER" 2>/dev/null)"
@@ -172,22 +227,87 @@ if [ "$PROP_VER" != "$LAST_VER" ]; then
   rm -rf /data/system/package_cache/* 2>/dev/null
   echo "$PROP_VER" > "$MARKER"
 fi
+{bp_block}"""
+
+
+def _build_service_sh(has_teesim: bool, has_boot_props: bool, has_settings: bool = False) -> str:
+    bp_block = ""
+    if has_boot_props:
+        bp_block = """
+if [ -x "$MODDIR/bin/bootprops_spoof.sh" ]; then
+  sh "$MODDIR/bin/bootprops_spoof.sh" late 2>/dev/null || true
+fi
 """
+    settings_dexopt_block = ""
+    if has_settings:
+        settings_dexopt_block = """
+DEXOPT_MARKER="$MODDIR/.settings_dexopt"
+PROP_VER="$(grep '^versionCode=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"
+if [ "$(cat "$DEXOPT_MARKER" 2>/dev/null)" != "$PROP_VER" ]; then
+  cmd package compile -m speed-profile com.android.settings >/dev/null 2>&1 || true
+  echo "$PROP_VER" > "$DEXOPT_MARKER"
+fi
+"""
+    teesim_block = ""
+    if has_teesim:
+        teesim_block = """
+if [ -x "$MODDIR/teesim/teesim_sync" ]; then
+  [ -z "$(getprop persist.sys.spoof.sync_seq)" ] && setprop persist.sys.spoof.sync_seq 0 2>/dev/null || true
+  "$MODDIR/teesim/teesim_sync" --once 2>/dev/null || true
+  if ! pidof teesim_sync >/dev/null 2>&1; then
+    if [ -x "$MODDIR/teesim/supervisor" ]; then
+      "$MODDIR/teesim/supervisor" "$MODDIR/teesim/teesim_sync" >/dev/null 2>&1 &
+    else
+      "$MODDIR/teesim/teesim_sync" >/dev/null 2>&1 &
+    fi
+  fi
+fi
 
+if [ -x "$MODDIR/teesim/supervisor" ] && [ -x "$MODDIR/teesim/daemon" ]; then
+  if ! pidof TEESimulator >/dev/null 2>&1; then
+    "$MODDIR/teesim/supervisor" "$MODDIR/teesim/daemon" "$MODDIR/teesim" >/dev/null 2>&1 &
+  fi
+fi
+"""
+    return f"""#!/system/bin/sh
+MODDIR=${{0%/*}}
 
-SERVICE_SH = """#!/system/bin/sh
 while [ "$(getprop sys.boot_completed)" != "1" ]; do
   sleep 2
 done
-
+{bp_block}
 if [ "$(getprop persist.sys.notiffix.enable)" != "false" ] && [ "$(getprop persist.sys.notiffix.keep_gms)" != "false" ]; then
   dumpsys deviceidle whitelist +"com.google.android.gms" >/dev/null 2>&1
   dumpsys deviceidle whitelist +"com.google.android.gsf" >/dev/null 2>&1
 fi
+{teesim_block}{settings_dexopt_block}"""
+
+
+def _build_action_sh(has_teesim: bool, has_boot_props: bool) -> str:
+    extra = ""
+    if has_teesim:
+        extra += """
+MODDIR=${0%/*}
+[ -x "$MODDIR/teesim/teesim_sync" ] && "$MODDIR/teesim/teesim_sync" --once 2>/dev/null || true
+echo ""
+echo "[Hardware Key Attestation — TEESimulator-RS]"
+echo "  TEESimulator PID : $(pidof TEESimulator 2>/dev/null || echo 'not running')"
+echo "  teesim_sync PID  : $(pidof teesim_sync 2>/dev/null || echo 'not running')"
+echo "  Settings keybox  : $([ -s /data/system/keybox.xml ] && echo 'present (/data/system/keybox.xml)' || echo 'not imported')"
+echo "  Active keybox    : $([ -s /data/system/teesim/keybox.xml ] && echo 'synced (/data/system/teesim/keybox.xml)' || echo 'none / paused')"
+echo "  Auto-target apps : $(getprop persist.sys.spoof.tee_all_apps | sed 's/^$/true (default)/')"
+echo "  Active targets   : $(wc -l < /data/system/teesim/target.txt 2>/dev/null || echo 0) packages"
+echo "  Security patch   : $(tr '\n' ' ' < /data/system/teesim/security_patch.txt 2>/dev/null || echo 'none')"
 """
-
-
-ACTION_SH = """#!/system/bin/sh
+    if has_boot_props:
+        extra += """
+echo ""
+echo "[Bootloader / Verified Boot Props]"
+for p in ro.boot.verifiedbootstate ro.boot.vbmeta.device_state ro.boot.flash.locked ro.secureboot.lockstate ro.boot.veritymode; do
+  echo "  $p = $(getprop "$p")"
+done
+"""
+    return f"""#!/system/bin/sh
 echo "============================================"
 echo " FrameworkForge HyperOS Patcher"
 echo "============================================"
@@ -196,15 +316,15 @@ echo ""
 echo "[CN Notification Fix]"
 for p in persist.sys.notiffix.enable persist.sys.notiffix.keep_gms persist.sys.notiffix.bypass_bg persist.sys.notiffix.swipe_protect; do
   v="$(getprop "$p")"
-  echo "  $p = ${v:-true (default)}"
+  echo "  $p = ${{v:-true (default)}}"
 done
 echo ""
 echo "[Native Spoof]"
-for p in persist.sys.spoof.master persist.sys.spoof.pif_gms persist.sys.spoof.pif_vending persist.sys.spoof.photos persist.sys.spoof.disable_secure_window; do
+for p in persist.sys.spoof.master persist.sys.spoof.pif_gms persist.sys.spoof.pif_vending persist.sys.spoof.photos persist.sys.spoof.spoof_sdk persist.sys.spoof.disable_secure_window; do
   v="$(getprop "$p")"
-  echo "  $p = ${v:-true (default)}"
+  echo "  $p = ${{v:-true (default)}}"
 done
-
+{extra}
 if [ "$(getprop persist.sys.notiffix.enable)" != "false" ] && [ "$(getprop persist.sys.notiffix.keep_gms)" != "false" ]; then
   GMS_UID="$(cmd package list packages -U com.google.android.gms 2>/dev/null | sed -n 's/.*uid://p' | head -n1)"
   if [ -n "$GMS_UID" ]; then
@@ -217,8 +337,35 @@ fi
 """
 
 
-UNINSTALL_SH = """#!/system/bin/sh
-rm -rf /data/system/package_cache/* 2>/dev/null
+def _build_uninstall_sh(has_teesim: bool) -> str:
+    kill_block = ""
+    if has_teesim:
+        kill_block = """for proc in TEESimulator supervisor teesim_sync; do
+  for pid in $(pidof "$proc" 2>/dev/null); do
+    kill -9 "$pid" 2>/dev/null
+  done
+done
+"""
+    return f"""#!/system/bin/sh
+{kill_block}rm -rf /data/system/package_cache/* 2>/dev/null
+"""
+
+
+MODULE_TEESIM_DAEMON_SH = """#!/system/bin/sh
+MOD_TEESIM="${1:-$(cd "$(dirname "$0")" && pwd)}"
+cd "$MOD_TEESIM" || exit 1
+[ -x "$MOD_TEESIM/teesim_sync" ] && "$MOD_TEESIM/teesim_sync" --once 2>/dev/null || true
+export LD_LIBRARY_PATH="/system_ext/lib64:/system/lib64"
+exec /system/bin/app_process \\
+    -Djava.class.path="$MOD_TEESIM/tee_classes.dex" \\
+    "$MOD_TEESIM" \\
+    --nice-name=TEESimulator \\
+    org.matrix.TEESimulator.App
+"""
+
+
+SEPOLICY_RULE_TEESIM = """allow keystore {adb_data_file system_data_file system_lib_file} file *
+allow crash_dump keystore process *
 """
 
 
@@ -232,6 +379,15 @@ CANDIDATE_MAPPINGS = (
 )
 
 
+def _patch_module_bootprops_script(raw_script: str) -> str:
+    """Adapt bootprops_spoof.sh for module ZIP so it finds resetprop in PATH or $MODDIR/bin."""
+    return raw_script.replace(
+        'RP="/system_ext/bin/resetprop"',
+        'MOD_BIN="$(cd "$(dirname "$0")" && pwd)"\nRP="$(command -v resetprop 2>/dev/null || true)"\n[ -x "$RP" ] || RP="$MOD_BIN/resetprop"',
+        1,
+    )
+
+
 def export_root_module(
     source_dir: Path,
     output_zip: Path,
@@ -243,9 +399,10 @@ def export_root_module(
     version_code: str = DEFAULT_MODULE_VERSION_CODE,
     author: str = DEFAULT_MODULE_AUTHOR,
     lib_fallback_dir: Path | None = None,
+    teesim_fallback_dir: Path | None = None,
 ) -> Path:
     """Package patched artifacts present in `source_dir` into a KernelSU/APatch/Magisk module ZIP."""
-    file_mappings: list[tuple[Path, str]] = []
+    file_mappings: list[tuple[Path, str, bool]] = []
 
     for fname, arc in CANDIDATE_MAPPINGS:
         if include_artifacts is not None and fname not in include_artifacts:
@@ -254,17 +411,61 @@ def export_root_module(
         if fname == "libnativespoof.so" and not fp.is_file() and lib_fallback_dir is not None:
             fp = lib_fallback_dir / fname
         if fp.is_file():
-            file_mappings.append((fp, arc))
+            file_mappings.append((fp, arc, False))
 
-    if not file_mappings:
+    sext_dir = source_dir / "system_ext"
+    want_teesim = include_artifacts is None or "teesim" in include_artifacts
+    want_boot_props = include_artifacts is None or "boot-props" in include_artifacts
+
+    has_teesim = False
+    if want_teesim:
+        teesim_candidates = [
+            (sext_dir / "etc/teesim/supervisor", teesim_fallback_dir / "prebuilt/supervisor" if teesim_fallback_dir else None, "teesim/supervisor", True),
+            (sext_dir / "etc/teesim/teesim_sync", teesim_fallback_dir / "prebuilt/teesim_sync" if teesim_fallback_dir else None, "teesim/teesim_sync", True),
+            (sext_dir / "etc/teesim/inject", teesim_fallback_dir / "prebuilt/inject" if teesim_fallback_dir else None, "teesim/inject", True),
+            (sext_dir / "etc/teesim/libTEESimulator.so", teesim_fallback_dir / "prebuilt/libTEESimulator.so" if teesim_fallback_dir else None, "teesim/libTEESimulator.so", False),
+            (sext_dir / "etc/teesim/tee_classes.dex", teesim_fallback_dir / "prebuilt/tee_classes.dex" if teesim_fallback_dir else None, "teesim/tee_classes.dex", False),
+            (sext_dir / "lib64/libcertgen.so", teesim_fallback_dir / "prebuilt/libcertgen.so" if teesim_fallback_dir else None, "system/system_ext/lib64/libcertgen.so", False),
+            (sext_dir / "etc/teesim/default_target.txt", teesim_fallback_dir / "config/default_target.txt" if teesim_fallback_dir else None, "system/system_ext/etc/teesim/default_target.txt", False),
+            (sext_dir / "etc/teesim/default_security_patch.txt", teesim_fallback_dir / "config/default_security_patch.txt" if teesim_fallback_dir else None, "system/system_ext/etc/teesim/default_security_patch.txt", False),
+        ]
+        found_teesim: list[tuple[Path, str, bool]] = []
+        for primary, fallback, arc, is_exec in teesim_candidates:
+            src = primary if primary.is_file() else (fallback if (fallback and fallback.is_file()) else None)
+            if src is not None:
+                found_teesim.append((src, arc, is_exec))
+        if len(found_teesim) == len(teesim_candidates):
+            file_mappings.extend(found_teesim)
+            has_teesim = True
+
+    has_boot_props = False
+    bootprops_script_content: str | None = None
+    if want_boot_props:
+        bp_script_src = sext_dir / "bin/bootprops_spoof.sh"
+        if not bp_script_src.is_file() and teesim_fallback_dir is not None:
+            bp_script_src = teesim_fallback_dir / "scripts/bootprops_spoof.sh"
+        rp_src = sext_dir / "bin/resetprop"
+        if not rp_src.is_file() and teesim_fallback_dir is not None:
+            rp_src = teesim_fallback_dir / "prebuilt/resetprop"
+        if bp_script_src.is_file() and rp_src.is_file():
+            bootprops_script_content = _patch_module_bootprops_script(bp_script_src.read_text(encoding="utf-8"))
+            file_mappings.append((rp_src, "bin/resetprop", True))
+            has_boot_props = True
+
+    if not file_mappings and not bootprops_script_content:
         raise FileNotFoundError(f"No matching patched artifacts found in {source_dir} to package.")
 
-    included_names = ", ".join(p.name for p, _ in file_mappings)
+    summary_items = [p.name for p, arc, _ in file_mappings if arc.startswith("system/framework/") or arc.endswith(".apk") or arc.endswith("libnativespoof.so")]
+    if has_teesim:
+        summary_items.append("TEESimulator-RS")
+    if has_boot_props:
+        summary_items.append("BootProps")
+    included_names = ", ".join(summary_items) if summary_items else label
     description = f"FrameworkForge HyperOS Patcher ({label}): {included_names}. Configure via System Settings."
 
-    has_pk = any(arc.endswith("PowerKeeper.apk") for _, arc in file_mappings)
-    has_settings = any(arc.endswith("Settings.apk") for _, arc in file_mappings)
-    has_lib = any(arc.endswith("libnativespoof.so") for _, arc in file_mappings)
+    has_pk = any(arc.endswith("PowerKeeper.apk") for _, arc, _ in file_mappings)
+    has_settings = any(arc.endswith("Settings.apk") for _, arc, _ in file_mappings)
+    has_lib = any(arc.endswith("libnativespoof.so") for _, arc, _ in file_mappings)
 
     output_zip.parent.mkdir(parents=True, exist_ok=True)
     if output_zip.exists():
@@ -275,25 +476,31 @@ def export_root_module(
         ("kam.toml", _build_kam_toml(module_id, module_name, version, version_code, author, description), False),
         ("META-INF/com/google/android/updater-script", "#MAGISK\n", False),
         ("META-INF/com/google/android/update-binary", _build_update_binary(), True),
-        ("customize.sh", _build_customize_sh(label, has_pk, has_settings, has_lib), True),
-        ("post-fs-data.sh", POST_FS_DATA_SH, True),
-        ("service.sh", SERVICE_SH, True),
-        ("action.sh", ACTION_SH, True),
-        ("uninstall.sh", UNINSTALL_SH, True),
+        ("customize.sh", _build_customize_sh(label, has_pk, has_settings, has_lib, has_teesim, has_boot_props), True),
+        ("post-fs-data.sh", _build_post_fs_data_sh(has_boot_props), True),
+        ("service.sh", _build_service_sh(has_teesim, has_boot_props, has_settings), True),
+        ("action.sh", _build_action_sh(has_teesim, has_boot_props), True),
+        ("uninstall.sh", _build_uninstall_sh(has_teesim), True),
     ]
+    if has_teesim:
+        text_entries.append(("teesim/daemon", MODULE_TEESIM_DAEMON_SH, True))
+        text_entries.append(("sepolicy.rule", SEPOLICY_RULE_TEESIM, False))
+    if has_boot_props and bootprops_script_content is not None:
+        text_entries.append(("bin/bootprops_spoof.sh", bootprops_script_content, True))
 
     with zipfile.ZipFile(output_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for arcname, content, is_exec in text_entries:
             zf.writestr(_unix_zinfo(arcname, executable=is_exec), content.encode("utf-8"))
-        for src_path, arcname in file_mappings:
-            zf.write(src_path, arcname=arcname, compress_type=zipfile.ZIP_DEFLATED)
+        for src_path, arcname, is_exec in file_mappings:
+            zi = _unix_zinfo(arcname, executable=is_exec)
+            zf.writestr(zi, src_path.read_bytes())
 
     return output_zip
 
 
 def main():
     parser = argparse.ArgumentParser(description="Package patched files as KernelSU/APatch/Magisk module")
-    parser.add_argument("--src", type=Path, required=True, help="Directory containing patched jars/APKs")
+    parser.add_argument("--src", type=Path, required=True, help="Directory containing patched jars/APKs and/or system_ext/")
     parser.add_argument("--out", type=Path, required=True, help="Output module ZIP file path")
     parser.add_argument("--label", default="custom", help="Scope label shown in customize.sh & module.prop")
     parser.add_argument("--id", default=DEFAULT_MODULE_ID)
@@ -303,6 +510,7 @@ def main():
     parser.add_argument("--author", default=DEFAULT_MODULE_AUTHOR)
     args = parser.parse_args()
 
+    repo_root = Path(__file__).resolve().parent.parent
     out_zip = export_root_module(
         source_dir=args.src.resolve(),
         output_zip=args.out.resolve(),
@@ -312,7 +520,8 @@ def main():
         version=args.version,
         version_code=args.version_code,
         author=args.author,
-        lib_fallback_dir=Path(__file__).resolve().parent.parent / "spoof/prebuilt",
+        lib_fallback_dir=repo_root / "spoof/prebuilt",
+        teesim_fallback_dir=repo_root / "teesim",
     )
     print(f"[+] Exported KernelSU/APatch/Magisk module: {out_zip} ({out_zip.stat().st_size / 1024 / 1024:.2f} MB)")
 

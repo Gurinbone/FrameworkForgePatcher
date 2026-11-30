@@ -410,6 +410,11 @@ def patch_framework(
         payload_dex = spoof_dir / "bin/classes.dex"
         if not payload_dex.is_file():
             raise RuntimeError(f"NativeSpoofHook classes.dex not found at {payload_dex}")
+        if b"Lcom/android/settings/" in payload_dex.read_bytes():
+            raise RuntimeError(
+                f"{payload_dex} must ONLY contain android/security/spoof/* classes "
+                "(found com/android/settings/*, which breaks Settings.apk via BootClassLoader!)"
+            )
         shutil.copyfile(payload_dex, unpacked / "classes7.dex")
         print(f"[+] Injected classes7.dex: {sha256_file(unpacked / 'classes7.dex')}")
     else:
