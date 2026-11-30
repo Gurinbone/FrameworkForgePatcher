@@ -1,9 +1,9 @@
 --- a/com/android/server/wm/WindowState.smali
 +++ b/com/android/server/wm/WindowState.smali
-@@ -17528,6 +17528,17 @@
+@@ -17597,6 +17597,17 @@
      .locals 5
  
-     .line 2351
+     .line 2363
 +
 +    # --- Native Spoof Disable Secure Window Hook ---
 +    const-string v0, "persist.sys.spoof.disable_secure_window"
@@ -18,10 +18,10 @@
      iget-object v0, p0, Lcom/android/server/wm/WindowState;->mWmService:Lcom/android/server/wm/WindowManagerService;
  
      invoke-virtual {v0}, Lcom/android/server/wm/WindowManagerService;->getDisableSecureWindows()Z
-@@ -26500,6 +26511,22 @@
+@@ -26594,6 +26605,22 @@
      .param p1, "isSecure"    # Z
  
-     .line 7567
+     .line 7603
 +
 +    # --- Native Spoof Disable Secure Window Override ---
 +    const-string v0, "persist.sys.spoof.disable_secure_window"
@@ -43,10 +43,10 @@
      const/4 v1, 0x2
 --- a/com/android/server/wm/WindowManagerService.smali
 +++ b/com/android/server/wm/WindowManagerService.smali
-@@ -28980,6 +28980,22 @@
+@@ -28983,6 +28983,22 @@
      .param p3, "miCaptureErrorCode"    # I
  
-     .line 12969
+     .line 12983
 +
 +    # --- Native Spoof Disable Secure Window Override ---
 +    const-string v0, "persist.sys.spoof.disable_secure_window"
@@ -66,14 +66,14 @@
      iget-object v0, p0, Lcom/android/server/wm/WindowManagerService;->mGlobalLock:Lcom/android/server/wm/WindowManagerGlobalLock;
  
      invoke-static {}, Lcom/android/server/wm/WindowManagerService;->traceBeforeWmsLock()V
-@@ -29439,9 +29455,20 @@
+@@ -29442,9 +29458,20 @@
  .end method
  
  .method getDisableSecureWindows()Z
 -    .locals 1
 +    .locals 2
  
-     .line 13503
+     .line 13517
 +
 +    # --- Native Spoof Disable Secure Window Hook ---
 +    const-string v0, "persist.sys.spoof.disable_secure_window"

@@ -2,10 +2,12 @@
 
 Modular Android 17 / HyperOS 4 binary patcher combining:
 - **Native Spoof & Play Integrity Fix (`pif`)**: `NativeSpoofHook` (`framework.jar` + `libnativespoof.so`), KeyStore attestation intercept, Google Photos Pixel XL backup, per-app device profiles.
+- **Native Hardware Key Attestation (`teesim`)**: Non-Zygisk, zero-`/data/adb` `TEESimulator-RS` ROM integration in `/system_ext` (`supervisor`, `daemon`, `inject`, `libTEESimulator.so`, patched `tee_classes.dex`, `libcertgen.so`, `init.teesim.rc`, SELinux CIL) plus `teesim_sync` native inotify bridge connecting the built-in Settings Import Keybox/PIF menu (`/data/system/keybox.xml`, `/data/system/pif.json`) to `/data/system/teesim/`.
+- **Native Bootloader / Verified Boot Props (`boot-props`)**: Standalone `resetprop` + dual-stage `bootprops_spoof.sh` (`post-fs-data` + `boot_completed`) + `init.bootprops.rc` + `init.secureboot.rc` override (`orange -> locked`) + SELinux CIL.
 - **Complete `FLAG_SECURE` & Capture Bypass (`flag-secure`)**: `SurfaceView`, `SurfaceControl`, `ScreenCapture`, `WindowState`, `WindowManagerService`, and HyperOS `WindowManagerServiceImpl`.
 - **CN HyperOS Notification Fix (`notif-core`, `powerkeeper`)**: Toggleable GMS keep-alive (`Greeze` / `PowerKeeper`), `InternationalPolicyManager` push routing, `WakePathChecker` / `AutoStart` / `JobScheduler` / `FullScreenIntent` bypass, and Recents swipe push-process protection while keeping CN UI (`ro.miui.build.region=cn`) intact.
 - **Native Settings Integration (`spoof-ui`, `notif-ui`)**: Clean preference screens injected into `Settings.apk`.
-- **Flashable Module Export**: KernelSU / APatch / Magisk systemless ZIP exporter (`--export-module`, `kam.toml`-compatible).
+- **Flashable Module Export & Direct `/system_ext` Installer**: KernelSU / APatch / Magisk systemless ZIP exporter (`--export-module`, `kam.toml`-compatible) and ready-to-apply `/system_ext` overlay with `apply_system_ext.sh` / `rollback_system_ext.sh`.
 
 ## Screenshots
 
@@ -21,10 +23,12 @@ FrameworkForgePatcher/
 ├── patcher/
 │   ├── common.py               # Shared DEX/Smali/APK/diff/fs_config utilities
 │   ├── spoof_patcher.py        # PIF, per-app spoof, and FLAG_SECURE logic
+│   ├── teesim_patcher.py       # Native /system_ext TEESimulator-RS & BootProps integration
 │   ├── notif_patcher.py        # CN notification fix and PowerKeeper logic
 │   ├── settings_patcher.py     # Settings.apk UI layering + zipalign
 │   └── module_exporter.py      # KernelSU/APatch/Magisk ZIP packager
 ├── spoof/                      # Spoof JNI/Java/Smali/XML/prebuilt assets
+├── teesim/                     # TEESimulator-RS & BootProps binaries, C source, init RCs, SELinux CIL
 ├── notif/                      # CN notification fix Java/Smali/XML assets
 ├── doc/                        # Architecture & Smali hook docs
 ├── patches/                    # Generated unified .diff files
@@ -39,18 +43,21 @@ FrameworkForgePatcher/
 # List selectable features
 python3 patcher.py --list-features
 
-# Full build (both Spoof/FLAG_SECURE + CN Notification Fix) & deploy to ROM kitchen
+# Full build (Spoof/TEESimulator-RS/BootProps/FLAG_SECURE + CN Notification Fix) & deploy to ROM kitchen
 python3 patcher.py --mode both
 
 # Preset modes
 python3 patcher.py --mode spoof
 python3 patcher.py --mode notif
 
+# Stage native /system_ext TEESimulator-RS + BootProps integration only (no Zygisk, zero /data/adb)
+python3 patcher.py --only teesim,boot-props --system-ext-dir /system_ext --output-dir ./out_teesim
+
 # Select exact features or skip specific ones
-python3 patcher.py --only pif,flag-secure,spoof-ui
+python3 patcher.py --only pif,flag-secure,spoof-ui,teesim,boot-props
 python3 patcher.py --only notif-core,powerkeeper,notif-ui
 python3 patcher.py --mode both --skip powerkeeper
-python3 patcher.py --mode spoof --no-flag-secure
+python3 patcher.py --mode spoof --no-flag-secure --no-teesim
 
 # Custom input/output dirs + flashable KernelSU/APatch/Magisk module ZIP
 python3 patcher.py --mode both --input-dir /path/to/stock --output-dir /path/to/out --export-module
