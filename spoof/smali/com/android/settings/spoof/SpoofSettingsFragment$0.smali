@@ -2,44 +2,47 @@
 .super Ljava/lang/Object;
 .source "D8$$SyntheticClass"
 
+# interfaces
+.implements Landroid/content/DialogInterface$OnClickListener;
+
+
+# instance fields
+.field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+
+.field public final synthetic f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+
+.field public final synthetic f$2:Landroid/content/Context;
+
 
 # direct methods
-.method public static synthetic m(Ljava/lang/Throwable;Ljava/lang/Throwable;)V
-    .locals 6
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;)V
+    .locals 0
 
     .line 0
-    :try_start_0
-    const-class v0, Ljava/lang/Throwable;
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    const-string v1, "addSuppressed"
+    iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$0;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    const/4 v2, 0x1
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$0;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    new-array v3, v2, [Ljava/lang/Class;
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$0;->f$2:Landroid/content/Context;
 
-    const-class v4, Ljava/lang/Throwable;
+    return-void
+.end method
 
-    const/4 v5, 0x0
 
-    aput-object v4, v3, v5
+# virtual methods
+.method public final onClick(Landroid/content/DialogInterface;I)V
+    .locals 2
 
-    invoke-virtual {v0, v1, v3}, Ljava/lang/Class;->getDeclaredMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+    .line 0
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$0;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    move-result-object v0
+    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$0;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    new-array v1, v2, [Ljava/lang/Object;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$0;->f$2:Landroid/content/Context;
 
-    aput-object p1, v1, v5
+    invoke-virtual {v0, v1, p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfileActionsDialog$27$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;Landroid/content/DialogInterface;I)V
 
-    invoke-virtual {v0, p0, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
-    :try_end_0
-    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
-
-    goto :goto_0
-
-    :catch_0
-    move-exception p0
-
-    :goto_0
     return-void
 .end method

@@ -3,44 +3,36 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroidx/preference/Preference$OnPreferenceChangeListener;
-
-
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$onCreate$4"
-    proto = "(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z"
-.end annotation
+.implements Landroidx/preference/Preference$OnPreferenceClickListener;
 
 
 # instance fields
-.field public final synthetic f$0:Landroid/content/Context;
+.field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
 
 # direct methods
-.method public synthetic constructor <init>(Landroid/content/Context;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
     .locals 0
 
     .line 0
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$24;->f$0:Landroid/content/Context;
+    iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$24;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
     return-void
 .end method
 
 
 # virtual methods
-.method public final onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
-    .locals 1
+.method public final onPreferenceClick(Landroidx/preference/Preference;)Z
+    .locals 0
 
     .line 0
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$24;->f$0:Landroid/content/Context;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$24;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-static {v0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$4(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    invoke-virtual {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$10$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
 
-    move-result p1
+    move-result p0
 
-    return p1
+    return p0
 .end method

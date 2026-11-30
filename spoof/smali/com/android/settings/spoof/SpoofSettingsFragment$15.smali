@@ -6,14 +6,6 @@
 .implements Ljava/lang/Runnable;
 
 
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$showCustomProfilesManagerDialog$21"
-    proto = "()V"
-.end annotation
-
-
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
@@ -33,12 +25,12 @@
 
 # virtual methods
 .method public final run()V
-    .locals 1
+    .locals 0
 
     .line 0
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$15;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$15;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-static {v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->$r8$lambda$4awdM0DGd0Qs0MtAP4anEz4Gis4(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showProfileChooserDialog$22$com-android-settings-spoof-SpoofSettingsFragment()V
 
     return-void
 .end method

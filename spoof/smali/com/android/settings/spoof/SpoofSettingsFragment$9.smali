@@ -6,14 +6,6 @@
 .implements Landroid/content/DialogInterface$OnClickListener;
 
 
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$showAppManagerDialog$16"
-    proto = "(Landroid/content/DialogInterface;I)V"
-.end annotation
-
-
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
@@ -33,12 +25,12 @@
 
 # virtual methods
 .method public final onClick(Landroid/content/DialogInterface;I)V
-    .locals 1
+    .locals 0
 
     .line 0
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$9;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$9;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-static {v0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->$r8$lambda$tRP-USA6O28GeW1xtdlieK-xFEM(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/DialogInterface;I)V
+    invoke-virtual {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showAppManagerDialog$19$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/DialogInterface;I)V
 
     return-void
 .end method

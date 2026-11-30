@@ -3,42 +3,32 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroid/content/DialogInterface$OnClickListener;
-
-
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$showCustomProfilesManagerDialog$23"
-    proto = "(Ljava/util/List;Landroid/content/DialogInterface;I)V"
-.end annotation
-
-
-# instance fields
-.field public final synthetic f$0:Ljava/util/List;
+.implements Ljava/util/Comparator;
 
 
 # direct methods
-.method public synthetic constructor <init>(Ljava/util/List;)V
+.method public synthetic constructor <init>()V
     .locals 0
 
     .line 0
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
-
-    iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$17;->f$0:Ljava/util/List;
 
     return-void
 .end method
 
 
 # virtual methods
-.method public final onClick(Landroid/content/DialogInterface;I)V
-    .locals 1
+.method public final compare(Ljava/lang/Object;Ljava/lang/Object;)I
+    .locals 0
 
     .line 0
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$17;->f$0:Ljava/util/List;
+    check-cast p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    invoke-static {v0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfilesManagerDialog$23(Ljava/util/List;Landroid/content/DialogInterface;I)V
+    check-cast p2, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    return-void
+    invoke-static {p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$loadCustomProfiles$15(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)I
+
+    move-result p0
+
+    return p0
 .end method

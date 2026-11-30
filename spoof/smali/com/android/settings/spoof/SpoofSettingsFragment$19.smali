@@ -3,23 +3,25 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroidx/preference/Preference$OnPreferenceClickListener;
-
-
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$onCreate$10"
-    proto = "(Landroidx/preference/Preference;)Z"
-.end annotation
+.implements Landroid/content/DialogInterface$OnClickListener;
 
 
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
+.field public final synthetic f$1:Landroid/content/Context;
+
+.field public final synthetic f$2:Landroid/content/Context;
+
+.field public final synthetic f$3:Landroid/os/Handler;
+
+.field public final synthetic f$4:Ljava/util/List;
+
+.field public final synthetic f$5:Ljava/lang/String;
+
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;Landroid/content/Context;Landroid/os/Handler;Ljava/util/List;Ljava/lang/String;)V
     .locals 0
 
     .line 0
@@ -27,20 +29,42 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$1:Landroid/content/Context;
+
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$2:Landroid/content/Context;
+
+    iput-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$3:Landroid/os/Handler;
+
+    iput-object p5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$4:Ljava/util/List;
+
+    iput-object p6, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$5:Ljava/lang/String;
+
     return-void
 .end method
 
 
 # virtual methods
-.method public final onPreferenceClick(Landroidx/preference/Preference;)Z
-    .locals 1
+.method public final onClick(Landroid/content/DialogInterface;I)V
+    .locals 8
 
     .line 0
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-static {v0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->$r8$lambda$iZD2PUU9m-8i60f47e0K2MCgDBk(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;)Z
+    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$1:Landroid/content/Context;
 
-    move-result p1
+    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$2:Landroid/content/Context;
 
-    return p1
+    iget-object v3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$3:Landroid/os/Handler;
+
+    iget-object v4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$4:Ljava/util/List;
+
+    iget-object v5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;->f$5:Ljava/lang/String;
+
+    move-object v6, p1
+
+    move v7, p2
+
+    invoke-virtual/range {v0 .. v7}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$fetchLatestPixelBetaPif$31$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/Context;Landroid/content/Context;Landroid/os/Handler;Ljava/util/List;Ljava/lang/String;Landroid/content/DialogInterface;I)V
+
+    return-void
 .end method

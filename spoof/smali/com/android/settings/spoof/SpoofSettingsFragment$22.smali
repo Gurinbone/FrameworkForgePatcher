@@ -3,44 +3,34 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroidx/preference/Preference$OnPreferenceChangeListener;
-
-
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$onCreate$2"
-    proto = "(Landroidx/preference/Preference;Ljava/lang/Object;)Z"
-.end annotation
+.implements Landroid/content/DialogInterface$OnClickListener;
 
 
 # instance fields
-.field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+.field public final synthetic f$0:Ljava/util/List;
 
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+.method public synthetic constructor <init>(Ljava/util/List;)V
     .locals 0
 
     .line 0
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$22;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+    iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$22;->f$0:Ljava/util/List;
 
     return-void
 .end method
 
 
 # virtual methods
-.method public final onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
-    .locals 1
+.method public final onClick(Landroid/content/DialogInterface;I)V
+    .locals 0
 
     .line 0
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$22;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$22;->f$0:Ljava/util/List;
 
-    invoke-static {v0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->$r8$lambda$NBBSxvU0IrYken4JeD8E4O4MApU(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    invoke-static {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfilesManagerDialog$26(Ljava/util/List;Landroid/content/DialogInterface;I)V
 
-    move-result p1
-
-    return p1
+    return-void
 .end method

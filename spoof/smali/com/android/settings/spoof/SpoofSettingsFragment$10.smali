@@ -6,26 +6,22 @@
 .implements Ljava/lang/Runnable;
 
 
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$showProfileChooserDialog$17"
-    proto = "(Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;[Ljava/lang/String;)V"
-.end annotation
-
-
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-.field public final synthetic f$1:Ljava/lang/String;
+.field public final synthetic f$1:Z
 
-.field public final synthetic f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
+.field public final synthetic f$2:Ljava/lang/String;
 
-.field public final synthetic f$3:[Ljava/lang/String;
+.field public final synthetic f$3:Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+.field public final synthetic f$4:Landroid/os/Handler;
+
+.field public final synthetic f$5:Landroid/content/Context;
 
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;[Ljava/lang/String;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;ZLjava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;Landroid/os/Handler;Landroid/content/Context;)V
     .locals 0
 
     .line 0
@@ -33,11 +29,15 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$1:Ljava/lang/String;
+    iput-boolean p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$1:Z
 
-    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$2:Ljava/lang/String;
 
-    iput-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$3:[Ljava/lang/String;
+    iput-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$3:Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+    iput-object p5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$4:Landroid/os/Handler;
+
+    iput-object p6, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$5:Landroid/content/Context;
 
     return-void
 .end method
@@ -45,18 +45,22 @@
 
 # virtual methods
 .method public final run()V
-    .locals 4
+    .locals 6
 
     .line 0
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$1:Ljava/lang/String;
+    iget-boolean v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$1:Z
 
-    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
+    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$2:Ljava/lang/String;
 
-    iget-object v3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$3:[Ljava/lang/String;
+    iget-object v3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$3:Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
 
-    invoke-static {v0, v1, v2, v3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->$r8$lambda$tF31ceYJ3eHimg2zpvLbOhssEwE(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;[Ljava/lang/String;)V
+    iget-object v4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$4:Landroid/os/Handler;
+
+    iget-object v5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$10;->f$5:Landroid/content/Context;
+
+    invoke-virtual/range {v0 .. v5}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$applySelectedFetchedDevice$36$com-android-settings-spoof-SpoofSettingsFragment(ZLjava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;Landroid/os/Handler;Landroid/content/Context;)V
 
     return-void
 .end method

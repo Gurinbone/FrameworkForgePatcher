@@ -3,23 +3,19 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroid/content/DialogInterface$OnClickListener;
-
-
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$showCustomProfileActionsDialog$25"
-    proto = "(Landroid/content/DialogInterface;I)V"
-.end annotation
+.implements Ljava/lang/Runnable;
 
 
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
+.field public final synthetic f$1:Landroid/os/Handler;
+
+.field public final synthetic f$2:Landroid/content/Context;
+
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/os/Handler;Landroid/content/Context;)V
     .locals 0
 
     .line 0
@@ -27,18 +23,26 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$6;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$6;->f$1:Landroid/os/Handler;
+
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$6;->f$2:Landroid/content/Context;
+
     return-void
 .end method
 
 
 # virtual methods
-.method public final onClick(Landroid/content/DialogInterface;I)V
-    .locals 1
+.method public final run()V
+    .locals 2
 
     .line 0
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$6;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-static {v0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->$r8$lambda$4VvuZGHvvZxkbPazvhG7MKA0kyc(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/DialogInterface;I)V
+    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$6;->f$1:Landroid/os/Handler;
+
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$6;->f$2:Landroid/content/Context;
+
+    invoke-virtual {v0, v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$fetchLatestPixelBetaPif$33$com-android-settings-spoof-SpoofSettingsFragment(Landroid/os/Handler;Landroid/content/Context;)V
 
     return-void
 .end method

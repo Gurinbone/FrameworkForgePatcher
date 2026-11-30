@@ -3,40 +3,46 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Ljava/util/Comparator;
+.implements Ljava/lang/Runnable;
 
 
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$loadCustomProfiles$12"
-    proto = "(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)I"
-.end annotation
+# instance fields
+.field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+
+.field public final synthetic f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
+
+.field public final synthetic f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
 
 # direct methods
-.method public synthetic constructor <init>()V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
     .locals 0
 
     .line 0
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$14;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$14;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
+
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$14;->f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
     return-void
 .end method
 
 
 # virtual methods
-.method public final compare(Ljava/lang/Object;Ljava/lang/Object;)I
-    .locals 0
+.method public final run()V
+    .locals 2
 
     .line 0
-    check-cast p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$14;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    check-cast p2, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$14;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
 
-    invoke-static {p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$loadCustomProfiles$12(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)I
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$14;->f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    move-result p1
+    invoke-virtual {v0, v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showProfileChooserDialog$21$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
 
-    return p1
+    return-void
 .end method

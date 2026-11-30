@@ -10,12 +10,15 @@
 .annotation system Ldalvik/annotation/MemberClasses;
     value = {
         Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;,
-        Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
+        Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;,
+        Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
     }
 .end annotation
 
 
 # static fields
+.field private static final APP_SPOOF_FILE_PATH:Ljava/lang/String; = "/data/system/app_spoof.json"
+
 .field private static final DEFAULT_FP:Ljava/lang/String; = "google/bluejay_beta/bluejay:CANARY/ZP11.261016.008/16754936:user/release-keys"
 
 .field private static final DEFAULT_MANUF:Ljava/lang/String; = "Google"
@@ -39,6 +42,8 @@
 .field private static final PROP_APP_PREFIX:Ljava/lang/String; = "persist.sys.spoof.app."
 
 .field private static final PROP_DISABLE_SECURE_WINDOW:Ljava/lang/String; = "persist.sys.spoof.disable_secure_window"
+
+.field private static final PROP_KEYBOX_CLEARED:Ljava/lang/String; = "persist.sys.spoof.keybox_cleared"
 
 .field private static final PROP_MASTER:Ljava/lang/String; = "persist.sys.spoof.master"
 
@@ -70,9 +75,15 @@
 
 .field private static final PROP_SPOOF_SDK:Ljava/lang/String; = "persist.sys.spoof.sdk"
 
+.field private static final PROP_SPOOF_SDK_SWITCH:Ljava/lang/String; = "persist.sys.spoof.spoof_sdk"
+
 .field private static final PROP_SPOOF_TAGS:Ljava/lang/String; = "persist.sys.spoof.tags"
 
 .field private static final PROP_SPOOF_TYPE:Ljava/lang/String; = "persist.sys.spoof.type"
+
+.field private static final PROP_SYNC_SEQ:Ljava/lang/String; = "persist.sys.spoof.sync_seq"
+
+.field private static final PROP_TEE_ALL_APPS:Ljava/lang/String; = "persist.sys.spoof.tee_all_apps"
 
 .field private static final REQ_PICK_KEYBOX:I = 0x3ea
 
@@ -82,8 +93,12 @@
 
 .field private static final SETTINGS_GLOBAL_CUSTOM_PROFILES_KEY:Ljava/lang/String; = "sys_spoof_custom_profiles_json"
 
+.field private static final TEESIM_SYNC_TRIGGER:Ljava/lang/String; = "/data/system/.spoof_sync"
+
 
 # instance fields
+.field private mFetchPifPref:Landroidx/preference/Preference;
+
 .field private mGmsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
 .field private mManageAppsPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
@@ -100,317 +115,85 @@
 
 .field private mSelectPifPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
+.field private mSpoofSdkPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
+.field private mTeeAllAppsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
 .field private mVendingPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
 
 # direct methods
-.method public static synthetic $r8$lambda$-HUVEAmvyTz6OTupsczOp3YaYok(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-    .locals 0
-
-    invoke-direct {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showProfileChooserDialog$18(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$3N5w_E1JvhfbvLUSyvQJY50S8d8(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;Landroid/content/DialogInterface;I)V
-    .locals 0
-
-    invoke-direct {p0, p1, p2, p3, p4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfileActionsDialog$24(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;Landroid/content/DialogInterface;I)V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$4VvuZGHvvZxkbPazvhG7MKA0kyc(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/DialogInterface;I)V
-    .locals 0
-
-    invoke-direct {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfileActionsDialog$25(Landroid/content/DialogInterface;I)V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$4awdM0DGd0Qs0MtAP4anEz4Gis4(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
-    .locals 0
-
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfilesManagerDialog$21()V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$Be93v-q_g0h9ARAlbD1lbxzDBzw(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;Ljava/lang/Object;)Z
-    .locals 0
-
-    invoke-direct {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$1(Landroidx/preference/Preference;Ljava/lang/Object;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
-.method public static synthetic $r8$lambda$CPRuY5M0WbeUOw3lsWYKOCjxnoA(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;Landroid/widget/AdapterView;Landroid/view/View;IJ)V
-    .locals 0
-
-    invoke-direct/range {p0 .. p8}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showAppManagerDialog$15(Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;Landroid/widget/AdapterView;Landroid/view/View;IJ)V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$K9QI1hqbJSRP9xQ37jwsZhd_8RU(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;)Z
-    .locals 0
-
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$5(Landroidx/preference/Preference;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
-.method public static synthetic $r8$lambda$NBBSxvU0IrYken4JeD8E4O4MApU(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;Ljava/lang/Object;)Z
-    .locals 0
-
-    invoke-direct {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$2(Landroidx/preference/Preference;Ljava/lang/Object;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
-.method public static synthetic $r8$lambda$UAsqG30tGNKDBqbONClr-Zh29G0(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;)Z
-    .locals 0
-
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$8(Landroidx/preference/Preference;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
-.method public static synthetic $r8$lambda$Xazfzv7_dNXpXMGTPxY4uw9nwTY(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
-    .locals 0
-
-    invoke-direct {p0, p1, p2, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$0(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
-.method public static synthetic $r8$lambda$XxvmSbsPK5UidQoEglgTGXYbulA(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-    .locals 0
-
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfilesManagerDialog$22(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$c8oXybo-3LJZCFr_fJqx-xvR0UA(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/DialogInterface;I)V
-    .locals 0
-
-    invoke-direct/range {p0 .. p10}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showEditCustomProfileDialog$26(Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/DialogInterface;I)V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$iZD2PUU9m-8i60f47e0K2MCgDBk(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;)Z
-    .locals 0
-
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$10(Landroidx/preference/Preference;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
-.method public static synthetic $r8$lambda$mIVeNv8JqNnnz1cZn1InMiZwdqs(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/DialogInterface;I)V
-    .locals 0
-
-    invoke-direct {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showEditCustomProfileDialog$27(Landroid/content/DialogInterface;I)V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$puR4VQ52iyX1CJKSAox3EclKqYk(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;)Z
-    .locals 0
-
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$7(Landroidx/preference/Preference;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
-.method public static synthetic $r8$lambda$qUAnO9LvgjdBnLicRiqOlRuAgZQ(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;)Z
-    .locals 0
-
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$9(Landroidx/preference/Preference;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
-.method public static synthetic $r8$lambda$sQKcEmn8zpANxx7lt0qXTIyQ1ME(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
-    .locals 0
-
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showProfileChooserDialog$19()V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$snMGghGEMX85-nYi0jsy1fUoafM(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;Landroidx/preference/Preference;)Z
-    .locals 0
-
-    invoke-direct {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$11(Landroid/content/Context;Landroidx/preference/Preference;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
-.method public static synthetic $r8$lambda$tF31ceYJ3eHimg2zpvLbOhssEwE(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;[Ljava/lang/String;)V
-    .locals 0
-
-    invoke-direct {p0, p1, p2, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showProfileChooserDialog$17(Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;[Ljava/lang/String;)V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$tRP-USA6O28GeW1xtdlieK-xFEM(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/DialogInterface;I)V
-    .locals 0
-
-    invoke-direct {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showAppManagerDialog$16(Landroid/content/DialogInterface;I)V
-
-    return-void
-.end method
-
-.method public static synthetic $r8$lambda$ybOtovcznsLvu0rsXpaBlIEBQy0(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;)Z
-    .locals 0
-
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$6(Landroidx/preference/Preference;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
 .method static constructor <clinit>()V
-    .locals 6
+    .locals 10
 
-    .line 120
-    const/16 v0, 0x8
+    .line 133
+    const-string v0, "none"
 
-    new-array v0, v0, [[Ljava/lang/String;
+    const-string v1, "Default (No Spoof)"
 
-    const/4 v1, 0x2
+    filled-new-array {v0, v1}, [Ljava/lang/String;
 
-    new-array v2, v1, [Ljava/lang/String;
+    move-result-object v2
 
-    const-string v3, "none"
+    const-string v0, "pif"
 
-    const/4 v4, 0x0
+    const-string v1, "Play Integrity (Active PIF)"
 
-    aput-object v3, v2, v4
+    filled-new-array {v0, v1}, [Ljava/lang/String;
 
-    const-string v3, "Default (No Spoof)"
+    move-result-object v3
 
-    const/4 v5, 0x1
+    const-string v0, "rog8"
 
-    aput-object v3, v2, v5
+    const-string v1, "ASUS ROG Phone 8 Pro (120 FPS)"
 
-    aput-object v2, v0, v4
+    filled-new-array {v0, v1}, [Ljava/lang/String;
 
-    new-array v2, v1, [Ljava/lang/String;
+    move-result-object v4
 
-    const-string v3, "pif"
+    const-string v0, "mi14pro"
 
-    aput-object v3, v2, v4
+    const-string v1, "Xiaomi 14 Pro (120 FPS)"
 
-    const-string v3, "Play Integrity (Pixel 6a)"
+    filled-new-array {v0, v1}, [Ljava/lang/String;
 
-    aput-object v3, v2, v5
+    move-result-object v5
 
-    aput-object v2, v0, v5
+    const-string v0, "s24u"
 
-    new-array v2, v1, [Ljava/lang/String;
+    const-string v1, "Samsung Galaxy S24 Ultra (Max Graphics)"
 
-    const-string v3, "rog8"
+    filled-new-array {v0, v1}, [Ljava/lang/String;
 
-    aput-object v3, v2, v4
+    move-result-object v6
 
-    const-string v3, "ASUS ROG Phone 8 Pro (120 FPS)"
+    const-string v0, "xperia1v"
 
-    aput-object v3, v2, v5
+    const-string v1, "Sony Xperia 1 V (120 FPS)"
 
-    aput-object v2, v0, v1
+    filled-new-array {v0, v1}, [Ljava/lang/String;
 
-    new-array v2, v1, [Ljava/lang/String;
+    move-result-object v7
 
-    const-string v3, "mi14pro"
+    const-string v0, "op12"
 
-    aput-object v3, v2, v4
+    const-string v1, "OnePlus 12 (High Frame Rate)"
 
-    const-string v3, "Xiaomi 14 Pro (120 FPS)"
+    filled-new-array {v0, v1}, [Ljava/lang/String;
 
-    aput-object v3, v2, v5
+    move-result-object v8
 
-    const/4 v3, 0x3
+    const-string v0, "bs5"
 
-    aput-object v2, v0, v3
+    const-string v1, "Black Shark 5 Pro (Gaming Mode)"
 
-    new-array v2, v1, [Ljava/lang/String;
+    filled-new-array {v0, v1}, [Ljava/lang/String;
 
-    const-string v3, "s24u"
+    move-result-object v9
 
-    aput-object v3, v2, v4
+    filled-new-array/range {v2 .. v9}, [[Ljava/lang/String;
 
-    const-string v3, "Samsung Galaxy S24 Ultra (Max Graphics)"
-
-    aput-object v3, v2, v5
-
-    const/4 v3, 0x4
-
-    aput-object v2, v0, v3
-
-    new-array v2, v1, [Ljava/lang/String;
-
-    const-string v3, "xperia1v"
-
-    aput-object v3, v2, v4
-
-    const-string v3, "Sony Xperia 1 V (120 FPS)"
-
-    aput-object v3, v2, v5
-
-    const/4 v3, 0x5
-
-    aput-object v2, v0, v3
-
-    new-array v2, v1, [Ljava/lang/String;
-
-    const-string v3, "op12"
-
-    aput-object v3, v2, v4
-
-    const-string v3, "OnePlus 12 (High Frame Rate)"
-
-    aput-object v3, v2, v5
-
-    const/4 v3, 0x6
-
-    aput-object v2, v0, v3
-
-    new-array v1, v1, [Ljava/lang/String;
-
-    const-string v2, "bs5"
-
-    aput-object v2, v1, v4
-
-    const-string v2, "Black Shark 5 Pro (Gaming Mode)"
-
-    aput-object v2, v1, v5
-
-    const/4 v2, 0x7
-
-    aput-object v1, v0, v2
+    move-result-object v0
 
     sput-object v0, Lcom/android/settings/spoof/SpoofSettingsFragment;->PRESETS:[[Ljava/lang/String;
 
@@ -420,8 +203,86 @@
 .method public constructor <init>()V
     .locals 0
 
-    .line 80
+    .line 87
     invoke-direct {p0}, Lcom/android/settings/MiuiSettingsPreferenceFragment;-><init>()V
+
+    return-void
+.end method
+
+.method private applySelectedFetchedDevice(Landroid/content/Context;Landroid/os/Handler;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;ZLjava/lang/String;)V
+    .locals 8
+
+    .line 1391
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mFetchPifPref:Landroidx/preference/Preference;
+
+    const/4 v1, 0x0
+
+    if-eqz v0, :cond_0
+
+    .line 1392
+    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setEnabled(Z)V
+
+    .line 1394
+    :cond_0
+    iget-object v0, p3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->model:Ljava/lang/String;
+
+    if-eqz p4, :cond_1
+
+    const-string v2, " (Canary)"
+
+    goto :goto_0
+
+    :cond_1
+    const-string v2, " (Beta)"
+
+    :goto_0
+    new-instance v3, Ljava/lang/StringBuilder;
+
+    const-string v4, "Downloading "
+
+    invoke-direct {v3, v4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v0, " metadata..."
+
+    invoke-virtual {v3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-static {p1, v0, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/widget/Toast;->show()V
+
+    .line 1396
+    new-instance v0, Ljava/lang/Thread;
+
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$10;
+
+    move-object v2, p0
+
+    move-object v7, p1
+
+    move-object v6, p2
+
+    move-object v5, p3
+
+    move v3, p4
+
+    move-object v4, p5
+
+    invoke-direct/range {v1 .. v7}, Lcom/android/settings/spoof/SpoofSettingsFragment$10;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;ZLjava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;Landroid/os/Handler;Landroid/content/Context;)V
+
+    invoke-direct {v0, v1}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;)V
+
+    .line 1491
+    invoke-virtual {v0}, Ljava/lang/Thread;->start()V
 
     return-void
 .end method
@@ -429,12 +290,25 @@
 .method private clearCustomPifProfile()V
     .locals 3
 
-    .line 420
+    .line 481
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 421
+    .line 482
+    const-string v1, "pif.json"
+
+    invoke-direct {p0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getSettingsDataFile(Ljava/lang/String;)Ljava/io/File;
+
+    move-result-object v1
+
+    if-eqz v1, :cond_0
+
+    .line 483
+    invoke-virtual {v1}, Ljava/io/File;->delete()Z
+
+    .line 484
+    :cond_0
     new-instance v1, Ljava/io/File;
 
     const-string v2, "/data/system/pif.json"
@@ -443,7 +317,7 @@
 
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
-    .line 422
+    .line 485
     new-instance v1, Ljava/io/File;
 
     const-string v2, "/data/local/tmp/pif.json"
@@ -452,195 +326,584 @@
 
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
-    .line 424
+    .line 487
     const-string v1, "persist.sys.spoof.fingerprint"
 
     const-string v2, ""
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 425
+    .line 488
     const-string v1, "persist.sys.spoof.model"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 426
+    .line 489
     const-string v1, "persist.sys.spoof.brand"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 427
+    .line 490
     const-string v1, "persist.sys.spoof.manuf"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 428
+    .line 491
     const-string v1, "persist.sys.spoof.device"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 429
+    .line 492
     const-string v1, "persist.sys.spoof.product"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 430
+    .line 493
     const-string v1, "persist.sys.spoof.patch"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 431
+    .line 494
     const-string v1, "persist.sys.spoof.sdk"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 432
+    .line 495
     const-string v1, "persist.sys.spoof.release"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 433
+    .line 496
     const-string v1, "persist.sys.spoof.id"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 434
+    .line 497
     const-string v1, "persist.sys.spoof.incremental"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 435
+    .line 498
     const-string v1, "persist.sys.spoof.type"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 436
+    .line 499
     const-string v1, "persist.sys.spoof.tags"
 
     invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 438
+    .line 501
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->triggerTeesimSync()V
+
+    .line 502
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartGmsProcesses()V
 
-    .line 439
+    .line 503
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
 
-    .line 440
-    const-string v1, "Reverted to default Pixel 6a profile"
+    .line 504
+    const-string p0, "Reverted to default profile & ROM security patch"
 
-    const/4 v2, 0x0
+    const/4 v1, 0x0
 
-    invoke-static {v0, v1, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    invoke-static {v0, p0, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
 
-    move-result-object v0
+    move-result-object p0
 
-    invoke-virtual {v0}, Landroid/widget/Toast;->show()V
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
 
-    .line 441
     return-void
+.end method
+
+.method private static codenameToFriendlyModel(Ljava/lang/String;)Ljava/lang/String;
+    .locals 2
+
+    .line 1504
+    const-string v0, "bluejay"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_0
+
+    const-string p0, "Pixel 6a"
+
+    return-object p0
+
+    .line 1505
+    :cond_0
+    const-string v0, "panther"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_1
+
+    const-string p0, "Pixel 7"
+
+    return-object p0
+
+    .line 1506
+    :cond_1
+    const-string v0, "cheetah"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_2
+
+    const-string p0, "Pixel 7 Pro"
+
+    return-object p0
+
+    .line 1507
+    :cond_2
+    const-string v0, "lynx"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_3
+
+    const-string p0, "Pixel 7a"
+
+    return-object p0
+
+    .line 1508
+    :cond_3
+    const-string v0, "felix"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_4
+
+    const-string p0, "Pixel Fold"
+
+    return-object p0
+
+    .line 1509
+    :cond_4
+    const-string v0, "tangorpro"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_5
+
+    const-string p0, "Pixel Tablet"
+
+    return-object p0
+
+    .line 1510
+    :cond_5
+    const-string v0, "shiba"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_6
+
+    const-string p0, "Pixel 8"
+
+    return-object p0
+
+    .line 1511
+    :cond_6
+    const-string v0, "husky"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_7
+
+    const-string p0, "Pixel 8 Pro"
+
+    return-object p0
+
+    .line 1512
+    :cond_7
+    const-string v0, "akita"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_8
+
+    const-string p0, "Pixel 8a"
+
+    return-object p0
+
+    .line 1513
+    :cond_8
+    const-string v0, "tokay"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_9
+
+    const-string p0, "Pixel 9"
+
+    return-object p0
+
+    .line 1514
+    :cond_9
+    const-string v0, "caiman"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_a
+
+    const-string p0, "Pixel 9 Pro"
+
+    return-object p0
+
+    .line 1515
+    :cond_a
+    const-string v0, "komodo"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_b
+
+    const-string p0, "Pixel 9 Pro XL"
+
+    return-object p0
+
+    .line 1516
+    :cond_b
+    const-string v0, "comet"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_c
+
+    const-string p0, "Pixel 9 Pro Fold"
+
+    return-object p0
+
+    .line 1517
+    :cond_c
+    const-string v0, "tegu"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_d
+
+    const-string p0, "Pixel 9a"
+
+    return-object p0
+
+    .line 1518
+    :cond_d
+    const-string v0, "frankel"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_e
+
+    const-string p0, "Pixel 10"
+
+    return-object p0
+
+    .line 1519
+    :cond_e
+    const-string v0, "blazer"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_f
+
+    const-string p0, "Pixel 10 Pro"
+
+    return-object p0
+
+    .line 1520
+    :cond_f
+    const-string v0, "mustang"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_10
+
+    const-string p0, "Pixel 10 Pro XL"
+
+    return-object p0
+
+    .line 1521
+    :cond_10
+    const-string v0, "rango"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_11
+
+    const-string p0, "Pixel 10 Pro Fold"
+
+    return-object p0
+
+    .line 1522
+    :cond_11
+    const-string v0, "stallion"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_12
+
+    const-string p0, "Pixel 10a"
+
+    return-object p0
+
+    .line 1523
+    :cond_12
+    const-string v0, "cubs"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_13
+
+    const-string p0, "Pixel 11"
+
+    return-object p0
+
+    .line 1524
+    :cond_13
+    const-string v0, "grizzly"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_14
+
+    const-string p0, "Pixel 11 Pro"
+
+    return-object p0
+
+    .line 1525
+    :cond_14
+    const-string v0, "kodiak"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_15
+
+    const-string p0, "Pixel 11 Pro XL"
+
+    return-object p0
+
+    .line 1526
+    :cond_15
+    const-string v0, "yogi"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_16
+
+    const-string p0, "Pixel 11 Pro Fold"
+
+    return-object p0
+
+    .line 1527
+    :cond_16
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    const-string v1, "Pixel ("
+
+    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p0, ")"
+
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    return-object p0
 .end method
 
 .method private createLabeledInput(Landroid/content/Context;Landroid/widget/LinearLayout;Ljava/lang/String;Ljava/lang/String;)Landroid/widget/EditText;
     .locals 2
 
-    .line 1017
+    .line 1111
     new-instance v0, Landroid/widget/TextView;
 
     invoke-direct {v0, p1}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V
 
-    .line 1018
+    .line 1112
     invoke-virtual {v0, p3}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    .line 1019
     const/4 p3, 0x2
 
     const/high16 v1, 0x41500000    # 13.0f
 
+    .line 1113
     invoke-virtual {v0, p3, v1}, Landroid/widget/TextView;->setTextSize(IF)V
 
-    .line 1020
     const p3, -0x777778
 
+    .line 1114
     invoke-virtual {v0, p3}, Landroid/widget/TextView;->setTextColor(I)V
 
-    .line 1021
+    .line 1115
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getResources()Landroid/content/res/Resources;
 
-    move-result-object p3
+    move-result-object p0
 
-    invoke-virtual {p3}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+    invoke-virtual {p0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
 
-    move-result-object p3
+    move-result-object p0
 
-    iget p3, p3, Landroid/util/DisplayMetrics;->density:F
+    iget p0, p0, Landroid/util/DisplayMetrics;->density:F
 
-    const/high16 v1, 0x41000000    # 8.0f
+    const/high16 p3, 0x41000000    # 8.0f
 
-    mul-float p3, p3, v1
+    mul-float/2addr p0, p3
 
-    float-to-int p3, p3
+    float-to-int p0, p0
 
-    const/4 v1, 0x0
+    const/4 p3, 0x0
 
-    invoke-virtual {v0, v1, p3, v1, v1}, Landroid/widget/TextView;->setPadding(IIII)V
+    invoke-virtual {v0, p3, p0, p3, p3}, Landroid/widget/TextView;->setPadding(IIII)V
 
-    .line 1022
+    .line 1116
     invoke-virtual {p2, v0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 1024
-    new-instance p3, Landroid/widget/EditText;
+    .line 1118
+    new-instance p0, Landroid/widget/EditText;
 
-    invoke-direct {p3, p1}, Landroid/widget/EditText;-><init>(Landroid/content/Context;)V
+    invoke-direct {p0, p1}, Landroid/widget/EditText;-><init>(Landroid/content/Context;)V
 
-    .line 1025
-    invoke-virtual {p3, p4}, Landroid/widget/EditText;->setText(Ljava/lang/CharSequence;)V
+    .line 1119
+    invoke-virtual {p0, p4}, Landroid/widget/EditText;->setText(Ljava/lang/CharSequence;)V
 
-    .line 1026
     const/4 p1, 0x1
 
-    invoke-virtual {p3, p1}, Landroid/widget/EditText;->setSingleLine(Z)V
+    .line 1120
+    invoke-virtual {p0, p1}, Landroid/widget/EditText;->setSingleLine(Z)V
 
-    .line 1027
-    invoke-virtual {p2, p3}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
+    .line 1121
+    invoke-virtual {p2, p0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 1028
-    return-object p3
+    return-object p0
 .end method
 
 .method private deleteCustomProfile(Ljava/lang/String;)V
-    .locals 8
+    .locals 9
 
-    .line 550
-    const-string v0, "sys_spoof_apps_json"
+    .line 639
+    const-string v0, ""
 
-    const-string v1, "sys_spoof_custom_profiles_json"
+    const-string v1, "sys_spoof_apps_json"
+
+    const-string v2, "sys_spoof_custom_profiles_json"
 
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
-    move-result-object v2
+    move-result-object v3
 
-    .line 551
-    if-eqz v2, :cond_5
+    if-eqz v3, :cond_5
 
     if-nez p1, :cond_0
 
-    goto/16 :goto_2
+    goto/16 :goto_1
 
-    .line 553
+    .line 642
     :cond_0
     :try_start_0
-    invoke-virtual {v2}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+    invoke-virtual {v3}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
 
-    move-result-object v3
+    move-result-object v4
 
-    invoke-static {v3, v1}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+    invoke-static {v4, v2}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v3
+    move-result-object v4
 
-    .line 554
-    if-eqz v3, :cond_1
+    if-eqz v4, :cond_1
 
-    invoke-virtual {v3}, Ljava/lang/String;->trim()Ljava/lang/String;
+    .line 643
+    invoke-virtual {v4}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v5
+
+    invoke-virtual {v5}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v5
+
+    if-nez v5, :cond_1
+
+    .line 644
+    new-instance v5, Lorg/json/JSONObject;
+
+    invoke-direct {v5, v4}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+
+    .line 645
+    invoke-virtual {v5, p1}, Lorg/json/JSONObject;->remove(Ljava/lang/String;)Ljava/lang/Object;
+
+    .line 646
+    invoke-virtual {v3}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
+    move-result-object v4
+
+    invoke-virtual {v5}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
+
+    move-result-object v5
+
+    invoke-static {v4, v2, v5}, Landroid/provider/Settings$Global;->putString(Landroid/content/ContentResolver;Ljava/lang/String;Ljava/lang/String;)Z
+
+    .line 650
+    :cond_1
+    invoke-virtual {v3}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
+    move-result-object v2
+
+    invoke-static {v2, v1}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v2
+
+    if-eqz v2, :cond_4
+
+    .line 651
+    invoke-virtual {v2}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object v4
 
@@ -648,161 +911,122 @@
 
     move-result v4
 
-    if-nez v4, :cond_1
+    if-nez v4, :cond_4
 
-    .line 555
+    .line 652
     new-instance v4, Lorg/json/JSONObject;
 
-    invoke-direct {v4, v3}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+    invoke-direct {v4, v2}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
 
-    .line 556
-    invoke-virtual {v4, p1}, Lorg/json/JSONObject;->remove(Ljava/lang/String;)Ljava/lang/Object;
+    .line 654
+    invoke-virtual {v4}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
 
-    .line 557
-    invoke-virtual {v2}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+    move-result-object v2
 
-    move-result-object v3
+    const/4 v5, 0x0
 
-    invoke-virtual {v4}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
-
-    move-result-object v4
-
-    invoke-static {v3, v1, v4}, Landroid/provider/Settings$Global;->putString(Landroid/content/ContentResolver;Ljava/lang/String;Ljava/lang/String;)Z
-
-    .line 561
-    :cond_1
-    invoke-virtual {v2}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
-
-    move-result-object v1
-
-    invoke-static {v1, v0}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v1
-
-    .line 562
-    if-eqz v1, :cond_4
-
-    invoke-virtual {v1}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object v3
-
-    invoke-virtual {v3}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v3
-
-    if-nez v3, :cond_4
-
-    .line 563
-    new-instance v3, Lorg/json/JSONObject;
-
-    invoke-direct {v3, v1}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
-
-    .line 564
-    nop
-
-    .line 565
-    invoke-virtual {v3}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
-
-    move-result-object v1
-
-    const/4 v4, 0x0
-
-    .line 566
-    :goto_0
-    invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
-
-    move-result v5
-
-    if-eqz v5, :cond_3
-
-    .line 567
-    invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
-
-    move-result-object v5
-
-    check-cast v5, Ljava/lang/String;
-
-    .line 568
-    invoke-virtual {v3, v5}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
-
-    move-result-object v5
-
-    .line 569
-    if-eqz v5, :cond_2
-
-    const-string v6, "profile_id"
-
-    const-string v7, ""
-
-    invoke-virtual {v5, v6, v7}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v5
-
-    invoke-virtual {p1, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v5
-
-    if-eqz v5, :cond_2
-
-    .line 570
-    invoke-interface {v1}, Ljava/util/Iterator;->remove()V
-
-    .line 571
-    const/4 v4, 0x1
-
-    .line 573
+    .line 655
     :cond_2
+    :goto_0
+    invoke-interface {v2}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result v6
+
+    if-eqz v6, :cond_3
+
+    .line 656
+    invoke-interface {v2}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object v6
+
+    check-cast v6, Ljava/lang/String;
+
+    .line 657
+    invoke-virtual {v4, v6}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
+
+    move-result-object v7
+
+    if-eqz v7, :cond_2
+
+    .line 658
+    const-string v8, "profile_id"
+
+    invoke-virtual {v7, v8, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v7
+
+    invoke-virtual {p1, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v7
+
+    if-eqz v7, :cond_2
+
+    .line 659
+    invoke-interface {v2}, Ljava/util/Iterator;->remove()V
+
+    .line 660
+    new-instance v5, Ljava/lang/StringBuilder;
+
+    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string v7, "persist.sys.spoof.app."
+
+    invoke-virtual {v5, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v5
+
+    invoke-static {v5, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    const/4 v5, 0x1
+
     goto :goto_0
 
-    .line 574
     :cond_3
-    if-eqz v4, :cond_4
+    if-eqz v5, :cond_4
 
-    .line 575
-    invoke-virtual {v2}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+    .line 665
+    invoke-virtual {v3}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
 
     move-result-object p1
 
-    invoke-virtual {v3}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
+    invoke-virtual {v4}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
 
-    move-result-object v1
+    move-result-object v0
 
-    invoke-static {p1, v0, v1}, Landroid/provider/Settings$Global;->putString(Landroid/content/ContentResolver;Ljava/lang/String;Ljava/lang/String;)Z
+    invoke-static {p1, v1, v0}, Landroid/provider/Settings$Global;->putString(Landroid/content/ContentResolver;Ljava/lang/String;Ljava/lang/String;)Z
 
-    .line 578
+    .line 666
+    invoke-direct {p0, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeAppSpoofFile(Lorg/json/JSONObject;)V
+
+    .line 667
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->triggerTeesimSync()V
+
+    .line 670
     :cond_4
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
 
-    .line 579
+    .line 671
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartConfiguredProcesses()V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    goto :goto_1
-
-    .line 580
     :catchall_0
-    move-exception p1
-
-    :goto_1
-    nop
-
-    .line 581
-    return-void
-
-    .line 551
     :cond_5
-    :goto_2
+    :goto_1
     return-void
 .end method
 
 .method private enrichPifJson(Lorg/json/JSONObject;)Lorg/json/JSONObject;
-    .locals 20
+    .locals 19
 
-    .line 1098
-    move-object/from16 v1, p1
+    move-object/from16 v0, p1
 
-    const-string v0, "INCREMENTAL"
+    .line 1630
+    const-string v1, "INCREMENTAL"
 
     const-string v2, "ID"
 
@@ -816,22 +1040,22 @@
 
     const-string v7, "MODEL"
 
-    if-nez v1, :cond_0
+    if-nez v0, :cond_0
 
     const/4 v0, 0x0
 
     return-object v0
 
-    .line 1100
+    .line 1632
     :cond_0
     :try_start_0
     const-string v8, "FINGERPRINT"
 
-    invoke-virtual {v1, v8, v6}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v8, v6}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v8
 
-    .line 1101
+    .line 1633
     invoke-virtual {v8}, Ljava/lang/String;->isEmpty()Z
 
     move-result v9
@@ -848,11 +1072,11 @@
 
     const-string v14, "TYPE"
 
-    const/16 v16, 0x1
+    const/16 p0, 0x1
 
     if-nez v9, :cond_10
 
-    .line 1102
+    .line 1634
     :try_start_1
     const-string v9, ":"
 
@@ -860,57 +1084,57 @@
 
     move-result-object v8
 
-    .line 1103
+    .line 1635
     array-length v9, v8
 
-    const/16 v17, 0x0
+    const/16 v16, 0x0
 
     const/4 v15, 0x3
 
     if-lt v9, v15, :cond_11
 
-    .line 1104
-    aget-object v9, v8, v17
+    .line 1636
+    aget-object v9, v8, v16
 
     invoke-virtual {v9, v5}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
 
     move-result-object v9
 
-    .line 1105
-    aget-object v15, v8, v16
+    .line 1637
+    aget-object v15, v8, p0
 
     invoke-virtual {v15, v5}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
 
     move-result-object v15
 
-    .line 1106
-    move-object/from16 v18, v8
+    move-object/from16 v17, v8
 
-    const/16 v19, 0x2
+    const/16 v18, 0x2
 
-    aget-object v8, v18, v19
+    .line 1638
+    aget-object v8, v17, v18
 
     invoke-virtual {v8, v5}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
 
     move-result-object v5
 
-    .line 1107
+    .line 1639
     array-length v8, v9
 
-    move-object/from16 v18, v9
+    move-object/from16 v17, v9
 
     const/4 v9, 0x3
 
     if-lt v8, v9, :cond_6
 
-    .line 1108
-    invoke-virtual {v1, v10}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    .line 1640
+    invoke-virtual {v0, v10}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
     move-result v8
 
     if-eqz v8, :cond_1
 
-    invoke-virtual {v1, v10}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v10}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v8
 
@@ -921,19 +1145,19 @@
     if-eqz v8, :cond_2
 
     :cond_1
-    aget-object v8, v18, v17
+    aget-object v8, v17, v16
 
-    invoke-virtual {v1, v10, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v10, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1109
+    .line 1641
     :cond_2
-    invoke-virtual {v1, v11}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    invoke-virtual {v0, v11}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
     move-result v8
 
     if-eqz v8, :cond_3
 
-    invoke-virtual {v1, v11}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v11}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v8
 
@@ -944,19 +1168,19 @@
     if-eqz v8, :cond_4
 
     :cond_3
-    aget-object v8, v18, v16
+    aget-object v8, v17, p0
 
-    invoke-virtual {v1, v11, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v11, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1110
+    .line 1642
     :cond_4
-    invoke-virtual {v1, v12}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    invoke-virtual {v0, v12}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
     move-result v8
 
     if-eqz v8, :cond_5
 
-    invoke-virtual {v1, v12}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v12}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v8
 
@@ -967,11 +1191,11 @@
     if-eqz v8, :cond_6
 
     :cond_5
-    aget-object v8, v18, v19
+    aget-object v8, v17, v18
 
-    invoke-virtual {v1, v12, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v12, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1112
+    .line 1644
     :cond_6
     array-length v8, v15
 
@@ -979,14 +1203,14 @@
 
     if-lt v8, v9, :cond_c
 
-    .line 1113
-    invoke-virtual {v1, v3}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    .line 1645
+    invoke-virtual {v0, v3}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
     move-result v8
 
     if-eqz v8, :cond_7
 
-    invoke-virtual {v1, v3}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v3}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v8
 
@@ -997,19 +1221,19 @@
     if-eqz v8, :cond_8
 
     :cond_7
-    aget-object v8, v15, v17
+    aget-object v8, v15, v16
 
-    invoke-virtual {v1, v3, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v3, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1114
+    .line 1646
     :cond_8
-    invoke-virtual {v1, v2}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    invoke-virtual {v0, v2}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
     move-result v3
 
     if-eqz v3, :cond_9
 
-    invoke-virtual {v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v3
 
@@ -1020,19 +1244,19 @@
     if-eqz v3, :cond_a
 
     :cond_9
-    aget-object v3, v15, v16
+    aget-object v3, v15, p0
 
-    invoke-virtual {v1, v2, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v2, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1115
+    .line 1647
     :cond_a
-    invoke-virtual {v1, v0}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    invoke-virtual {v0, v1}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
     move-result v2
 
     if-eqz v2, :cond_b
 
-    invoke-virtual {v1, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v2
 
@@ -1043,119 +1267,111 @@
     if-eqz v2, :cond_c
 
     :cond_b
-    aget-object v2, v15, v19
+    aget-object v2, v15, v18
 
-    invoke-virtual {v1, v0, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1117
+    .line 1649
     :cond_c
-    array-length v0, v5
+    array-length v1, v5
 
-    const/4 v2, 0x2
+    move/from16 v2, v18
 
-    if-lt v0, v2, :cond_11
+    if-lt v1, v2, :cond_11
 
-    .line 1118
-    invoke-virtual {v1, v14}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    .line 1650
+    invoke-virtual {v0, v14}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :cond_d
+    if-eqz v1, :cond_d
 
-    invoke-virtual {v1, v14}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v14}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object v1
 
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :cond_e
+    if-eqz v1, :cond_e
 
     :cond_d
-    aget-object v0, v5, v17
+    aget-object v1, v5, v16
 
-    invoke-virtual {v1, v14, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v14, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1119
+    .line 1651
     :cond_e
-    invoke-virtual {v1, v13}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    invoke-virtual {v0, v13}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :cond_f
+    if-eqz v1, :cond_f
 
-    invoke-virtual {v1, v13}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v13}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object v1
 
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :cond_11
+    if-eqz v1, :cond_11
 
     :cond_f
-    aget-object v0, v5, v16
+    aget-object v1, v5, p0
 
-    invoke-virtual {v1, v13, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v13, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     goto :goto_0
 
-    .line 1101
     :cond_10
-    const/16 v17, 0x0
+    const/16 v16, 0x0
 
-    .line 1124
+    .line 1656
     :cond_11
     :goto_0
-    invoke-virtual {v1, v12, v6}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v12, v6}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object v1
 
-    .line 1125
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v2
-
-    if-eqz v2, :cond_13
-
-    .line 1126
-    invoke-virtual {v1, v11, v6}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v0
-
-    .line 1127
-    const-string v2, "_beta"
-
-    invoke-virtual {v0, v2}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+    .line 1657
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
     move-result v2
 
     if-eqz v2, :cond_12
 
-    invoke-virtual {v0}, Ljava/lang/String;->length()I
+    .line 1658
+    invoke-virtual {v0, v11, v6}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    .line 1659
+    const-string v2, "_beta"
+
+    invoke-virtual {v1, v2}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_12
+
+    invoke-virtual {v1}, Ljava/lang/String;->length()I
 
     move-result v2
 
     add-int/lit8 v2, v2, -0x5
 
-    const/4 v3, 0x0
+    move/from16 v3, v16
 
-    invoke-virtual {v0, v3, v2}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+    invoke-virtual {v1, v3, v2}, Ljava/lang/String;->substring(II)Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object v1
 
-    goto :goto_1
-
-    .line 1128
+    .line 1663
     :cond_12
-    nop
-
-    .line 1131
-    :cond_13
-    :goto_1
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
     move-result v2
     :try_end_1
@@ -1165,11 +1381,11 @@
 
     const-string v5, "DEVICE_INITIAL_SDK_INT"
 
-    if-nez v2, :cond_2c
+    if-nez v2, :cond_37
 
-    .line 1132
+    .line 1664
     :try_start_2
-    invoke-virtual {v1, v7}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    invoke-virtual {v0, v7}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
     move-result v2
     :try_end_2
@@ -1183,10 +1399,10 @@
 
     const-string v12, "bluejay"
 
-    if-eqz v2, :cond_14
+    if-eqz v2, :cond_13
 
     :try_start_3
-    invoke-virtual {v1, v7}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v7}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v2
 
@@ -1194,216 +1410,376 @@
 
     move-result v2
 
-    if-eqz v2, :cond_21
+    if-eqz v2, :cond_2a
 
-    .line 1133
+    .line 1665
+    :cond_13
+    invoke-virtual {v12, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_14
+
+    const-string v2, "Pixel 6a"
+
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto/16 :goto_1
+
+    .line 1666
     :cond_14
-    invoke-virtual {v12, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v11, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_15
 
-    const-string v2, "Pixel 6a"
+    const-string v2, "Pixel 7"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto/16 :goto_2
+    goto/16 :goto_1
 
-    .line 1134
+    .line 1667
     :cond_15
-    invoke-virtual {v11, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v9, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_16
 
-    const-string v2, "Pixel 7"
+    const-string v2, "Pixel 7 Pro"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto/16 :goto_2
+    goto/16 :goto_1
 
-    .line 1135
+    .line 1668
     :cond_16
-    invoke-virtual {v9, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v8, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_17
 
-    const-string v2, "Pixel 7 Pro"
+    const-string v2, "Pixel 7a"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto/16 :goto_2
+    goto/16 :goto_1
 
-    .line 1136
+    .line 1669
     :cond_17
-    invoke-virtual {v8, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    const-string v2, "felix"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_18
 
-    const-string v2, "Pixel 7a"
+    const-string v2, "Pixel Fold"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto/16 :goto_2
+    goto/16 :goto_1
 
-    .line 1137
+    .line 1670
     :cond_18
-    const-string v2, "felix"
+    const-string v2, "tangorpro"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_19
 
-    const-string v2, "Pixel Fold"
+    const-string v2, "Pixel Tablet"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto/16 :goto_2
+    goto/16 :goto_1
 
-    .line 1138
+    .line 1671
     :cond_19
-    const-string v2, "tangorpro"
+    const-string v2, "shiba"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_1a
 
-    const-string v2, "Pixel Tablet"
+    const-string v2, "Pixel 8"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto :goto_2
+    goto/16 :goto_1
 
-    .line 1139
+    .line 1672
     :cond_1a
-    const-string v2, "shiba"
+    const-string v2, "husky"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_1b
 
-    const-string v2, "Pixel 8"
+    const-string v2, "Pixel 8 Pro"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto :goto_2
+    goto/16 :goto_1
 
-    .line 1140
+    .line 1673
     :cond_1b
-    const-string v2, "husky"
+    const-string v2, "akita"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_1c
 
-    const-string v2, "Pixel 8 Pro"
+    const-string v2, "Pixel 8a"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto :goto_2
+    goto/16 :goto_1
 
-    .line 1141
+    .line 1674
     :cond_1c
-    const-string v2, "akita"
+    const-string v2, "tokay"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_1d
 
-    const-string v2, "Pixel 8a"
+    const-string v2, "Pixel 9"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto :goto_2
+    goto/16 :goto_1
 
-    .line 1142
+    .line 1675
     :cond_1d
-    const-string v2, "tokay"
+    const-string v2, "caiman"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_1e
 
-    const-string v2, "Pixel 9"
+    const-string v2, "Pixel 9 Pro"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto :goto_2
+    goto/16 :goto_1
 
-    .line 1143
+    .line 1676
     :cond_1e
-    const-string v2, "caiman"
+    const-string v2, "komodo"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_1f
 
-    const-string v2, "Pixel 9 Pro"
+    const-string v2, "Pixel 9 Pro XL"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto :goto_2
+    goto/16 :goto_1
 
-    .line 1144
+    .line 1677
     :cond_1f
-    const-string v2, "komodo"
+    const-string v2, "comet"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_20
 
-    const-string v2, "Pixel 9 Pro XL"
+    const-string v2, "Pixel 9 Pro Fold"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    goto :goto_2
+    goto/16 :goto_1
 
-    .line 1145
+    .line 1678
     :cond_20
-    const-string v2, "comet"
+    const-string v2, "tegu"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_21
 
-    const-string v2, "Pixel 9 Pro Fold"
+    const-string v2, "Pixel 9a"
 
-    invoke-virtual {v1, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1147
+    goto/16 :goto_1
+
+    .line 1679
     :cond_21
-    :goto_2
-    invoke-virtual {v1, v5}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    const-string v2, "frankel"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
     if-eqz v2, :cond_22
 
-    invoke-virtual {v1, v5}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    const-string v2, "Pixel 10"
+
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto/16 :goto_1
+
+    .line 1680
+    :cond_22
+    const-string v2, "blazer"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_23
+
+    const-string v2, "Pixel 10 Pro"
+
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto :goto_1
+
+    .line 1681
+    :cond_23
+    const-string v2, "mustang"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_24
+
+    const-string v2, "Pixel 10 Pro XL"
+
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto :goto_1
+
+    .line 1682
+    :cond_24
+    const-string v2, "rango"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_25
+
+    const-string v2, "Pixel 10 Pro Fold"
+
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto :goto_1
+
+    .line 1683
+    :cond_25
+    const-string v2, "stallion"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_26
+
+    const-string v2, "Pixel 10a"
+
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto :goto_1
+
+    .line 1684
+    :cond_26
+    const-string v2, "cubs"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_27
+
+    const-string v2, "Pixel 11"
+
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto :goto_1
+
+    .line 1685
+    :cond_27
+    const-string v2, "grizzly"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_28
+
+    const-string v2, "Pixel 11 Pro"
+
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto :goto_1
+
+    .line 1686
+    :cond_28
+    const-string v2, "kodiak"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_29
+
+    const-string v2, "Pixel 11 Pro XL"
+
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto :goto_1
+
+    .line 1687
+    :cond_29
+    const-string v2, "yogi"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_2a
+
+    const-string v2, "Pixel 11 Pro Fold"
+
+    invoke-virtual {v0, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 1689
+    :cond_2a
+    :goto_1
+    invoke-virtual {v0, v5}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_2b
+
+    invoke-virtual {v0, v5}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v2
 
@@ -1411,269 +1787,314 @@
 
     move-result v2
 
-    if-eqz v2, :cond_2e
+    if-eqz v2, :cond_39
 
-    .line 1148
-    :cond_22
-    invoke-virtual {v12, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    .line 1690
+    :cond_2b
+    invoke-virtual {v12, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-eqz v2, :cond_23
+    if-eqz v2, :cond_2c
 
-    invoke-virtual {v1, v5, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v5, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     goto/16 :goto_7
 
-    .line 1149
-    :cond_23
-    invoke-virtual {v11, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    .line 1691
+    :cond_2c
+    invoke-virtual {v11, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_2b
+    if-nez v2, :cond_36
 
-    invoke-virtual {v9, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v2
-
-    if-nez v2, :cond_2b
-
-    invoke-virtual {v8, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v9, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_2b
+    if-nez v2, :cond_36
+
+    invoke-virtual {v8, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-nez v2, :cond_36
 
     const-string v2, "felix"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_2b
+    if-nez v2, :cond_36
 
     const-string v2, "tangorpro"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-eqz v2, :cond_24
+    if-eqz v2, :cond_2d
 
     goto/16 :goto_6
 
-    .line 1150
-    :cond_24
+    .line 1692
+    :cond_2d
     const-string v2, "shiba"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_2a
+    if-nez v2, :cond_35
 
     const-string v2, "husky"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_2a
+    if-nez v2, :cond_35
 
     const-string v2, "akita"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_2a
+    if-nez v2, :cond_35
 
     const-string v2, "tokay"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_2a
+    if-nez v2, :cond_35
 
     const-string v2, "caiman"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_2a
+    if-nez v2, :cond_35
 
     const-string v2, "komodo"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_2a
+    if-nez v2, :cond_35
 
     const-string v2, "comet"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-eqz v2, :cond_25
+    if-eqz v2, :cond_2e
 
-    goto :goto_5
+    goto/16 :goto_5
 
-    .line 1151
-    :cond_25
+    .line 1693
+    :cond_2e
     const-string v2, "tegu"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_29
+    if-nez v2, :cond_34
 
     const-string v2, "stallion"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-eqz v2, :cond_26
+    if-eqz v2, :cond_2f
 
     goto :goto_4
 
-    .line 1152
-    :cond_26
+    .line 1694
+    :cond_2f
     const-string v2, "frankel"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_28
+    if-nez v2, :cond_33
 
     const-string v2, "blazer"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_28
+    if-nez v2, :cond_33
 
     const-string v2, "mustang"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_28
+    if-nez v2, :cond_33
 
     const-string v2, "rango"
 
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    move-result v0
+    move-result v2
 
-    if-eqz v0, :cond_27
+    if-eqz v2, :cond_30
 
     goto :goto_3
 
-    .line 1153
-    :cond_27
-    invoke-virtual {v1, v5, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    .line 1695
+    :cond_30
+    const-string v2, "cubs"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-nez v2, :cond_32
+
+    const-string v2, "grizzly"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-nez v2, :cond_32
+
+    const-string v2, "kodiak"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-nez v2, :cond_32
+
+    const-string v2, "yogi"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_31
+
+    goto :goto_2
+
+    .line 1696
+    :cond_31
+    invoke-virtual {v0, v5, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     goto :goto_7
 
-    .line 1152
-    :cond_28
+    .line 1695
+    :cond_32
+    :goto_2
+    const-string v1, "37"
+
+    invoke-virtual {v0, v5, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto :goto_7
+
+    .line 1694
+    :cond_33
     :goto_3
-    const-string v0, "36"
+    const-string v1, "36"
 
-    invoke-virtual {v1, v5, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v5, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     goto :goto_7
 
-    .line 1151
-    :cond_29
+    .line 1693
+    :cond_34
     :goto_4
-    const-string v0, "35"
+    const-string v1, "35"
 
-    invoke-virtual {v1, v5, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v5, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     goto :goto_7
 
-    .line 1150
-    :cond_2a
+    .line 1692
+    :cond_35
     :goto_5
-    const-string v0, "34"
+    const-string v1, "34"
 
-    invoke-virtual {v1, v5, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v5, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     goto :goto_7
 
-    .line 1149
-    :cond_2b
+    .line 1691
+    :cond_36
     :goto_6
-    const-string v0, "33"
+    const-string v1, "33"
 
-    invoke-virtual {v1, v5, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v5, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     goto :goto_7
 
-    .line 1156
-    :cond_2c
-    invoke-virtual {v1, v5}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    .line 1699
+    :cond_37
+    invoke-virtual {v0, v5}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :cond_2d
+    if-eqz v1, :cond_38
 
-    invoke-virtual {v1, v5}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v5}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object v1
 
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :cond_2e
+    if-eqz v1, :cond_39
 
-    .line 1157
-    :cond_2d
-    invoke-virtual {v1, v5, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    .line 1700
+    :cond_38
+    invoke-virtual {v0, v5, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1161
-    :cond_2e
+    .line 1704
+    :cond_39
     :goto_7
-    invoke-virtual {v1, v4}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    invoke-virtual {v0, v4}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :cond_2f
+    if-eqz v1, :cond_3a
 
-    invoke-virtual {v1, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object v1
 
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :cond_31
+    if-eqz v1, :cond_3c
 
-    .line 1162
-    :cond_2f
-    const-string v0, "Google"
+    .line 1705
+    :cond_3a
+    const-string v1, "Google"
 
-    invoke-virtual {v1, v10, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v10, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object v1
 
-    .line 1163
     const/4 v3, 0x0
 
-    invoke-virtual {v0, v3}, Ljava/lang/String;->charAt(I)C
+    .line 1706
+    invoke-virtual {v1, v3}, Ljava/lang/String;->charAt(I)C
 
     move-result v2
 
@@ -1681,169 +2102,283 @@
 
     move-result v2
 
-    invoke-virtual {v0}, Ljava/lang/String;->length()I
+    invoke-virtual {v1}, Ljava/lang/String;->length()I
 
     move-result v3
 
-    const/4 v5, 0x1
+    move/from16 v5, p0
 
-    if-le v3, v5, :cond_30
+    if-le v3, v5, :cond_3b
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+    invoke-virtual {v1, v5}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
     move-result-object v6
 
-    :cond_30
-    new-instance v0, Ljava/lang/StringBuilder;
+    :cond_3b
+    new-instance v1, Ljava/lang/StringBuilder;
 
-    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
 
-    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
+    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
 
-    move-result-object v0
+    invoke-virtual {v1, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v0, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object v1
 
-    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v0, v4, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    move-result-object v0
+    .line 1708
+    :cond_3c
+    invoke-virtual {v0, v14}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
-    invoke-virtual {v1, v4, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    move-result v1
 
-    .line 1165
-    :cond_31
-    invoke-virtual {v1, v14}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    if-eqz v1, :cond_3d
 
-    move-result v0
+    invoke-virtual {v0, v14}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
-    if-eqz v0, :cond_32
+    move-result-object v1
 
-    invoke-virtual {v1, v14}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
-    move-result-object v0
+    move-result v1
 
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    if-eqz v1, :cond_3e
 
-    move-result v0
+    .line 1709
+    :cond_3d
+    const-string v1, "user"
 
-    if-eqz v0, :cond_33
+    invoke-virtual {v0, v14, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1166
-    :cond_32
-    const-string v0, "user"
+    .line 1711
+    :cond_3e
+    invoke-virtual {v0, v13}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
-    invoke-virtual {v1, v14, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    move-result v1
 
-    .line 1168
-    :cond_33
-    invoke-virtual {v1, v13}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+    if-eqz v1, :cond_3f
 
-    move-result v0
+    invoke-virtual {v0, v13}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
-    if-eqz v0, :cond_34
+    move-result-object v1
 
-    invoke-virtual {v1, v13}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
-    move-result-object v0
+    move-result v1
 
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    if-eqz v1, :cond_40
 
-    move-result v0
+    .line 1712
+    :cond_3f
+    const-string v1, "release-keys"
 
-    if-eqz v0, :cond_35
-
-    .line 1169
-    :cond_34
-    const-string v0, "release-keys"
-
-    invoke-virtual {v1, v13, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v13, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_0
 
-    goto :goto_8
-
-    .line 1171
     :catchall_0
-    move-exception v0
-
-    :cond_35
-    :goto_8
-    nop
-
-    .line 1172
-    return-object v1
+    :cond_40
+    return-object v0
 .end method
 
-.method private getConfiguredAppCount()I
+.method private static extractOtaField(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
     .locals 3
 
-    .line 352
+    const/4 v0, 0x0
+
+    if-eqz p0, :cond_1
+
+    if-nez p1, :cond_0
+
+    goto :goto_0
+
+    .line 1532
+    :cond_0
+    invoke-static {p1}, Ljava/util/regex/Pattern;->quote(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p1
+
+    new-instance v1, Ljava/lang/StringBuilder;
+
+    const-string v2, "(?:^|[\\r\\n])"
+
+    invoke-direct {v1, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, "=([^\\r\\n\\x00]+)"
+
+    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {p1}, Ljava/util/regex/Pattern;->compile(Ljava/lang/String;)Ljava/util/regex/Pattern;
+
+    move-result-object p1
+
+    invoke-virtual {p1, p0}, Ljava/util/regex/Pattern;->matcher(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;
+
+    move-result-object p0
+
+    .line 1533
+    invoke-virtual {p0}, Ljava/util/regex/Matcher;->find()Z
+
+    move-result p1
+
+    if-eqz p1, :cond_1
+
+    const/4 p1, 0x1
+
+    invoke-virtual {p0, p1}, Ljava/util/regex/Matcher;->group(I)Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object p0
+
+    return-object p0
+
+    :cond_1
+    :goto_0
+    return-object v0
+.end method
+
+.method private fetchLatestPixelBetaPif()V
+    .locals 4
+
+    .line 1201
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 353
-    const/4 v1, 0x0
-
     if-nez v0, :cond_0
 
-    return v1
+    return-void
 
-    .line 355
+    .line 1203
     :cond_0
-    :try_start_0
-    invoke-virtual {v0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+    invoke-virtual {v0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
+
+    move-result-object v1
+
+    if-eqz v1, :cond_1
+
+    invoke-virtual {v0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
 
     move-result-object v0
 
-    const-string v2, "sys_spoof_apps_json"
+    .line 1204
+    :cond_1
+    new-instance v1, Landroid/os/Handler;
 
-    invoke-static {v0, v2}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v0
-
-    .line 356
-    if-eqz v0, :cond_1
-
-    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
+    invoke-static {}, Landroid/os/Looper;->getMainLooper()Landroid/os/Looper;
 
     move-result-object v2
 
-    invoke-virtual {v2}, Ljava/lang/String;->isEmpty()Z
+    invoke-direct {v1, v2}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
 
-    move-result v2
+    .line 1206
+    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mFetchPifPref:Landroidx/preference/Preference;
 
-    if-nez v2, :cond_1
+    const/4 v3, 0x0
 
-    .line 357
-    new-instance v2, Lorg/json/JSONObject;
+    if-eqz v2, :cond_2
 
-    invoke-direct {v2, v0}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+    .line 1207
+    invoke-virtual {v2, v3}, Landroidx/preference/Preference;->setEnabled(Z)V
 
-    .line 358
-    invoke-virtual {v2}, Lorg/json/JSONObject;->length()I
+    .line 1209
+    :cond_2
+    const-string v2, "Fetching official Google Pixel profiles..."
 
-    move-result v0
-    :try_end_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+    invoke-static {v0, v2, v3}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object v2
+
+    invoke-virtual {v2}, Landroid/widget/Toast;->show()V
+
+    .line 1211
+    new-instance v2, Ljava/lang/Thread;
+
+    new-instance v3, Lcom/android/settings/spoof/SpoofSettingsFragment$6;
+
+    invoke-direct {v3, p0, v1, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment$6;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/os/Handler;Landroid/content/Context;)V
+
+    invoke-direct {v2, v3}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;)V
+
+    .line 1357
+    invoke-virtual {v2}, Ljava/lang/Thread;->start()V
+
+    return-void
+.end method
+
+.method private getConfiguredAppCount()I
+    .locals 2
+
+    .line 408
+    invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
+
+    move-result-object p0
+
+    const/4 v0, 0x0
+
+    if-nez p0, :cond_0
 
     return v0
 
-    .line 360
+    .line 411
+    :cond_0
+    :try_start_0
+    invoke-virtual {p0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
+    move-result-object p0
+
+    const-string v1, "sys_spoof_apps_json"
+
+    invoke-static {p0, v1}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p0
+
+    if-eqz p0, :cond_1
+
+    .line 412
+    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v1
+
+    if-nez v1, :cond_1
+
+    .line 413
+    new-instance v1, Lorg/json/JSONObject;
+
+    invoke-direct {v1, p0}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+
+    .line 414
+    invoke-virtual {v1}, Lorg/json/JSONObject;->length()I
+
+    move-result p0
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    return p0
+
     :catchall_0
-    move-exception v0
-
     :cond_1
-    nop
-
-    .line 361
-    return v1
+    return v0
 .end method
 
 .method private getProfileDisplayName(Lorg/json/JSONObject;Ljava/util/Map;)Ljava/lang/String;
-    .locals 5
+    .locals 4
     .annotation system Ldalvik/annotation/Signature;
         value = {
             "(",
@@ -1856,231 +2391,476 @@
         }
     .end annotation
 
-    .line 627
-    const-string v0, "Default (No Spoof)"
+    .line 721
+    const-string p0, "Default (No Spoof)"
 
     if-nez p1, :cond_0
 
-    return-object v0
+    return-object p0
 
-    .line 628
+    .line 722
     :cond_0
-    const-string v1, "mode"
+    const-string v0, "mode"
 
-    const-string v2, ""
+    const-string v1, ""
 
-    invoke-virtual {p1, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v1
-
-    .line 629
-    const-string v3, "pif"
-
-    invoke-virtual {v3, v1}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
-
-    move-result v3
-
-    if-eqz v3, :cond_1
-
-    .line 630
-    const-string p1, "Play Integrity (Pixel 6a)"
-
-    return-object p1
-
-    .line 632
-    :cond_1
-    const-string v3, "preset"
-
-    invoke-virtual {v3, v1}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
-
-    move-result v4
-
-    if-eqz v4, :cond_4
-
-    .line 633
-    invoke-virtual {p1, v3, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object p1
-
-    .line 634
-    sget-object p2, Lcom/android/settings/spoof/SpoofSettingsFragment;->PRESETS:[[Ljava/lang/String;
-
-    array-length v0, p2
-
-    const/4 v1, 0x0
-
-    const/4 v2, 0x0
-
-    :goto_0
-    if-ge v2, v0, :cond_3
-
-    aget-object v3, p2, v2
-
-    .line 635
-    aget-object v4, v3, v1
-
-    invoke-virtual {v4, p1}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
-
-    move-result v4
-
-    if-eqz v4, :cond_2
-
-    const/4 p1, 0x1
-
-    aget-object p1, v3, p1
-
-    return-object p1
-
-    .line 634
-    :cond_2
-    add-int/lit8 v2, v2, 0x1
-
-    goto :goto_0
-
-    .line 637
-    :cond_3
-    sget-object p2, Ljava/util/Locale;->US:Ljava/util/Locale;
-
-    invoke-virtual {p1, p2}, Ljava/lang/String;->toUpperCase(Ljava/util/Locale;)Ljava/lang/String;
-
-    move-result-object p1
-
-    return-object p1
-
-    .line 639
-    :cond_4
-    const-string v3, "custom"
-
-    invoke-virtual {v3, v1}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_8
-
-    .line 640
-    const-string v0, "profile_id"
-
-    invoke-virtual {p1, v0, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {p1, v0, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v0
 
-    .line 641
-    invoke-interface {p2, v0}, Ljava/util/Map;->containsKey(Ljava/lang/Object;)Z
+    .line 723
+    const-string v2, "pif"
 
-    move-result v1
+    invoke-virtual {v2, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
 
-    const-string v3, "Custom: "
+    move-result v2
 
-    if-eqz v1, :cond_5
+    if-eqz v2, :cond_1
 
-    .line 642
-    invoke-interface {p2, v0}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+    .line 724
+    const-string p0, "Play Integrity (Active PIF)"
 
-    move-result-object p1
+    return-object p0
 
-    check-cast p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+    .line 726
+    :cond_1
+    const-string v2, "preset"
 
-    iget-object p1, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
+    invoke-virtual {v2, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
 
-    new-instance p2, Ljava/lang/StringBuilder;
+    move-result v3
 
-    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
+    if-eqz v3, :cond_4
 
-    invoke-virtual {p2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    .line 727
+    invoke-virtual {p1, v2, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object p2
+    move-result-object p0
 
-    invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    .line 728
+    sget-object p1, Lcom/android/settings/spoof/SpoofSettingsFragment;->PRESETS:[[Ljava/lang/String;
 
-    move-result-object p1
+    array-length p2, p1
 
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    const/4 v0, 0x0
 
-    move-result-object p1
+    move v1, v0
 
-    return-object p1
+    :goto_0
+    if-ge v1, p2, :cond_3
 
-    .line 644
-    :cond_5
-    const-string p2, "name"
+    aget-object v2, p1, v1
 
-    invoke-virtual {p1, p2, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    .line 729
+    aget-object v3, v2, v0
 
-    move-result-object p2
+    invoke-virtual {v3, p0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
 
-    .line 645
-    invoke-virtual {p2}, Ljava/lang/String;->isEmpty()Z
+    move-result v3
+
+    if-eqz v3, :cond_2
+
+    const/4 p0, 0x1
+
+    aget-object p0, v2, p0
+
+    return-object p0
+
+    :cond_2
+    add-int/lit8 v1, v1, 0x1
+
+    goto :goto_0
+
+    .line 731
+    :cond_3
+    sget-object p1, Ljava/util/Locale;->US:Ljava/util/Locale;
+
+    invoke-virtual {p0, p1}, Ljava/lang/String;->toUpperCase(Ljava/util/Locale;)Ljava/lang/String;
+
+    move-result-object p0
+
+    return-object p0
+
+    .line 733
+    :cond_4
+    const-string v2, "custom"
+
+    invoke-virtual {v2, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
 
     move-result v0
 
-    if-nez v0, :cond_6
+    if-eqz v0, :cond_8
+
+    .line 734
+    const-string p0, "profile_id"
+
+    invoke-virtual {p1, p0, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p0
+
+    .line 735
+    invoke-interface {p2, p0}, Ljava/util/Map;->containsKey(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    const-string v2, "Custom: "
+
+    if-eqz v0, :cond_5
+
+    .line 736
+    invoke-interface {p2, p0}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p0
+
+    check-cast p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
 
     new-instance p1, Ljava/lang/StringBuilder;
 
-    invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-direct {p1, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    invoke-virtual {p1, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object p1
+    move-result-object p0
 
-    return-object p1
+    return-object p0
 
-    .line 646
+    .line 738
+    :cond_5
+    const-string p0, "name"
+
+    invoke-virtual {p1, p0, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p0
+
+    .line 739
+    invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result p2
+
+    if-nez p2, :cond_6
+
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    invoke-direct {p1, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    return-object p0
+
+    .line 740
     :cond_6
-    const-string p2, "MODEL"
+    const-string p0, "MODEL"
 
-    invoke-virtual {p1, p2, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {p1, p0, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object p1
+    move-result-object p0
 
-    .line 647
+    .line 741
+    invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result p1
+
+    if-eqz p1, :cond_7
+
+    const-string p0, "Custom Device"
+
+    return-object p0
+
+    :cond_7
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    invoke-direct {p1, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    :cond_8
+    return-object p0
+.end method
+
+.method private getSettingsDataFile(Ljava/lang/String;)Ljava/io/File;
+    .locals 2
+
+    .line 1130
+    invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
+
+    move-result-object p0
+
+    const/4 v0, 0x0
+
+    if-nez p0, :cond_0
+
+    return-object v0
+
+    .line 1133
+    :cond_0
+    :try_start_0
+    invoke-virtual {p0}, Landroid/content/Context;->getFilesDir()Ljava/io/File;
+
+    move-result-object p0
+
+    if-eqz p0, :cond_2
+
+    .line 1135
+    invoke-virtual {p0}, Ljava/io/File;->exists()Z
+
+    move-result v1
+
+    if-nez v1, :cond_1
+
+    invoke-virtual {p0}, Ljava/io/File;->mkdirs()Z
+
+    .line 1136
+    :cond_1
+    new-instance v1, Ljava/io/File;
+
+    invoke-direct {v1, p0, p1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    return-object v1
+
+    :catchall_0
+    :cond_2
+    return-object v0
+.end method
+
+.method private static httpGetText(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    .locals 8
+
+    const/4 v0, 0x0
+
+    .line 1539
+    :try_start_0
+    new-instance v1, Ljava/net/URL;
+
+    invoke-direct {v1, p0}, Ljava/net/URL;-><init>(Ljava/lang/String;)V
+
+    .line 1540
+    invoke-virtual {v1}, Ljava/net/URL;->openConnection()Ljava/net/URLConnection;
+
+    move-result-object p0
+
+    check-cast p0, Ljava/net/HttpURLConnection;
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_2
+
+    .line 1541
+    :try_start_1
+    const-string v1, "GET"
+
+    invoke-virtual {p0, v1}, Ljava/net/HttpURLConnection;->setRequestMethod(Ljava/lang/String;)V
+
+    const/16 v1, 0x2710
+
+    .line 1542
+    invoke-virtual {p0, v1}, Ljava/net/HttpURLConnection;->setConnectTimeout(I)V
+
+    const/16 v1, 0x2ee0
+
+    .line 1543
+    invoke-virtual {p0, v1}, Ljava/net/HttpURLConnection;->setReadTimeout(I)V
+
+    const/4 v1, 0x1
+
+    .line 1544
+    invoke-virtual {p0, v1}, Ljava/net/HttpURLConnection;->setInstanceFollowRedirects(Z)V
+
+    .line 1545
+    const-string v1, "User-Agent"
+
+    const-string v2, "Mozilla/5.0 (Linux; Android 17) AppleWebKit/537.36"
+
+    invoke-virtual {p0, v1, v2}, Ljava/net/HttpURLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
+
+    if-eqz p2, :cond_0
+
+    .line 1546
+    invoke-virtual {p2}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v1
+
+    if-nez v1, :cond_0
+
+    .line 1547
+    const-string v1, "Referer"
+
+    invoke-virtual {p0, v1, p2}, Ljava/net/HttpURLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
+
+    :cond_0
+    if-eqz p1, :cond_1
+
+    .line 1549
     invoke-virtual {p1}, Ljava/lang/String;->isEmpty()Z
 
     move-result p2
 
-    if-eqz p2, :cond_7
+    if-nez p2, :cond_1
 
-    const-string p1, "Custom Device"
+    .line 1550
+    const-string p2, "Range"
 
-    goto :goto_1
+    invoke-virtual {p0, p2, p1}, Ljava/net/HttpURLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
 
-    :cond_7
+    .line 1552
+    :cond_1
+    invoke-virtual {p0}, Ljava/net/HttpURLConnection;->getResponseCode()I
+
+    move-result p2
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_3
+
+    const/16 v1, 0xc8
+
+    if-eq p2, v1, :cond_3
+
+    const/16 v1, 0xce
+
+    if-eq p2, v1, :cond_3
+
+    if-eqz p0, :cond_2
+
+    .line 1572
+    invoke-virtual {p0}, Ljava/net/HttpURLConnection;->disconnect()V
+
+    :cond_2
+    return-object v0
+
+    .line 1556
+    :cond_3
+    :try_start_2
     new-instance p2, Ljava/lang/StringBuilder;
 
     invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
 
-    invoke-virtual {p2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    .line 1557
+    invoke-virtual {p0}, Ljava/net/HttpURLConnection;->getInputStream()Ljava/io/InputStream;
 
-    move-result-object p2
+    move-result-object v1
+    :try_end_2
+    .catchall {:try_start_2 .. :try_end_2} :catchall_3
 
-    invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const/16 v2, 0x1000
+
+    .line 1558
+    :try_start_3
+    new-array v2, v2, [B
+
+    if-eqz p1, :cond_4
+
+    const/16 p1, 0x6000
+
+    goto :goto_0
+
+    :cond_4
+    const/high16 p1, 0x100000
+
+    :goto_0
+    const/4 v3, 0x0
+
+    move v4, v3
+
+    .line 1562
+    :cond_5
+    invoke-virtual {v1, v2}, Ljava/io/InputStream;->read([B)I
+
+    move-result v5
+
+    const/4 v6, -0x1
+
+    if-eq v5, v6, :cond_6
+
+    .line 1563
+    new-instance v6, Ljava/lang/String;
+
+    sget-object v7, Ljava/nio/charset/StandardCharsets;->ISO_8859_1:Ljava/nio/charset/Charset;
+
+    invoke-direct {v6, v2, v3, v5, v7}, Ljava/lang/String;-><init>([BIILjava/nio/charset/Charset;)V
+
+    invoke-virtual {p2, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    :try_end_3
+    .catchall {:try_start_3 .. :try_end_3} :catchall_0
+
+    add-int/2addr v4, v5
+
+    if-lt v4, p1, :cond_5
+
+    :cond_6
+    if-eqz v1, :cond_7
+
+    .line 1567
+    :try_start_4
+    invoke-virtual {v1}, Ljava/io/InputStream;->close()V
+
+    .line 1568
+    :cond_7
+    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object p1
+    :try_end_4
+    .catchall {:try_start_4 .. :try_end_4} :catchall_3
 
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    if-eqz p0, :cond_8
 
-    move-result-object p1
+    .line 1572
+    invoke-virtual {p0}, Ljava/net/HttpURLConnection;->disconnect()V
 
-    :goto_1
+    :cond_8
     return-object p1
 
-    .line 649
-    :cond_8
+    :catchall_0
+    move-exception p1
+
+    if-eqz v1, :cond_9
+
+    .line 1557
+    :try_start_5
+    invoke-virtual {v1}, Ljava/io/InputStream;->close()V
+    :try_end_5
+    .catchall {:try_start_5 .. :try_end_5} :catchall_1
+
+    goto :goto_1
+
+    :catchall_1
+    move-exception p2
+
+    :try_start_6
+    invoke-virtual {p1, p2}, Ljava/lang/Throwable;->addSuppressed(Ljava/lang/Throwable;)V
+
+    :cond_9
+    :goto_1
+    throw p1
+    :try_end_6
+    .catchall {:try_start_6 .. :try_end_6} :catchall_3
+
+    :catchall_2
+    move-object p0, v0
+
+    :catchall_3
+    if-eqz p0, :cond_a
+
+    .line 1572
+    invoke-virtual {p0}, Ljava/net/HttpURLConnection;->disconnect()V
+
+    :cond_a
     return-object v0
 .end method
 
-.method static synthetic lambda$loadCustomProfiles$12(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)I
+.method static synthetic lambda$loadCustomProfiles$15(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)I
     .locals 0
 
-    .line 528
+    .line 592
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
 
     iget-object p1, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
@@ -2092,271 +2872,19 @@
     return p0
 .end method
 
-.method private synthetic lambda$onCreate$0(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
-    .locals 3
-
-    .line 172
-    check-cast p3, Ljava/lang/Boolean;
-
-    invoke-virtual {p3}, Ljava/lang/Boolean;->booleanValue()Z
-
-    move-result p2
-
-    .line 173
-    const-string p3, "true"
-
-    if-eqz p2, :cond_0
-
-    move-object v0, p3
-
-    goto :goto_0
-
-    :cond_0
-    const-string v0, "false"
-
-    :goto_0
-    const-string v1, "persist.sys.spoof.master"
-
-    invoke-static {v1, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 174
-    if-eqz p2, :cond_1
-
-    const-string v0, "Enabled"
-
-    goto :goto_1
-
-    :cond_1
-    const-string v0, "Disabled"
-
-    :goto_1
-    new-instance v1, Ljava/lang/StringBuilder;
-
-    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string v2, "Master spoof switch: "
-
-    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v1
-
-    invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v0
-
-    const/4 v1, 0x0
-
-    invoke-static {p1, v0, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
-
-    .line 175
-    if-eqz p2, :cond_5
-
-    .line 176
-    const-string p1, "persist.sys.spoof.pif_gms"
-
-    const-string p2, ""
-
-    invoke-static {p1, p2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v0
-
-    if-eqz v0, :cond_2
-
-    .line 177
-    invoke-static {p1, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 179
-    :cond_2
-    const-string p1, "persist.sys.spoof.pif_vending"
-
-    invoke-static {p1, p2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v0
-
-    if-eqz v0, :cond_3
-
-    .line 180
-    invoke-static {p1, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 182
-    :cond_3
-    const-string p1, "persist.sys.spoof.photos"
-
-    invoke-static {p1, p2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v0
-
-    if-eqz v0, :cond_4
-
-    .line 183
-    invoke-static {p1, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 185
-    :cond_4
-    const-string p1, "persist.sys.spoof.disable_secure_window"
-
-    invoke-static {p1, p2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/String;->isEmpty()Z
-
-    move-result p2
-
-    if-eqz p2, :cond_5
-
-    .line 186
-    invoke-static {p1, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 189
-    :cond_5
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartConfiguredProcesses()V
-
-    .line 190
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
-
-    .line 191
-    const/4 p1, 0x1
-
-    return p1
-.end method
-
-.method private synthetic lambda$onCreate$1(Landroidx/preference/Preference;Ljava/lang/Object;)Z
-    .locals 0
-
-    .line 200
-    check-cast p2, Ljava/lang/Boolean;
-
-    invoke-virtual {p2}, Ljava/lang/Boolean;->booleanValue()Z
-
-    move-result p1
-
-    .line 201
-    if-eqz p1, :cond_0
-
-    const-string p1, "true"
-
-    goto :goto_0
-
-    :cond_0
-    const-string p1, "false"
-
-    :goto_0
-    const-string p2, "persist.sys.spoof.pif_gms"
-
-    invoke-static {p2, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 202
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartGmsProcesses()V
-
-    .line 203
-    const/4 p1, 0x1
-
-    return p1
-.end method
-
-.method private synthetic lambda$onCreate$10(Landroidx/preference/Preference;)Z
-    .locals 0
-
-    .line 290
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfilesManagerDialog()V
-
-    .line 291
-    const/4 p1, 0x1
-
-    return p1
-.end method
-
-.method private synthetic lambda$onCreate$11(Landroid/content/Context;Landroidx/preference/Preference;)Z
-    .locals 1
-
-    .line 299
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartConfiguredProcesses()V
-
-    .line 300
-    const-string p2, "Restarted configured applications"
-
-    const/4 v0, 0x0
-
-    invoke-static {p1, p2, v0}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
-
-    .line 301
-    const/4 p1, 0x1
-
-    return p1
-.end method
-
-.method private synthetic lambda$onCreate$2(Landroidx/preference/Preference;Ljava/lang/Object;)Z
-    .locals 0
-
-    .line 211
-    check-cast p2, Ljava/lang/Boolean;
-
-    invoke-virtual {p2}, Ljava/lang/Boolean;->booleanValue()Z
-
-    move-result p1
-
-    .line 212
-    if-eqz p1, :cond_0
-
-    const-string p1, "true"
-
-    goto :goto_0
-
-    :cond_0
-    const-string p1, "false"
-
-    :goto_0
-    const-string p2, "persist.sys.spoof.pif_vending"
-
-    invoke-static {p2, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 213
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartGmsProcesses()V
-
-    .line 214
-    const/4 p1, 0x1
-
-    return p1
-.end method
-
 .method static synthetic lambda$onCreate$3(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
     .locals 1
 
-    .line 222
+    .line 239
     check-cast p2, Ljava/lang/Boolean;
 
     invoke-virtual {p2}, Ljava/lang/Boolean;->booleanValue()Z
 
     move-result p1
 
-    .line 223
     if-eqz p1, :cond_0
 
+    .line 240
     const-string p2, "true"
 
     goto :goto_0
@@ -2369,9 +2897,9 @@
 
     invoke-static {v0, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 224
     if-eqz p1, :cond_1
 
+    .line 241
     const-string p1, "Pixel XL (Unlimited)"
 
     goto :goto_1
@@ -2380,21 +2908,9 @@
     const-string p1, "Disabled"
 
     :goto_1
-    new-instance p2, Ljava/lang/StringBuilder;
+    const-string p2, "Google Photos: "
 
-    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string v0, "Google Photos: "
-
-    invoke-virtual {p2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
-
-    invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {p2, p1}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object p1
 
@@ -2406,7 +2922,7 @@
 
     invoke-virtual {p1}, Landroid/widget/Toast;->show()V
 
-    .line 226
+    .line 243
     :try_start_0
     const-string p1, "activity"
 
@@ -2416,26 +2932,17 @@
 
     check-cast p0, Landroid/app/ActivityManager;
 
-    .line 227
     if-eqz p0, :cond_2
 
+    .line 244
     const-string p1, "com.google.android.apps.photos"
 
     invoke-virtual {p0, p1}, Landroid/app/ActivityManager;->killBackgroundProcesses(Ljava/lang/String;)V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    goto :goto_2
-
-    .line 228
     :catchall_0
-    move-exception p0
-
     :cond_2
-    :goto_2
-    nop
-
-    .line 229
     const/4 p0, 0x1
 
     return p0
@@ -2444,16 +2951,16 @@
 .method static synthetic lambda$onCreate$4(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
     .locals 1
 
-    .line 237
+    .line 254
     check-cast p2, Ljava/lang/Boolean;
 
     invoke-virtual {p2}, Ljava/lang/Boolean;->booleanValue()Z
 
     move-result p1
 
-    .line 238
     if-eqz p1, :cond_0
 
+    .line 255
     const-string p2, "true"
 
     goto :goto_0
@@ -2466,9 +2973,9 @@
 
     invoke-static {v0, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 239
     if-eqz p1, :cond_1
 
+    .line 256
     const-string p1, "Disabled (Screenshots allowed)"
 
     goto :goto_1
@@ -2477,21 +2984,9 @@
     const-string p1, "Enforced"
 
     :goto_1
-    new-instance p2, Ljava/lang/StringBuilder;
+    const-string p2, "Secure window flag: "
 
-    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string v0, "Secure window flag: "
-
-    invoke-virtual {p2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
-
-    invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {p2, p1}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object p1
 
@@ -2503,80 +2998,15 @@
 
     invoke-virtual {p0}, Landroid/widget/Toast;->show()V
 
-    .line 240
     const/4 p0, 0x1
 
     return p0
 .end method
 
-.method private synthetic lambda$onCreate$5(Landroidx/preference/Preference;)Z
+.method static synthetic lambda$showAppManagerDialog$16(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;)I
     .locals 0
 
-    .line 248
-    const/16 p1, 0x3e9
-
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->launchFilePicker(I)V
-
-    .line 249
-    const/4 p1, 0x1
-
-    return p1
-.end method
-
-.method private synthetic lambda$onCreate$6(Landroidx/preference/Preference;)Z
-    .locals 0
-
-    .line 256
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->clearCustomPifProfile()V
-
-    .line 257
-    const/4 p1, 0x1
-
-    return p1
-.end method
-
-.method private synthetic lambda$onCreate$7(Landroidx/preference/Preference;)Z
-    .locals 0
-
-    .line 265
-    const/16 p1, 0x3ea
-
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->launchFilePicker(I)V
-
-    .line 266
-    const/4 p1, 0x1
-
-    return p1
-.end method
-
-.method private synthetic lambda$onCreate$8(Landroidx/preference/Preference;)Z
-    .locals 0
-
-    .line 273
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->removeKeyboxFile()V
-
-    .line 274
-    const/4 p1, 0x1
-
-    return p1
-.end method
-
-.method private synthetic lambda$onCreate$9(Landroidx/preference/Preference;)Z
-    .locals 0
-
-    .line 282
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showAppManagerDialog()V
-
-    .line 283
-    const/4 p1, 0x1
-
-    return p1
-.end method
-
-.method static synthetic lambda$showAppManagerDialog$13(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;)I
-    .locals 0
-
-    .line 701
+    .line 795
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->label:Ljava/lang/String;
 
     iget-object p1, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->label:Ljava/lang/String;
@@ -2588,168 +3018,28 @@
     return p0
 .end method
 
-.method static synthetic lambda$showAppManagerDialog$14(Landroid/widget/BaseAdapter;)V
+.method static synthetic lambda$showAppManagerDialog$17(Landroid/widget/BaseAdapter;)V
     .locals 0
 
-    .line 843
+    .line 937
     invoke-virtual {p0}, Landroid/widget/BaseAdapter;->notifyDataSetChanged()V
 
-    .line 844
     return-void
 .end method
 
-.method private synthetic lambda$showAppManagerDialog$15(Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;Landroid/widget/AdapterView;Landroid/view/View;IJ)V
+.method static synthetic lambda$showCustomProfilesManagerDialog$26(Ljava/util/List;Landroid/content/DialogInterface;I)V
     .locals 0
 
-    .line 841
-    invoke-interface {p1, p6}, Ljava/util/List;->get(I)Ljava/lang/Object;
-
-    move-result-object p1
-
-    check-cast p1, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
-
-    .line 842
-    new-instance p4, Lcom/android/settings/spoof/SpoofSettingsFragment$4;
-
-    invoke-direct {p4, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment$4;-><init>(Landroid/widget/BaseAdapter;)V
-
-    invoke-direct {p0, p1, p2, p4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showProfileChooserDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Ljava/util/List;Ljava/lang/Runnable;)V
-
-    .line 845
-    return-void
-.end method
-
-.method private synthetic lambda$showAppManagerDialog$16(Landroid/content/DialogInterface;I)V
-    .locals 0
-
-    .line 851
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartConfiguredProcesses()V
-
-    .line 852
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
-
-    .line 853
-    return-void
-.end method
-
-.method private synthetic lambda$showCustomProfileActionsDialog$24(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;Landroid/content/DialogInterface;I)V
-    .locals 0
-
-    .line 955
-    if-nez p4, :cond_0
-
-    .line 956
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showEditCustomProfileDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    goto :goto_0
-
-    .line 957
-    :cond_0
-    const/4 p3, 0x1
-
-    if-ne p4, p3, :cond_1
-
-    .line 958
-    iget-object p3, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
-
-    invoke-direct {p0, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->deleteCustomProfile(Ljava/lang/String;)V
-
-    .line 959
-    iget-object p1, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
-
-    new-instance p3, Ljava/lang/StringBuilder;
-
-    invoke-direct {p3}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string p4, "Deleted profile "
-
-    invoke-virtual {p3, p4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p3
-
-    invoke-virtual {p3, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object p1
-
-    const/4 p3, 0x0
-
-    invoke-static {p2, p1, p3}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
-
-    .line 960
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfilesManagerDialog()V
-
-    goto :goto_0
-
-    .line 961
-    :cond_1
-    const/4 p1, 0x2
-
-    if-ne p4, p1, :cond_2
-
-    .line 962
-    const/4 p1, 0x0
-
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showEditCustomProfileDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    .line 964
-    :cond_2
-    :goto_0
-    return-void
-.end method
-
-.method private synthetic lambda$showCustomProfileActionsDialog$25(Landroid/content/DialogInterface;I)V
-    .locals 0
-
-    .line 966
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfilesManagerDialog()V
-
-    .line 967
-    return-void
-.end method
-
-.method private synthetic lambda$showCustomProfilesManagerDialog$21()V
-    .locals 1
-
-    .line 924
-    const/4 v0, 0x0
-
-    invoke-direct {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showEditCustomProfileDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    .line 925
-    return-void
-.end method
-
-.method private synthetic lambda$showCustomProfilesManagerDialog$22(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-    .locals 0
-
-    .line 930
-    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfileActionsDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    .line 931
-    return-void
-.end method
-
-.method static synthetic lambda$showCustomProfilesManagerDialog$23(Ljava/util/List;Landroid/content/DialogInterface;I)V
-    .locals 0
-
-    .line 939
     if-ltz p2, :cond_0
 
+    .line 1033
     invoke-interface {p0}, Ljava/util/List;->size()I
 
     move-result p1
 
     if-ge p2, p1, :cond_0
 
-    .line 940
+    .line 1034
     invoke-interface {p0, p2}, Ljava/util/List;->get(I)Ljava/lang/Object;
 
     move-result-object p0
@@ -2758,348 +3048,23 @@
 
     invoke-interface {p0}, Ljava/lang/Runnable;->run()V
 
-    .line 942
     :cond_0
     return-void
 .end method
 
-.method private synthetic lambda$showEditCustomProfileDialog$26(Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/DialogInterface;I)V
-    .locals 9
-
-    .line 991
-    move-object/from16 v0, p7
-
-    move-object/from16 v1, p8
-
-    invoke-virtual {p1}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/Object;->toString()Ljava/lang/String;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object p1
-
-    .line 992
-    invoke-virtual {p2}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/Object;->toString()Ljava/lang/String;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object v4
-
-    .line 993
-    invoke-virtual {p3}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/Object;->toString()Ljava/lang/String;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object v5
-
-    .line 994
-    invoke-virtual {p4}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/Object;->toString()Ljava/lang/String;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object v6
-
-    .line 995
-    invoke-virtual {p5}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/Object;->toString()Ljava/lang/String;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object v7
-
-    .line 996
-    invoke-virtual {p6}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/Object;->toString()Ljava/lang/String;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object v8
-
-    .line 998
-    invoke-static {p1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
-
-    move-result p2
-
-    if-eqz p2, :cond_0
-
-    move-object v3, v5
-
-    goto :goto_0
-
-    :cond_0
-    move-object v3, p1
-
-    .line 999
-    :goto_0
-    invoke-static {v3}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
-
-    move-result p1
-
-    const/4 p2, 0x0
-
-    if-eqz p1, :cond_1
-
-    .line 1000
-    const-string p1, "Model or profile name cannot be empty"
-
-    invoke-static {v0, p1, p2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
-
-    .line 1001
-    return-void
-
-    .line 1004
-    :cond_1
-    if-eqz v1, :cond_2
-
-    iget-object p1, v1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
-
-    goto :goto_1
-
-    :cond_2
-    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
-
-    move-result-wide v1
-
-    new-instance p1, Ljava/lang/StringBuilder;
-
-    invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string p3, "custom_"
-
-    invoke-virtual {p1, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    invoke-virtual {p1, v1, v2}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object p1
-
-    :goto_1
-    move-object v2, p1
-
-    .line 1005
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
-
-    invoke-direct/range {v1 .. v8}, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 1006
-    invoke-direct {p0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveCustomProfile(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    .line 1007
-    new-instance p1, Ljava/lang/StringBuilder;
-
-    invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string p3, "Saved profile: "
-
-    invoke-virtual {p1, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    invoke-virtual {p1, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object p1
-
-    invoke-static {v0, p1, p2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
-
-    .line 1008
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfilesManagerDialog()V
-
-    .line 1009
-    return-void
-.end method
-
-.method private synthetic lambda$showEditCustomProfileDialog$27(Landroid/content/DialogInterface;I)V
+.method static synthetic lambda$showProfileChooserDialog$23(Ljava/util/List;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Ljava/lang/Runnable;Landroid/content/DialogInterface;I)V
     .locals 0
 
-    .line 1011
-    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfilesManagerDialog()V
-
-    .line 1012
-    return-void
-.end method
-
-.method private synthetic lambda$showProfileChooserDialog$17(Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;[Ljava/lang/String;)V
-    .locals 3
-
-    .line 868
-    const-string v0, "none"
-
-    invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    const/4 v2, 0x0
-
-    if-eqz v1, :cond_0
-
-    .line 869
-    iget-object p1, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->packageName:Ljava/lang/String;
-
-    invoke-direct {p0, p1, v0, v2, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveAppConfig(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    .line 870
-    const-string p1, "Default (No Spoof)"
-
-    iput-object p1, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
-
-    goto :goto_0
-
-    .line 871
-    :cond_0
-    const-string v0, "pif"
-
-    invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    .line 872
-    iget-object p1, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->packageName:Ljava/lang/String;
-
-    invoke-direct {p0, p1, v0, v2, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveAppConfig(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    .line 873
-    const-string p1, "Play Integrity (Pixel 6a)"
-
-    iput-object p1, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
-
-    goto :goto_0
-
-    .line 875
-    :cond_1
-    iget-object v0, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->packageName:Ljava/lang/String;
-
-    const-string v1, "preset"
-
-    invoke-direct {p0, v0, v1, p1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveAppConfig(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    .line 876
-    const/4 p1, 0x1
-
-    aget-object p1, p3, p1
-
-    iput-object p1, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
-
-    .line 878
-    :goto_0
-    return-void
-.end method
-
-.method private synthetic lambda$showProfileChooserDialog$18(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-    .locals 3
-
-    .line 885
-    iget-object v0, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->packageName:Ljava/lang/String;
-
-    const-string v1, "custom"
-
-    iget-object v2, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
-
-    invoke-direct {p0, v0, v1, v2, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveAppConfig(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    .line 886
-    iget-object p2, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
-
-    new-instance v0, Ljava/lang/StringBuilder;
-
-    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string v1, "Custom: "
-
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v0
-
-    invoke-virtual {v0, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object p2
-
-    iput-object p2, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
-
-    .line 887
-    return-void
-.end method
-
-.method private synthetic lambda$showProfileChooserDialog$19()V
-    .locals 1
-
-    .line 892
-    const/4 v0, 0x0
-
-    invoke-direct {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showEditCustomProfileDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-
-    .line 893
-    return-void
-.end method
-
-.method static synthetic lambda$showProfileChooserDialog$20(Ljava/util/List;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Ljava/lang/Runnable;Landroid/content/DialogInterface;I)V
-    .locals 0
-
-    .line 900
     if-ltz p5, :cond_0
 
+    .line 994
     invoke-interface {p0}, Ljava/util/List;->size()I
 
     move-result p4
 
     if-ge p5, p4, :cond_0
 
-    .line 901
+    .line 995
     invoke-interface {p0, p5}, Ljava/util/List;->get(I)Ljava/lang/Object;
 
     move-result-object p0
@@ -3108,36 +3073,26 @@
 
     invoke-interface {p0}, Ljava/lang/Runnable;->run()V
 
-    .line 902
+    .line 996
     iget-object p0, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->label:Ljava/lang/String;
 
     iget-object p2, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
 
     new-instance p4, Ljava/lang/StringBuilder;
 
-    invoke-direct {p4}, Ljava/lang/StringBuilder;-><init>()V
-
     const-string p5, "Set "
 
-    invoke-virtual {p4, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p4
+    invoke-direct {p4, p5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
     invoke-virtual {p4, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p0
+    const-string p0, " to "
 
-    const-string p4, " to "
+    invoke-virtual {p4, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {p0, p4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {p4, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p0
-
-    invoke-virtual {p0, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p0
-
-    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {p4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object p0
 
@@ -3149,12 +3104,11 @@
 
     invoke-virtual {p0}, Landroid/widget/Toast;->show()V
 
-    .line 903
     if-eqz p3, :cond_0
 
+    .line 997
     invoke-interface {p3}, Ljava/lang/Runnable;->run()V
 
-    .line 905
     :cond_0
     return-void
 .end method
@@ -3162,7 +3116,7 @@
 .method private launchFilePicker(I)V
     .locals 5
 
-    .line 1045
+    .line 1577
     const-string v0, "*/*"
 
     const-string v1, "android.intent.category.OPENABLE"
@@ -3171,7 +3125,7 @@
 
     move-result-object v2
 
-    .line 1047
+    .line 1579
     :try_start_0
     new-instance v3, Landroid/content/Intent;
 
@@ -3179,25 +3133,21 @@
 
     invoke-direct {v3, v4}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
 
-    .line 1048
+    .line 1580
     invoke-virtual {v3, v1}, Landroid/content/Intent;->addCategory(Ljava/lang/String;)Landroid/content/Intent;
 
-    .line 1049
+    .line 1581
     invoke-virtual {v3, v0}, Landroid/content/Intent;->setType(Ljava/lang/String;)Landroid/content/Intent;
 
-    .line 1050
+    .line 1582
     invoke-virtual {p0, v3, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->startActivityForResult(Landroid/content/Intent;I)V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 1060
-    goto :goto_0
+    return-void
 
-    .line 1051
+    .line 1585
     :catchall_0
-    move-exception v3
-
-    .line 1053
     :try_start_1
     new-instance v3, Landroid/content/Intent;
 
@@ -3205,129 +3155,115 @@
 
     invoke-direct {v3, v4}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
 
-    .line 1054
+    .line 1586
     invoke-virtual {v3, v1}, Landroid/content/Intent;->addCategory(Ljava/lang/String;)Landroid/content/Intent;
 
-    .line 1055
+    .line 1587
     invoke-virtual {v3, v0}, Landroid/content/Intent;->setType(Ljava/lang/String;)Landroid/content/Intent;
 
-    .line 1056
+    .line 1588
     invoke-virtual {p0, v3, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->startActivityForResult(Landroid/content/Intent;I)V
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_1
 
-    .line 1059
     goto :goto_0
 
-    .line 1057
     :catchall_1
-    move-exception p1
+    move-exception p0
 
-    .line 1058
-    invoke-virtual {p1}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
+    .line 1590
+    invoke-virtual {p0}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
 
-    move-result-object p1
+    move-result-object p0
 
-    new-instance v0, Ljava/lang/StringBuilder;
+    new-instance p1, Ljava/lang/StringBuilder;
 
-    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+    const-string v0, "Cannot open file manager: "
 
-    const-string v1, "Cannot open file manager: "
+    invoke-direct {p1, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v0
-
-    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object p1
+    move-result-object p0
 
-    const/4 v0, 0x0
+    const/4 p1, 0x0
 
-    invoke-static {v2, p1, v0}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    invoke-static {v2, p0, p1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
 
-    move-result-object p1
+    move-result-object p0
 
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
 
-    .line 1061
     :goto_0
     return-void
 .end method
 
 .method private loadAppConfigs()Lorg/json/JSONObject;
-    .locals 2
+    .locals 1
 
-    .line 584
+    .line 676
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
-    move-result-object v0
+    move-result-object p0
 
-    .line 585
-    if-nez v0, :cond_0
+    if-nez p0, :cond_0
 
-    new-instance v0, Lorg/json/JSONObject;
+    .line 677
+    new-instance p0, Lorg/json/JSONObject;
 
-    invoke-direct {v0}, Lorg/json/JSONObject;-><init>()V
+    invoke-direct {p0}, Lorg/json/JSONObject;-><init>()V
 
-    return-object v0
+    return-object p0
 
-    .line 587
+    .line 679
     :cond_0
     :try_start_0
-    invoke-virtual {v0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+    invoke-virtual {p0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
+    move-result-object p0
+
+    const-string v0, "sys_spoof_apps_json"
+
+    invoke-static {p0, v0}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p0
+
+    if-eqz p0, :cond_1
+
+    .line 680
+    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object v0
 
-    const-string v1, "sys_spoof_apps_json"
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
 
-    invoke-static {v0, v1}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+    move-result v0
 
-    move-result-object v0
+    if-nez v0, :cond_1
 
-    .line 588
-    if-eqz v0, :cond_1
+    .line 681
+    new-instance v0, Lorg/json/JSONObject;
 
-    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object v1
-
-    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v1
-
-    if-nez v1, :cond_1
-
-    .line 589
-    new-instance v1, Lorg/json/JSONObject;
-
-    invoke-direct {v1, v0}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+    invoke-direct {v0, p0}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    return-object v1
-
-    .line 591
-    :catchall_0
-    move-exception v0
-
-    :cond_1
-    nop
-
-    .line 592
-    new-instance v0, Lorg/json/JSONObject;
-
-    invoke-direct {v0}, Lorg/json/JSONObject;-><init>()V
-
     return-object v0
+
+    .line 684
+    :catchall_0
+    :cond_1
+    new-instance p0, Lorg/json/JSONObject;
+
+    invoke-direct {p0}, Lorg/json/JSONObject;-><init>()V
+
+    return-object p0
 .end method
 
 .method private loadCustomProfiles()Ljava/util/List;
-    .locals 4
+    .locals 3
     .annotation system Ldalvik/annotation/Signature;
         value = {
             "()",
@@ -3337,291 +3273,310 @@
         }
     .end annotation
 
-    .line 510
+    .line 574
     new-instance v0, Ljava/util/ArrayList;
 
     invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
 
-    .line 511
+    .line 575
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
-    move-result-object v1
+    move-result-object p0
 
-    .line 512
-    if-nez v1, :cond_0
+    if-nez p0, :cond_0
 
     return-object v0
 
-    .line 514
+    .line 578
     :cond_0
     :try_start_0
-    invoke-virtual {v1}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+    invoke-virtual {p0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
+    move-result-object p0
+
+    const-string v1, "sys_spoof_custom_profiles_json"
+
+    invoke-static {p0, v1}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p0
+
+    if-eqz p0, :cond_2
+
+    .line 579
+    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object v1
 
-    const-string v2, "sys_spoof_custom_profiles_json"
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
-    invoke-static {v1, v2}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+    move-result v1
 
-    move-result-object v1
+    if-nez v1, :cond_2
 
-    .line 515
-    if-eqz v1, :cond_2
+    .line 580
+    new-instance v1, Lorg/json/JSONObject;
 
-    invoke-virtual {v1}, Ljava/lang/String;->trim()Ljava/lang/String;
+    invoke-direct {v1, p0}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
 
-    move-result-object v2
+    .line 581
+    invoke-virtual {v1}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
 
-    invoke-virtual {v2}, Ljava/lang/String;->isEmpty()Z
+    move-result-object p0
+
+    .line 582
+    :cond_1
+    :goto_0
+    invoke-interface {p0}, Ljava/util/Iterator;->hasNext()Z
 
     move-result v2
 
-    if-nez v2, :cond_2
+    if-eqz v2, :cond_2
 
-    .line 516
-    new-instance v2, Lorg/json/JSONObject;
+    .line 583
+    invoke-interface {p0}, Ljava/util/Iterator;->next()Ljava/lang/Object;
 
-    invoke-direct {v2, v1}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+    move-result-object v2
 
-    .line 517
-    invoke-virtual {v2}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
+    check-cast v2, Ljava/lang/String;
 
-    move-result-object v1
+    .line 584
+    invoke-virtual {v1, v2}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
 
-    .line 518
-    :goto_0
-    invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
+    move-result-object v2
 
-    move-result v3
+    if-eqz v2, :cond_1
 
-    if-eqz v3, :cond_2
+    .line 586
+    invoke-static {v2}, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->fromJson(Lorg/json/JSONObject;)Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    .line 519
-    invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+    move-result-object v2
 
-    move-result-object v3
+    if-eqz v2, :cond_1
 
-    check-cast v3, Ljava/lang/String;
-
-    .line 520
-    invoke-virtual {v2, v3}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
-
-    move-result-object v3
-
-    .line 521
-    if-eqz v3, :cond_1
-
-    .line 522
-    invoke-static {v3}, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->fromJson(Lorg/json/JSONObject;)Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
-
-    move-result-object v3
-
-    .line 523
-    if-eqz v3, :cond_1
-
-    invoke-interface {v0, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    .line 587
+    invoke-interface {v0, v2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 525
-    :cond_1
     goto :goto_0
 
-    .line 527
+    .line 592
     :catchall_0
-    move-exception v1
-
     :cond_2
-    nop
+    new-instance p0, Lcom/android/settings/spoof/SpoofSettingsFragment$17;
 
-    .line 528
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$14;
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$17;-><init>()V
 
-    invoke-direct {v1}, Lcom/android/settings/spoof/SpoofSettingsFragment$14;-><init>()V
+    invoke-static {v0, p0}, Ljava/util/Collections;->sort(Ljava/util/List;Ljava/util/Comparator;)V
 
-    invoke-static {v0, v1}, Ljava/util/Collections;->sort(Ljava/util/List;Ljava/util/Comparator;)V
-
-    .line 529
     return-object v0
 .end method
 
 .method private loadKeyboxValueString()Ljava/lang/String;
     .locals 4
 
-    .line 392
+    .line 449
+    const-string v0, "Device Hardware TEE"
+
     :try_start_0
-    new-instance v0, Ljava/io/File;
+    const-string v1, "1"
 
-    const-string v1, "/data/local/tmp/keybox.xml"
+    const-string v2, "persist.sys.spoof.keybox_cleared"
 
-    invoke-direct {v0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+    const-string v3, "0"
 
-    .line 393
-    invoke-virtual {v0}, Ljava/io/File;->exists()Z
+    invoke-static {v2, v3}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-virtual {v1, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
     if-eqz v1, :cond_0
 
-    invoke-virtual {v0}, Ljava/io/File;->canRead()Z
+    return-object v0
+
+    .line 452
+    :cond_0
+    const-string v1, "keybox.xml"
+
+    invoke-direct {p0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getSettingsDataFile(Ljava/lang/String;)Ljava/io/File;
+
+    move-result-object p0
+
+    if-eqz p0, :cond_1
+
+    .line 453
+    invoke-virtual {p0}, Ljava/io/File;->exists()Z
 
     move-result v1
 
-    if-nez v1, :cond_1
+    if-eqz v1, :cond_1
 
-    :cond_0
-    new-instance v0, Ljava/io/File;
+    invoke-virtual {p0}, Ljava/io/File;->canRead()Z
+
+    move-result v1
+
+    if-nez v1, :cond_2
+
+    :cond_1
+    new-instance p0, Ljava/io/File;
+
+    const-string v1, "/data/local/tmp/keybox.xml"
+
+    invoke-direct {p0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    .line 454
+    :cond_2
+    invoke-virtual {p0}, Ljava/io/File;->exists()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_3
+
+    invoke-virtual {p0}, Ljava/io/File;->canRead()Z
+
+    move-result v1
+
+    if-nez v1, :cond_4
+
+    :cond_3
+    new-instance p0, Ljava/io/File;
 
     const-string v1, "/data/system/keybox.xml"
 
-    invoke-direct {v0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+    invoke-direct {p0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
 
-    .line 394
-    :cond_1
-    invoke-virtual {v0}, Ljava/io/File;->exists()Z
-
-    move-result v1
-
-    if-eqz v1, :cond_3
-
-    invoke-virtual {v0}, Ljava/io/File;->canRead()Z
+    .line 455
+    :cond_4
+    invoke-virtual {p0}, Ljava/io/File;->exists()Z
 
     move-result v1
 
-    if-eqz v1, :cond_3
+    if-eqz v1, :cond_6
 
-    .line 395
+    invoke-virtual {p0}, Ljava/io/File;->canRead()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_6
+
+    .line 456
     invoke-static {}, Ljavax/xml/parsers/DocumentBuilderFactory;->newInstance()Ljavax/xml/parsers/DocumentBuilderFactory;
 
     move-result-object v1
 
-    .line 396
+    .line 457
     invoke-virtual {v1}, Ljavax/xml/parsers/DocumentBuilderFactory;->newDocumentBuilder()Ljavax/xml/parsers/DocumentBuilder;
 
     move-result-object v1
 
-    .line 397
-    invoke-virtual {v1, v0}, Ljavax/xml/parsers/DocumentBuilder;->parse(Ljava/io/File;)Lorg/w3c/dom/Document;
+    .line 458
+    invoke-virtual {v1, p0}, Ljavax/xml/parsers/DocumentBuilder;->parse(Ljava/io/File;)Lorg/w3c/dom/Document;
 
-    move-result-object v0
+    move-result-object p0
 
-    .line 398
-    invoke-interface {v0}, Lorg/w3c/dom/Document;->getDocumentElement()Lorg/w3c/dom/Element;
+    .line 459
+    invoke-interface {p0}, Lorg/w3c/dom/Document;->getDocumentElement()Lorg/w3c/dom/Element;
 
     move-result-object v1
 
     invoke-interface {v1}, Lorg/w3c/dom/Element;->normalize()V
 
-    .line 400
+    .line 461
     const-string v1, "Certificate"
 
-    invoke-interface {v0, v1}, Lorg/w3c/dom/Document;->getElementsByTagName(Ljava/lang/String;)Lorg/w3c/dom/NodeList;
+    invoke-interface {p0, v1}, Lorg/w3c/dom/Document;->getElementsByTagName(Ljava/lang/String;)Lorg/w3c/dom/NodeList;
 
     move-result-object v1
 
-    .line 401
+    .line 462
     invoke-interface {v1}, Lorg/w3c/dom/NodeList;->getLength()I
 
     move-result v1
 
-    .line 403
+    .line 464
     const-string v2, "Custom"
 
-    .line 404
+    .line 465
     const-string v3, "Keybox"
 
-    invoke-interface {v0, v3}, Lorg/w3c/dom/Document;->getElementsByTagName(Ljava/lang/String;)Lorg/w3c/dom/NodeList;
+    invoke-interface {p0, v3}, Lorg/w3c/dom/Document;->getElementsByTagName(Ljava/lang/String;)Lorg/w3c/dom/NodeList;
 
-    move-result-object v0
+    move-result-object p0
 
-    .line 405
-    invoke-interface {v0}, Lorg/w3c/dom/NodeList;->getLength()I
+    .line 466
+    invoke-interface {p0}, Lorg/w3c/dom/NodeList;->getLength()I
 
     move-result v3
 
-    if-lez v3, :cond_2
+    if-lez v3, :cond_5
 
-    .line 406
     const/4 v3, 0x0
 
-    invoke-interface {v0, v3}, Lorg/w3c/dom/NodeList;->item(I)Lorg/w3c/dom/Node;
+    .line 467
+    invoke-interface {p0, v3}, Lorg/w3c/dom/NodeList;->item(I)Lorg/w3c/dom/Node;
 
-    move-result-object v0
+    move-result-object p0
 
-    check-cast v0, Lorg/w3c/dom/Element;
+    check-cast p0, Lorg/w3c/dom/Element;
 
-    .line 407
+    .line 468
     const-string v3, "DeviceID"
 
-    invoke-interface {v0, v3}, Lorg/w3c/dom/Element;->getAttribute(Ljava/lang/String;)Ljava/lang/String;
+    invoke-interface {p0, v3}, Lorg/w3c/dom/Element;->getAttribute(Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object p0
 
-    .line 408
-    if-eqz v0, :cond_2
+    if-eqz p0, :cond_5
 
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    .line 469
+    invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
 
     move-result v3
 
-    if-nez v3, :cond_2
+    if-nez v3, :cond_5
 
-    move-object v2, v0
+    move-object v2, p0
 
-    .line 411
-    :cond_2
-    if-lez v1, :cond_3
+    :cond_5
+    if-lez v1, :cond_6
 
-    .line 412
-    new-instance v0, Ljava/lang/StringBuilder;
+    .line 473
+    new-instance p0, Ljava/lang/StringBuilder;
 
-    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-direct {p0}, Ljava/lang/StringBuilder;-><init>()V
 
-    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v0
+    invoke-virtual {p0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     const-string v2, " ("
 
-    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {p0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v0
-
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
-
-    move-result-object v0
+    invoke-virtual {p0, v1}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 
     const-string v1, " certs)"
 
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {p0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v0
+    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v0
+    move-result-object p0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    return-object v0
+    return-object p0
 
-    .line 415
     :catchall_0
-    move-exception v0
-
-    :cond_3
-    nop
-
-    .line 416
-    const-string v0, "Device Hardware TEE"
-
+    :cond_6
     return-object v0
 .end method
 
 .method private loadPifValueString()Ljava/lang/String;
-    .locals 5
+    .locals 6
 
-    .line 366
+    .line 422
     const-string v0, ""
 
     :try_start_0
@@ -3631,7 +3586,7 @@
 
     move-result-object v1
 
-    .line 367
+    .line 423
     const-string v2, "disabled"
 
     invoke-virtual {v2, v1}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
@@ -3640,12 +3595,12 @@
 
     if-eqz v2, :cond_0
 
-    .line 368
-    const-string v0, "Disabled"
+    .line 424
+    const-string p0, "Disabled"
 
-    return-object v0
+    return-object p0
 
-    .line 370
+    .line 426
     :cond_0
     invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
@@ -3657,63 +3612,68 @@
 
     if-nez v1, :cond_2
 
-    .line 371
+    .line 427
     :try_start_1
-    const-string v1, "persist.sys.spoof.model"
+    const-string p0, "persist.sys.spoof.model"
 
-    invoke-static {v1, v0}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-static {p0, v0}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object p0
 
-    .line 372
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    .line 428
+    invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
 
-    move-result v1
+    move-result v0
 
-    if-eqz v1, :cond_1
+    if-eqz v0, :cond_1
 
-    const-string v0, "Pixel 6a"
+    const-string p0, "Pixel 6a"
 
     :cond_1
-    new-instance v1, Ljava/lang/StringBuilder;
+    new-instance v0, Ljava/lang/StringBuilder;
 
-    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
 
-    invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v0
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v0
-
     invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object p0
 
-    return-object v0
+    return-object p0
 
-    .line 375
+    .line 431
     :cond_2
-    new-instance v1, Ljava/io/File;
+    const-string v1, "pif.json"
 
-    const-string v3, "/data/local/tmp/pif.json"
+    invoke-direct {p0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getSettingsDataFile(Ljava/lang/String;)Ljava/io/File;
 
-    invoke-direct {v1, v3}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+    move-result-object v1
 
-    .line 376
+    .line 432
     new-instance v3, Ljava/io/File;
 
-    const-string v4, "/data/system/pif.json"
+    const-string v4, "/data/local/tmp/pif.json"
 
     invoke-direct {v3, v4}, Ljava/io/File;-><init>(Ljava/lang/String;)V
 
-    .line 377
+    .line 433
+    new-instance v4, Ljava/io/File;
+
+    const-string v5, "/data/system/pif.json"
+
+    invoke-direct {v4, v5}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    if-eqz v1, :cond_3
+
+    .line 434
     invoke-virtual {v1}, Ljava/io/File;->exists()Z
 
-    move-result v4
+    move-result v5
 
-    if-eqz v4, :cond_3
+    if-eqz v5, :cond_3
 
     goto :goto_0
 
@@ -3729,91 +3689,93 @@
     goto :goto_0
 
     :cond_4
-    const/4 v1, 0x0
+    invoke-virtual {v4}, Ljava/io/File;->exists()Z
 
-    .line 378
-    :goto_0
+    move-result v1
+
     if-eqz v1, :cond_5
 
+    move-object v1, v4
+
+    goto :goto_0
+
+    :cond_5
+    const/4 v1, 0x0
+
+    :goto_0
+    if-eqz v1, :cond_6
+
+    .line 435
     invoke-virtual {v1}, Ljava/io/File;->canRead()Z
 
     move-result v3
 
-    if-eqz v3, :cond_5
+    if-eqz v3, :cond_6
 
-    .line 379
+    .line 436
     invoke-static {v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->readFileToString(Ljava/io/File;)Ljava/lang/String;
 
     move-result-object v1
 
-    .line 380
+    .line 437
     invoke-direct {p0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->parseJsonOrProp(Ljava/lang/String;)Lorg/json/JSONObject;
 
-    move-result-object v1
+    move-result-object p0
 
-    .line 381
-    if-eqz v1, :cond_5
+    if-eqz p0, :cond_6
 
-    invoke-virtual {v1}, Lorg/json/JSONObject;->length()I
-
-    move-result v3
-
-    if-lez v3, :cond_5
-
-    .line 382
-    const-string v3, "MODEL"
-
-    invoke-virtual {v1, v3, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v0
-
-    .line 383
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    .line 438
+    invoke-virtual {p0}, Lorg/json/JSONObject;->length()I
 
     move-result v1
 
-    if-nez v1, :cond_5
+    if-lez v1, :cond_6
 
-    new-instance v1, Ljava/lang/StringBuilder;
+    .line 439
+    const-string v1, "MODEL"
 
-    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-virtual {p0, v1, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    move-result-object p0
 
-    move-result-object v0
+    .line 440
+    invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v0
+
+    if-nez v0, :cond_6
+
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v0
-
     invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object p0
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    return-object v0
+    return-object p0
 
-    .line 386
+    .line 444
     :catchall_0
-    move-exception v0
+    :cond_6
+    const-string p0, "Pixel 6a (Default)"
 
-    :cond_5
-    nop
-
-    .line 387
-    const-string v0, "Pixel 6a (Default)"
-
-    return-object v0
+    return-object p0
 .end method
 
 .method private normalizePif(Lorg/json/JSONObject;)Lorg/json/JSONObject;
     .locals 21
 
-    .line 1176
-    move-object/from16 v1, p1
+    move-object/from16 v0, p1
 
-    const-string v0, "DEVICE_INITIAL_SDK_INT"
+    .line 1719
+    const-string v1, "DEVICE_INITIAL_SDK_INT"
 
     const-string v2, "SECURITY_PATCH"
 
@@ -3841,25 +3803,25 @@
 
     const-string v14, "\""
 
-    if-nez v1, :cond_0
+    if-nez v0, :cond_0
 
     const/4 v0, 0x0
 
     return-object v0
 
-    .line 1178
+    .line 1721
     :cond_0
     :try_start_0
     new-instance v15, Lorg/json/JSONObject;
 
     invoke-direct {v15}, Lorg/json/JSONObject;-><init>()V
 
-    .line 1179
-    invoke-virtual {v1}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
+    .line 1722
+    invoke-virtual {v0}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
 
     move-result-object v16
 
-    .line 1180
+    .line 1723
     :goto_0
     invoke-interface/range {v16 .. v16}, Ljava/util/Iterator;->hasNext()Z
 
@@ -3867,23 +3829,23 @@
 
     if-eqz v17, :cond_1d
 
-    .line 1181
+    .line 1724
     invoke-interface/range {v16 .. v16}, Ljava/util/Iterator;->next()Ljava/lang/Object;
 
     move-result-object v17
 
-    move-object/from16 v18, v0
+    move-object/from16 v18, v1
 
-    move-object/from16 v0, v17
+    move-object/from16 v1, v17
 
-    check-cast v0, Ljava/lang/String;
+    check-cast v1, Ljava/lang/String;
 
-    .line 1182
     move-object/from16 v17, v2
 
+    .line 1725
     const-string v2, ""
 
-    invoke-virtual {v1, v0, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v2
 
@@ -3891,7 +3853,7 @@
 
     move-result-object v2
 
-    .line 1183
+    .line 1726
     invoke-virtual {v2, v14}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
 
     move-result v19
@@ -3917,37 +3879,36 @@
 
     if-eqz v19, :cond_3
 
-    .line 1184
+    .line 1727
     :cond_2
     invoke-virtual {v2}, Ljava/lang/String;->length()I
 
     move-result v19
 
-    const/4 v1, 0x1
+    const/4 v0, 0x1
 
     move-object/from16 v20, v13
 
     add-int/lit8 v13, v19, -0x1
 
-    invoke-virtual {v2, v1, v13}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+    invoke-virtual {v2, v0, v13}, Ljava/lang/String;->substring(II)Ljava/lang/String;
 
-    move-result-object v1
+    move-result-object v0
 
-    invoke-virtual {v1}, Ljava/lang/String;->trim()Ljava/lang/String;
+    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object v2
 
     goto :goto_1
 
-    .line 1183
     :cond_3
     move-object/from16 v20, v13
 
-    .line 1186
+    .line 1729
     :goto_1
-    sget-object v1, Ljava/util/Locale;->US:Ljava/util/Locale;
+    sget-object v0, Ljava/util/Locale;->US:Ljava/util/Locale;
 
-    invoke-virtual {v0, v1}, Ljava/lang/String;->toUpperCase(Ljava/util/Locale;)Ljava/lang/String;
+    invoke-virtual {v1, v0}, Ljava/lang/String;->toUpperCase(Ljava/util/Locale;)Ljava/lang/String;
 
     move-result-object v0
 
@@ -3955,7 +3916,7 @@
 
     move-result-object v0
 
-    .line 1187
+    .line 1730
     const-string v1, "RO."
 
     invoke-virtual {v0, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
@@ -3970,7 +3931,7 @@
 
     move-result-object v0
 
-    .line 1188
+    .line 1731
     :cond_4
     const-string v1, "PRODUCT."
 
@@ -3986,7 +3947,7 @@
 
     move-result-object v0
 
-    .line 1189
+    .line 1732
     :cond_5
     const-string v1, "BUILD."
 
@@ -4002,7 +3963,7 @@
 
     move-result-object v0
 
-    .line 1190
+    .line 1733
     :cond_6
     const-string v1, "VERSION."
 
@@ -4016,7 +3977,7 @@
 
     move-result-object v0
 
-    .line 1192
+    .line 1735
     :cond_7
     const-string v1, "FP"
 
@@ -4024,7 +3985,7 @@
 
     move-result v1
     :try_end_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_1
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
     const-string v13, "FINGERPRINT"
 
@@ -4037,19 +3998,15 @@
 
     if-eqz v1, :cond_8
 
-    move-object/from16 v1, v17
+    goto/16 :goto_a
 
-    move-object/from16 v17, v3
-
-    goto/16 :goto_8
-
-    .line 1194
+    .line 1737
     :cond_8
     invoke-virtual {v12, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-nez v1, :cond_1b
+    if-nez v1, :cond_1a
 
     const-string v1, "MANUF"
 
@@ -4059,15 +4016,9 @@
 
     if-eqz v1, :cond_9
 
-    move-object/from16 v1, v17
+    goto/16 :goto_8
 
-    move-object/from16 v13, v18
-
-    move-object/from16 v17, v3
-
-    goto/16 :goto_7
-
-    .line 1196
+    .line 1739
     :cond_9
     invoke-virtual {v11, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
@@ -4075,16 +4026,17 @@
 
     if-eqz v1, :cond_a
 
-    .line 1197
+    .line 1740
     invoke-virtual {v15, v11, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
+    :goto_2
     move-object/from16 v1, v17
 
     move-object/from16 v17, v3
 
-    goto/16 :goto_9
+    goto/16 :goto_b
 
-    .line 1198
+    .line 1741
     :cond_a
     invoke-virtual {v10, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
@@ -4092,22 +4044,18 @@
 
     if-eqz v1, :cond_b
 
-    .line 1199
+    .line 1742
     invoke-virtual {v15, v10, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    move-object/from16 v1, v17
+    goto :goto_2
 
-    move-object/from16 v17, v3
-
-    goto/16 :goto_9
-
-    .line 1200
+    .line 1743
     :cond_b
     invoke-virtual {v9, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-nez v1, :cond_1a
+    if-nez v1, :cond_19
 
     const-string v1, "NAME"
 
@@ -4117,15 +4065,9 @@
 
     if-eqz v1, :cond_c
 
-    move-object/from16 v1, v17
+    goto/16 :goto_7
 
-    move-object/from16 v13, v18
-
-    move-object/from16 v17, v3
-
-    goto/16 :goto_6
-
-    .line 1202
+    .line 1745
     :cond_c
     invoke-virtual {v8, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
@@ -4133,22 +4075,18 @@
 
     if-eqz v1, :cond_d
 
-    .line 1203
+    .line 1746
     invoke-virtual {v15, v8, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    move-object/from16 v1, v17
+    goto :goto_2
 
-    move-object/from16 v17, v3
-
-    goto/16 :goto_9
-
-    .line 1204
+    .line 1747
     :cond_d
     invoke-virtual {v7, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-nez v1, :cond_19
+    if-nez v1, :cond_18
 
     const-string v1, "RELEASE_OR_CODENAME"
 
@@ -4158,21 +4096,15 @@
 
     if-eqz v1, :cond_e
 
-    move-object/from16 v1, v17
+    goto/16 :goto_6
 
-    move-object/from16 v13, v18
-
-    move-object/from16 v17, v3
-
-    goto/16 :goto_5
-
-    .line 1206
+    .line 1749
     :cond_e
     invoke-virtual {v6, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-nez v1, :cond_18
+    if-nez v1, :cond_17
 
     const-string v1, "DISPLAY_ID"
 
@@ -4182,15 +4114,9 @@
 
     if-eqz v1, :cond_f
 
-    move-object/from16 v1, v17
+    goto/16 :goto_5
 
-    move-object/from16 v13, v18
-
-    move-object/from16 v17, v3
-
-    goto/16 :goto_4
-
-    .line 1208
+    .line 1751
     :cond_f
     invoke-virtual {v5, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
@@ -4198,16 +4124,12 @@
 
     if-eqz v1, :cond_10
 
-    .line 1209
+    .line 1752
     invoke-virtual {v15, v5, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    move-object/from16 v1, v17
+    goto :goto_2
 
-    move-object/from16 v17, v3
-
-    goto/16 :goto_9
-
-    .line 1210
+    .line 1753
     :cond_10
     invoke-virtual {v4, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
@@ -4215,16 +4137,12 @@
 
     if-eqz v1, :cond_11
 
-    .line 1211
+    .line 1754
     invoke-virtual {v15, v4, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    move-object/from16 v1, v17
+    goto :goto_2
 
-    move-object/from16 v17, v3
-
-    goto/16 :goto_9
-
-    .line 1212
+    .line 1755
     :cond_11
     invoke-virtual {v3, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
@@ -4232,24 +4150,20 @@
 
     if-eqz v1, :cond_12
 
-    .line 1213
+    .line 1756
     invoke-virtual {v15, v3, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    move-object/from16 v1, v17
+    goto :goto_2
 
-    move-object/from16 v17, v3
-
-    goto/16 :goto_9
-
-    .line 1214
     :cond_12
     move-object/from16 v1, v17
 
+    .line 1757
     invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v13
 
-    if-nez v13, :cond_17
+    if-nez v13, :cond_16
 
     const-string v13, "PATCH"
 
@@ -4259,21 +4173,17 @@
 
     if-eqz v13, :cond_13
 
-    move-object/from16 v17, v3
+    goto :goto_4
 
-    move-object/from16 v13, v18
-
-    goto :goto_3
-
-    .line 1216
     :cond_13
     move-object/from16 v13, v18
 
+    .line 1759
     invoke-virtual {v13, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v17
 
-    if-nez v17, :cond_15
+    if-nez v17, :cond_14
 
     move-object/from16 v17, v3
 
@@ -4283,16 +4193,16 @@
 
     move-result v3
 
-    if-nez v3, :cond_16
+    if-nez v3, :cond_15
 
     const-string v3, "API_LEVEL"
 
-    .line 1217
+    .line 1760
     invoke-virtual {v3, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v3
 
-    if-nez v3, :cond_16
+    if-nez v3, :cond_15
 
     const-string v3, "SDK_INT"
 
@@ -4300,178 +4210,208 @@
 
     move-result v0
 
-    if-eqz v0, :cond_14
+    if-eqz v0, :cond_1b
 
-    goto :goto_2
+    goto :goto_3
 
     :cond_14
-    move-object/from16 v18, v13
-
-    goto :goto_9
-
-    .line 1216
-    :cond_15
     move-object/from16 v17, v3
 
-    .line 1218
-    :cond_16
-    :goto_2
+    .line 1761
+    :cond_15
+    :goto_3
     invoke-virtual {v15, v13, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
-
-    move-object/from16 v18, v13
 
     goto :goto_9
 
-    .line 1214
-    :cond_17
+    :cond_16
+    :goto_4
     move-object/from16 v17, v3
 
     move-object/from16 v13, v18
 
-    .line 1215
-    :goto_3
+    .line 1758
     invoke-virtual {v15, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    move-object/from16 v18, v13
-
     goto :goto_9
 
-    .line 1206
-    :cond_18
+    :cond_17
+    :goto_5
     move-object/from16 v1, v17
 
     move-object/from16 v13, v18
 
     move-object/from16 v17, v3
 
-    .line 1207
-    :goto_4
+    .line 1750
     invoke-virtual {v15, v6, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    move-object/from16 v18, v13
-
     goto :goto_9
 
-    .line 1204
-    :cond_19
+    :cond_18
+    :goto_6
     move-object/from16 v1, v17
 
     move-object/from16 v13, v18
 
     move-object/from16 v17, v3
 
-    .line 1205
-    :goto_5
+    .line 1748
     invoke-virtual {v15, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    move-object/from16 v18, v13
-
     goto :goto_9
 
-    .line 1200
-    :cond_1a
+    :cond_19
+    :goto_7
     move-object/from16 v1, v17
 
     move-object/from16 v13, v18
 
     move-object/from16 v17, v3
 
-    .line 1201
-    :goto_6
+    .line 1744
     invoke-virtual {v15, v9, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    move-object/from16 v18, v13
-
     goto :goto_9
 
-    .line 1194
-    :cond_1b
+    :cond_1a
+    :goto_8
     move-object/from16 v1, v17
 
     move-object/from16 v13, v18
 
     move-object/from16 v17, v3
 
-    .line 1195
-    :goto_7
+    .line 1738
     invoke-virtual {v15, v12, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
+    :cond_1b
+    :goto_9
     move-object/from16 v18, v13
 
-    goto :goto_9
+    goto :goto_b
 
-    .line 1192
     :cond_1c
+    :goto_a
     move-object/from16 v1, v17
 
     move-object/from16 v17, v3
 
-    .line 1193
-    :goto_8
+    .line 1736
     invoke-virtual {v15, v13, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
-    :try_end_1
-    .catchall {:try_start_1 .. :try_end_1} :catchall_1
 
-    .line 1220
-    :goto_9
+    :goto_b
+    move-object/from16 v0, p1
+
     move-object v2, v1
 
     move-object/from16 v3, v17
 
-    move-object/from16 v0, v18
+    move-object/from16 v1, v18
 
     move-object/from16 v13, v20
 
-    move-object/from16 v1, p1
-
     goto/16 :goto_0
 
-    .line 1221
     :cond_1d
-    move-object/from16 v1, p0
+    move-object/from16 v0, p0
 
-    :try_start_2
-    invoke-direct {v1, v15}, Lcom/android/settings/spoof/SpoofSettingsFragment;->enrichPifJson(Lorg/json/JSONObject;)Lorg/json/JSONObject;
+    .line 1764
+    invoke-direct {v0, v15}, Lcom/android/settings/spoof/SpoofSettingsFragment;->enrichPifJson(Lorg/json/JSONObject;)Lorg/json/JSONObject;
 
     move-result-object v0
-    :try_end_2
-    .catchall {:try_start_2 .. :try_end_2} :catchall_0
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
     return-object v0
 
-    .line 1222
     :catchall_0
-    move-exception v0
-
-    goto :goto_a
-
-    :catchall_1
-    move-exception v0
-
-    move-object/from16 v1, p0
-
-    .line 1223
-    :goto_a
     return-object p1
+.end method
+
+.method private static parseCanaryPatchFromMetaId(Ljava/lang/String;)Ljava/lang/String;
+    .locals 2
+
+    const/4 v0, 0x0
+
+    if-nez p0, :cond_0
+
+    return-object v0
+
+    .line 1496
+    :cond_0
+    const-string v1, "(20\\d{2})(0[1-9]|1[0-2])"
+
+    invoke-static {v1}, Ljava/util/regex/Pattern;->compile(Ljava/lang/String;)Ljava/util/regex/Pattern;
+
+    move-result-object v1
+
+    invoke-virtual {v1, p0}, Ljava/util/regex/Pattern;->matcher(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;
+
+    move-result-object p0
+
+    .line 1497
+    invoke-virtual {p0}, Ljava/util/regex/Matcher;->find()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_1
+
+    const/4 v0, 0x1
+
+    .line 1498
+    invoke-virtual {p0, v0}, Ljava/util/regex/Matcher;->group(I)Ljava/lang/String;
+
+    move-result-object v0
+
+    const/4 v1, 0x2
+
+    invoke-virtual {p0, v1}, Ljava/util/regex/Matcher;->group(I)Ljava/lang/String;
+
+    move-result-object p0
+
+    new-instance v1, Ljava/lang/StringBuilder;
+
+    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v0, "-"
+
+    invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p0, "-05"
+
+    invoke-virtual {v1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    return-object p0
+
+    :cond_1
+    return-object v0
 .end method
 
 .method private parseJsonOrProp(Ljava/lang/String;)Lorg/json/JSONObject;
     .locals 3
 
-    .line 1385
     if-nez p1, :cond_0
 
-    const/4 p1, 0x0
+    const/4 p0, 0x0
 
-    return-object p1
+    return-object p0
 
-    .line 1386
+    .line 1953
     :cond_0
     invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object p1
 
-    .line 1387
+    .line 1954
     const-string v0, "{"
 
     invoke-virtual {p1, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
@@ -4496,31 +4436,28 @@
 
     if-eqz v1, :cond_1
 
-    .line 1388
+    .line 1955
     new-instance v1, Lorg/json/JSONObject;
 
     invoke-direct {v1}, Lorg/json/JSONObject;-><init>()V
 
-    .line 1390
+    .line 1957
     :try_start_0
     const-string v2, "FINGERPRINT"
 
     invoke-virtual {v1, v2, p1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1391
+    .line 1958
     invoke-direct {p0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->enrichPifJson(Lorg/json/JSONObject;)Lorg/json/JSONObject;
 
-    move-result-object p1
+    move-result-object p0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    return-object p1
+    return-object p0
 
-    .line 1392
+    .line 1961
     :catchall_0
-    move-exception v1
-
-    .line 1394
     :cond_1
     invoke-virtual {p1, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
 
@@ -4528,43 +4465,40 @@
 
     if-eqz v0, :cond_2
 
-    .line 1396
+    .line 1963
     :try_start_1
     new-instance v0, Lorg/json/JSONObject;
 
     invoke-direct {v0, p1}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
 
-    .line 1397
+    .line 1964
     invoke-direct {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->normalizePif(Lorg/json/JSONObject;)Lorg/json/JSONObject;
 
-    move-result-object p1
+    move-result-object p0
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_1
 
-    return-object p1
+    return-object p0
 
-    .line 1398
+    .line 1967
     :catchall_1
-    move-exception v0
-
-    .line 1400
     :cond_2
     invoke-static {p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->parsePropString(Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object p1
 
-    .line 1401
+    .line 1968
     invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->normalizePif(Lorg/json/JSONObject;)Lorg/json/JSONObject;
 
-    move-result-object p1
+    move-result-object p0
 
-    return-object p1
+    return-object p0
 .end method
 
 .method private static parsePropString(Ljava/lang/String;)Lorg/json/JSONObject;
     .locals 8
 
-    .line 1406
+    .line 1973
     const-string v0, "\'"
 
     const-string v1, "\""
@@ -4576,7 +4510,7 @@
 
     invoke-direct {v3}, Lorg/json/JSONObject;-><init>()V
 
-    .line 1407
+    .line 1974
     new-instance v4, Ljava/io/BufferedReader;
 
     new-instance v5, Ljava/io/StringReader;
@@ -4585,21 +4519,21 @@
 
     invoke-direct {v4, v5}, Ljava/io/BufferedReader;-><init>(Ljava/io/Reader;)V
 
-    .line 1409
+    .line 1976
     :cond_0
     :goto_0
     invoke-virtual {v4}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
 
     move-result-object p0
 
-    if-eqz p0, :cond_6
+    if-eqz p0, :cond_5
 
-    .line 1410
+    .line 1977
     invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object p0
 
-    .line 1411
+    .line 1978
     invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
 
     move-result v5
@@ -4616,20 +4550,19 @@
 
     goto :goto_0
 
-    .line 1412
     :cond_1
     const/16 v5, 0x3d
 
+    .line 1979
     invoke-virtual {p0, v5}, Ljava/lang/String;->indexOf(I)I
 
     move-result v5
 
-    .line 1413
-    if-lez v5, :cond_5
+    if-lez v5, :cond_0
 
-    .line 1414
     const/4 v6, 0x0
 
+    .line 1981
     invoke-virtual {p0, v6, v5}, Ljava/lang/String;->substring(II)Ljava/lang/String;
 
     move-result-object v6
@@ -4638,9 +4571,9 @@
 
     move-result-object v6
 
-    .line 1415
     add-int/lit8 v5, v5, 0x1
 
+    .line 1982
     invoke-virtual {p0, v5}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
     move-result-object p0
@@ -4649,7 +4582,7 @@
 
     move-result-object p0
 
-    .line 1416
+    .line 1983
     invoke-virtual {p0, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
 
     move-result v5
@@ -4675,7 +4608,7 @@
 
     if-eqz v5, :cond_4
 
-    .line 1417
+    .line 1984
     :cond_3
     invoke-virtual {p0}, Ljava/lang/String;->length()I
 
@@ -4689,46 +4622,38 @@
 
     move-result-object p0
 
-    .line 1419
+    .line 1986
     :cond_4
     invoke-virtual {v3, v6, p0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 1421
-    :cond_5
     goto :goto_0
 
-    .line 1422
-    :cond_6
+    .line 1989
+    :cond_5
     invoke-virtual {v3}, Lorg/json/JSONObject;->length()I
 
     move-result p0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    if-lez p0, :cond_7
+    if-lez p0, :cond_6
 
-    move-object v2, v3
+    return-object v3
 
-    :cond_7
-    return-object v2
-
-    .line 1423
     :catchall_0
-    move-exception p0
-
-    .line 1424
+    :cond_6
     return-object v2
 .end method
 
 .method private static readFileToString(Ljava/io/File;)Ljava/lang/String;
     .locals 3
 
-    .line 1429
+    .line 1996
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
 
-    .line 1430
+    .line 1997
     :try_start_0
     new-instance v1, Ljava/io/BufferedReader;
 
@@ -4740,7 +4665,7 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_2
 
-    .line 1432
+    .line 1999
     :goto_0
     :try_start_1
     invoke-virtual {v1}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
@@ -4749,18 +4674,16 @@
 
     if-eqz p0, :cond_0
 
-    .line 1433
+    .line 2000
     invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p0
+    const-string p0, "\n"
 
-    const-string v2, "\n"
-
-    invoke-virtual {p0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     goto :goto_0
 
-    .line 1435
+    .line 2002
     :cond_0
     invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
@@ -4772,19 +4695,18 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 1436
+    .line 2003
     :try_start_2
     invoke-virtual {v1}, Ljava/io/BufferedReader;->close()V
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_2
 
-    .line 1435
     return-object p0
 
-    .line 1430
     :catchall_0
     move-exception p0
 
+    .line 1997
     :try_start_3
     invoke-virtual {v1}, Ljava/io/BufferedReader;->close()V
     :try_end_3
@@ -4796,32 +4718,28 @@
     move-exception v0
 
     :try_start_4
-    invoke-static {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment$0;->m(Ljava/lang/Throwable;Ljava/lang/Throwable;)V
+    invoke-virtual {p0, v0}, Ljava/lang/Throwable;->addSuppressed(Ljava/lang/Throwable;)V
 
     :goto_1
     throw p0
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_2
 
-    .line 1436
     :catchall_2
-    move-exception p0
-
-    .line 1437
     const/4 p0, 0x0
 
     return-object p0
 .end method
 
 .method private readUriToString(Landroid/content/Context;Landroid/net/Uri;)Ljava/lang/String;
-    .locals 4
+    .locals 3
 
-    .line 1315
-    new-instance v0, Ljava/lang/StringBuilder;
+    .line 1882
+    new-instance p0, Ljava/lang/StringBuilder;
 
-    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-direct {p0}, Ljava/lang/StringBuilder;-><init>()V
 
-    .line 1316
+    .line 1883
     :try_start_0
     invoke-virtual {p1}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
 
@@ -4833,55 +4751,53 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_4
 
-    .line 1317
+    .line 1884
     :try_start_1
-    new-instance v1, Ljava/io/BufferedReader;
+    new-instance v0, Ljava/io/BufferedReader;
 
-    new-instance v2, Ljava/io/InputStreamReader;
+    new-instance v1, Ljava/io/InputStreamReader;
 
-    sget-object v3, Ljava/nio/charset/StandardCharsets;->UTF_8:Ljava/nio/charset/Charset;
+    sget-object v2, Ljava/nio/charset/StandardCharsets;->UTF_8:Ljava/nio/charset/Charset;
 
-    invoke-direct {v2, p1, v3}, Ljava/io/InputStreamReader;-><init>(Ljava/io/InputStream;Ljava/nio/charset/Charset;)V
+    invoke-direct {v1, p1, v2}, Ljava/io/InputStreamReader;-><init>(Ljava/io/InputStream;Ljava/nio/charset/Charset;)V
 
-    invoke-direct {v1, v2}, Ljava/io/BufferedReader;-><init>(Ljava/io/Reader;)V
+    invoke-direct {v0, v1}, Ljava/io/BufferedReader;-><init>(Ljava/io/Reader;)V
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_2
 
-    .line 1319
+    .line 1886
     :goto_0
     :try_start_2
-    invoke-virtual {v1}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
+    invoke-virtual {v0}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
 
-    move-result-object v2
+    move-result-object v1
 
-    if-eqz v2, :cond_0
+    if-eqz v1, :cond_0
 
-    .line 1320
-    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    .line 1887
+    invoke-virtual {p0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v2
+    const-string v1, "\n"
 
-    const-string v3, "\n"
-
-    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {p0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     goto :goto_0
 
-    .line 1322
+    .line 1889
     :cond_0
-    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object p0
 
-    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
+    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object p0
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    .line 1323
+    .line 1890
     :try_start_3
-    invoke-virtual {v1}, Ljava/io/BufferedReader;->close()V
+    invoke-virtual {v0}, Ljava/io/BufferedReader;->close()V
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_2
 
@@ -4892,34 +4808,33 @@
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_4
 
-    .line 1322
     :cond_1
-    return-object v0
+    return-object p0
 
-    .line 1316
     :catchall_0
-    move-exception v0
+    move-exception p0
 
+    .line 1883
     :try_start_5
-    invoke-virtual {v1}, Ljava/io/BufferedReader;->close()V
+    invoke-virtual {v0}, Ljava/io/BufferedReader;->close()V
     :try_end_5
     .catchall {:try_start_5 .. :try_end_5} :catchall_1
 
     goto :goto_1
 
     :catchall_1
-    move-exception v1
+    move-exception v0
 
     :try_start_6
-    invoke-static {v0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment$0;->m(Ljava/lang/Throwable;Ljava/lang/Throwable;)V
+    invoke-virtual {p0, v0}, Ljava/lang/Throwable;->addSuppressed(Ljava/lang/Throwable;)V
 
     :goto_1
-    throw v0
+    throw p0
     :try_end_6
     .catchall {:try_start_6 .. :try_end_6} :catchall_2
 
     :catchall_2
-    move-exception v0
+    move-exception p0
 
     if-eqz p1, :cond_2
 
@@ -4934,79 +4849,83 @@
     move-exception p1
 
     :try_start_8
-    invoke-static {v0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$0;->m(Ljava/lang/Throwable;Ljava/lang/Throwable;)V
+    invoke-virtual {p0, p1}, Ljava/lang/Throwable;->addSuppressed(Ljava/lang/Throwable;)V
 
     :cond_2
     :goto_2
-    throw v0
+    throw p0
     :try_end_8
     .catchall {:try_start_8 .. :try_end_8} :catchall_4
 
-    .line 1323
+    .line 1892
     :catchall_4
-    move-exception p1
-
-    .line 1325
     :try_start_9
     invoke-virtual {p2}, Landroid/net/Uri;->getPath()Ljava/lang/String;
 
-    move-result-object p1
+    move-result-object p0
 
-    if-eqz p1, :cond_3
+    if-eqz p0, :cond_3
 
-    .line 1326
-    new-instance p1, Ljava/io/File;
+    .line 1893
+    new-instance p0, Ljava/io/File;
 
     invoke-virtual {p2}, Landroid/net/Uri;->getPath()Ljava/lang/String;
 
-    move-result-object p2
-
-    invoke-direct {p1, p2}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-
-    .line 1327
-    invoke-virtual {p1}, Ljava/io/File;->exists()Z
-
-    move-result p2
-
-    if-eqz p2, :cond_3
-
-    invoke-virtual {p1}, Ljava/io/File;->canRead()Z
-
-    move-result p2
-
-    if-eqz p2, :cond_3
-
-    .line 1328
-    invoke-static {p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->readFileToString(Ljava/io/File;)Ljava/lang/String;
-
     move-result-object p1
+
+    invoke-direct {p0, p1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    .line 1894
+    invoke-virtual {p0}, Ljava/io/File;->exists()Z
+
+    move-result p1
+
+    if-eqz p1, :cond_3
+
+    invoke-virtual {p0}, Ljava/io/File;->canRead()Z
+
+    move-result p1
+
+    if-eqz p1, :cond_3
+
+    .line 1895
+    invoke-static {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->readFileToString(Ljava/io/File;)Ljava/lang/String;
+
+    move-result-object p0
     :try_end_9
     .catchall {:try_start_9 .. :try_end_9} :catchall_5
 
-    return-object p1
+    return-object p0
 
-    .line 1331
     :catchall_5
-    move-exception p1
-
     :cond_3
-    nop
+    const/4 p0, 0x0
 
-    .line 1332
-    const/4 p1, 0x0
-
-    return-object p1
+    return-object p0
 .end method
 
 .method private removeKeyboxFile()V
     .locals 3
 
-    .line 1036
+    .line 1143
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 1037
+    .line 1144
+    const-string v1, "keybox.xml"
+
+    invoke-direct {p0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getSettingsDataFile(Ljava/lang/String;)Ljava/io/File;
+
+    move-result-object v1
+
+    if-eqz v1, :cond_0
+
+    .line 1145
+    invoke-virtual {v1}, Ljava/io/File;->delete()Z
+
+    .line 1146
+    :cond_0
     new-instance v1, Ljava/io/File;
 
     const-string v2, "/data/system/keybox.xml"
@@ -5015,7 +4934,7 @@
 
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
-    .line 1038
+    .line 1147
     new-instance v1, Ljava/io/File;
 
     const-string v2, "/data/local/tmp/keybox.xml"
@@ -5024,41 +4943,52 @@
 
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
-    .line 1039
+    .line 1148
+    const-string v1, "persist.sys.spoof.keybox_cleared"
+
+    const-string v2, "1"
+
+    invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1149
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->triggerTeesimSync()V
+
+    .line 1150
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartGmsProcesses()V
 
-    .line 1040
+    .line 1151
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
 
-    .line 1041
-    const-string v1, "Custom keybox removed. Using device hardware TEE."
+    if-eqz v0, :cond_1
 
-    const/4 v2, 0x0
+    .line 1153
+    const-string p0, "Custom keybox removed. Using device hardware TEE."
 
-    invoke-static {v0, v1, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    const/4 v1, 0x0
 
-    move-result-object v0
+    invoke-static {v0, p0, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
 
-    invoke-virtual {v0}, Landroid/widget/Toast;->show()V
+    move-result-object p0
 
-    .line 1042
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
+
+    :cond_1
     return-void
 .end method
 
 .method private restartConfiguredProcesses()V
-    .locals 9
+    .locals 7
 
-    .line 1355
+    .line 1922
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 1356
     if-nez v0, :cond_0
 
-    return-void
+    goto :goto_2
 
-    .line 1358
+    .line 1925
     :cond_0
     :try_start_0
     const-string v1, "activity"
@@ -5069,259 +4999,232 @@
 
     check-cast v0, Landroid/app/ActivityManager;
 
-    .line 1359
     if-nez v0, :cond_1
 
-    return-void
+    goto :goto_2
 
-    .line 1361
+    .line 1928
     :cond_1
     new-instance v1, Ljava/util/ArrayList;
 
     invoke-direct {v1}, Ljava/util/ArrayList;-><init>()V
 
-    .line 1362
+    .line 1929
     const-string v2, "com.google.android.gms"
 
     invoke-interface {v1, v2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 1363
+    .line 1930
     const-string v2, "com.android.vending"
 
     invoke-interface {v1, v2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 1364
+    .line 1931
     const-string v2, "com.google.android.apps.photos"
 
     invoke-interface {v1, v2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 1366
+    .line 1933
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->loadAppConfigs()Lorg/json/JSONObject;
 
-    move-result-object v2
+    move-result-object p0
 
-    .line 1367
-    invoke-virtual {v2}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
+    .line 1934
+    invoke-virtual {p0}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
 
-    move-result-object v2
+    move-result-object p0
 
-    .line 1368
-    :goto_0
-    invoke-interface {v2}, Ljava/util/Iterator;->hasNext()Z
-
-    move-result v3
-
-    if-eqz v3, :cond_3
-
-    .line 1369
-    invoke-interface {v2}, Ljava/util/Iterator;->next()Ljava/lang/Object;
-
-    move-result-object v3
-
-    check-cast v3, Ljava/lang/String;
-
-    invoke-virtual {v3}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object v3
-
-    .line 1370
-    invoke-virtual {v3}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v4
-
-    if-nez v4, :cond_2
-
-    invoke-interface {v1, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
-
-    .line 1371
+    .line 1935
     :cond_2
-    goto :goto_0
-
-    .line 1373
-    :cond_3
-    invoke-interface {v1}, Ljava/util/List;->iterator()Ljava/util/Iterator;
-
-    move-result-object v1
-
-    :goto_1
-    invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
+    :goto_0
+    invoke-interface {p0}, Ljava/util/Iterator;->hasNext()Z
 
     move-result v2
 
-    if-eqz v2, :cond_4
+    if-eqz v2, :cond_3
 
-    invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+    .line 1936
+    invoke-interface {p0}, Ljava/util/Iterator;->next()Ljava/lang/Object;
 
     move-result-object v2
 
     check-cast v2, Ljava/lang/String;
+
+    invoke-virtual {v2}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v2
+
+    .line 1937
+    invoke-virtual {v2}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v3
+
+    if-nez v3, :cond_2
+
+    invoke-interface {v1, v2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    goto :goto_0
+
+    .line 1940
+    :cond_3
+    invoke-interface {v1}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+
+    move-result-object p0
+
+    :goto_1
+    invoke-interface {p0}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_4
+
+    invoke-interface {p0}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object v1
+
+    check-cast v1, Ljava/lang/String;
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_1
 
-    .line 1375
+    .line 1942
     :try_start_1
     invoke-virtual {v0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
 
+    move-result-object v2
+
+    const-string v3, "forceStopPackage"
+
+    const/4 v4, 0x1
+
+    new-array v4, v4, [Ljava/lang/Class;
+
+    const-class v5, Ljava/lang/String;
+
+    const/4 v6, 0x0
+
+    aput-object v5, v4, v6
+
+    invoke-virtual {v2, v3, v4}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+
+    move-result-object v2
+
+    .line 1943
+    filled-new-array {v1}, [Ljava/lang/Object;
+
     move-result-object v3
 
-    const-string v4, "forceStopPackage"
-
-    const/4 v5, 0x1
-
-    new-array v6, v5, [Ljava/lang/Class;
-
-    const-class v7, Ljava/lang/String;
-
-    const/4 v8, 0x0
-
-    aput-object v7, v6, v8
-
-    invoke-virtual {v3, v4, v6}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
-
-    move-result-object v3
-
-    .line 1376
-    new-array v4, v5, [Ljava/lang/Object;
-
-    aput-object v2, v4, v8
-
-    invoke-virtual {v3, v0, v4}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    invoke-virtual {v2, v0, v3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 1379
-    goto :goto_2
+    goto :goto_1
 
-    .line 1377
+    .line 1945
     :catchall_0
-    move-exception v3
-
-    .line 1378
     :try_start_2
-    invoke-virtual {v0, v2}, Landroid/app/ActivityManager;->killBackgroundProcesses(Ljava/lang/String;)V
+    invoke-virtual {v0, v1}, Landroid/app/ActivityManager;->killBackgroundProcesses(Ljava/lang/String;)V
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_1
 
-    .line 1380
-    :goto_2
     goto :goto_1
 
-    .line 1381
     :catchall_1
-    move-exception v0
-
     :cond_4
-    nop
-
-    .line 1382
+    :goto_2
     return-void
 .end method
 
 .method private restartGmsProcesses()V
-    .locals 9
+    .locals 7
 
-    .line 1337
+    .line 1904
     const-string v0, "com.android.vending"
 
     const-string v1, "com.google.android.gms"
 
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
-    move-result-object v2
+    move-result-object p0
 
-    .line 1338
-    if-nez v2, :cond_0
+    if-nez p0, :cond_0
 
-    return-void
+    goto :goto_0
 
-    .line 1340
+    .line 1907
     :cond_0
     :try_start_0
-    const-string v3, "activity"
+    const-string v2, "activity"
 
-    invoke-virtual {v2, v3}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+    invoke-virtual {p0, v2}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
 
-    move-result-object v2
+    move-result-object p0
 
-    check-cast v2, Landroid/app/ActivityManager;
+    check-cast p0, Landroid/app/ActivityManager;
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_1
 
-    .line 1341
-    if-eqz v2, :cond_1
+    if-eqz p0, :cond_1
 
-    .line 1343
+    .line 1910
     :try_start_1
-    invoke-virtual {v2}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+    invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object v2
+
+    const-string v3, "forceStopPackage"
+
+    const/4 v4, 0x1
+
+    new-array v4, v4, [Ljava/lang/Class;
+
+    const-class v5, Ljava/lang/String;
+
+    const/4 v6, 0x0
+
+    aput-object v5, v4, v6
+
+    invoke-virtual {v2, v3, v4}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+
+    move-result-object v2
+
+    .line 1911
+    filled-new-array {v1}, [Ljava/lang/Object;
 
     move-result-object v3
 
-    const-string v4, "forceStopPackage"
+    invoke-virtual {v2, p0, v3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
 
-    const/4 v5, 0x1
-
-    new-array v6, v5, [Ljava/lang/Class;
-
-    const-class v7, Ljava/lang/String;
-
-    const/4 v8, 0x0
-
-    aput-object v7, v6, v8
-
-    invoke-virtual {v3, v4, v6}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+    .line 1912
+    filled-new-array {v0}, [Ljava/lang/Object;
 
     move-result-object v3
 
-    .line 1344
-    new-array v4, v5, [Ljava/lang/Object;
-
-    aput-object v1, v4, v8
-
-    invoke-virtual {v3, v2, v4}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
-
-    .line 1345
-    new-array v4, v5, [Ljava/lang/Object;
-
-    aput-object v0, v4, v8
-
-    invoke-virtual {v3, v2, v4}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    invoke-virtual {v2, p0, v3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 1349
     goto :goto_0
 
-    .line 1346
+    .line 1914
     :catchall_0
-    move-exception v3
-
-    .line 1347
     :try_start_2
-    invoke-virtual {v2, v1}, Landroid/app/ActivityManager;->killBackgroundProcesses(Ljava/lang/String;)V
+    invoke-virtual {p0, v1}, Landroid/app/ActivityManager;->killBackgroundProcesses(Ljava/lang/String;)V
 
-    .line 1348
-    invoke-virtual {v2, v0}, Landroid/app/ActivityManager;->killBackgroundProcesses(Ljava/lang/String;)V
+    .line 1915
+    invoke-virtual {p0, v0}, Landroid/app/ActivityManager;->killBackgroundProcesses(Ljava/lang/String;)V
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_1
 
-    goto :goto_0
-
-    .line 1351
     :catchall_1
-    move-exception v0
-
     :cond_1
     :goto_0
-    nop
-
-    .line 1352
     return-void
 .end method
 
 .method private saveAppConfig(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
     .locals 9
 
-    .line 596
+    .line 688
     const-string v0, "custom"
 
     const-string v1, "preset"
@@ -5334,21 +5237,20 @@
 
     move-result-object v4
 
-    .line 597
     if-eqz v4, :cond_5
 
     if-nez p1, :cond_0
 
-    goto/16 :goto_3
+    goto/16 :goto_1
 
-    .line 599
+    .line 691
     :cond_0
     :try_start_0
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->loadAppConfigs()Lorg/json/JSONObject;
 
     move-result-object v5
 
-    .line 600
+    .line 692
     const-string v6, "none"
 
     invoke-virtual {v6, p2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
@@ -5361,24 +5263,18 @@
 
     if-eqz v6, :cond_1
 
-    .line 601
+    .line 693
     :try_start_1
     invoke-virtual {v5, p1}, Lorg/json/JSONObject;->remove(Ljava/lang/String;)Ljava/lang/Object;
 
-    .line 602
+    .line 694
     new-instance p2, Ljava/lang/StringBuilder;
 
-    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
-
-    invoke-virtual {p2, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
+    invoke-direct {p2, v7}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
     invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object p1
 
@@ -5386,9 +5282,9 @@
 
     invoke-static {p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    goto/16 :goto_1
+    goto/16 :goto_0
 
-    .line 603
+    .line 695
     :cond_1
     invoke-virtual {v2, p2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
 
@@ -5400,40 +5296,34 @@
 
     if-eqz v6, :cond_2
 
-    .line 604
+    .line 696
     :try_start_2
     new-instance p2, Lorg/json/JSONObject;
 
     invoke-direct {p2}, Lorg/json/JSONObject;-><init>()V
 
-    .line 605
+    .line 697
     invoke-virtual {p2, v8, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 606
+    .line 698
     invoke-virtual {v5, p1, p2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 607
+    .line 699
     new-instance p2, Ljava/lang/StringBuilder;
 
-    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
-
-    invoke-virtual {p2, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
+    invoke-direct {p2, v7}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
     invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object p1
 
     invoke-static {p1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 608
-    goto/16 :goto_1
+    goto/16 :goto_0
 
+    .line 700
     :cond_2
     invoke-virtual {v1, p2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
 
@@ -5441,34 +5331,28 @@
 
     if-eqz v2, :cond_3
 
-    .line 609
+    .line 701
     new-instance p2, Lorg/json/JSONObject;
 
     invoke-direct {p2}, Lorg/json/JSONObject;-><init>()V
 
-    .line 610
+    .line 702
     invoke-virtual {p2, v8, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 611
+    .line 703
     invoke-virtual {p2, v1, p3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 612
+    .line 704
     invoke-virtual {v5, p1, p2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 613
+    .line 705
     new-instance p2, Ljava/lang/StringBuilder;
 
-    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
-
-    invoke-virtual {p2, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
+    invoke-direct {p2, v7}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
     invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object p1
 
@@ -5476,7 +5360,7 @@
 
     goto :goto_0
 
-    .line 614
+    .line 706
     :cond_3
     invoke-virtual {v0, p2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
 
@@ -5486,38 +5370,32 @@
 
     if-eqz p4, :cond_4
 
-    .line 615
+    .line 707
     invoke-virtual {p4}, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->toJson()Lorg/json/JSONObject;
 
     move-result-object p2
 
-    .line 616
+    .line 708
     invoke-virtual {p2, v8, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 617
+    .line 709
     const-string p3, "profile_id"
 
     iget-object v0, p4, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
 
     invoke-virtual {p2, p3, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 618
+    .line 710
     invoke-virtual {v5, p1, p2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 619
+    .line 711
     new-instance p2, Ljava/lang/StringBuilder;
 
-    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
-
-    invoke-virtual {p2, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
+    invoke-direct {p2, v7}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
     invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object p1
 
@@ -5537,55 +5415,31 @@
 
     invoke-virtual {v2, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p2
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {p2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v2, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p2
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {p2, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p2
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {p2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v2, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p2
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {p2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v2, p4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p2
-
-    invoke-virtual {p2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
-
-    invoke-virtual {p2, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
-
-    invoke-virtual {p2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
-
-    invoke-virtual {p2, p4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
-
-    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object p2
 
     invoke-static {p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    goto :goto_1
-
-    .line 614
+    .line 713
     :cond_4
     :goto_0
-    nop
-
-    .line 621
-    :goto_1
     invoke-virtual {v4}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
 
     move-result-object p1
@@ -5598,704 +5452,946 @@
 
     invoke-static {p1, p2, p3}, Landroid/provider/Settings$Global;->putString(Landroid/content/ContentResolver;Ljava/lang/String;Ljava/lang/String;)Z
 
-    .line 622
+    .line 714
+    invoke-direct {p0, v5}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeAppSpoofFile(Lorg/json/JSONObject;)V
+
+    .line 715
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->triggerTeesimSync()V
+
+    .line 716
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    goto :goto_2
-
-    .line 623
     :catchall_0
-    move-exception p1
-
-    :goto_2
-    nop
-
-    .line 624
-    return-void
-
-    .line 597
     :cond_5
-    :goto_3
+    :goto_1
     return-void
 .end method
 
 .method private saveCustomProfile(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
-    .locals 4
+    .locals 13
 
-    .line 533
-    const-string v0, "sys_spoof_custom_profiles_json"
+    .line 597
+    const-string v0, "profile_id"
+
+    const-string v1, "sys_spoof_apps_json"
+
+    const-string v2, "sys_spoof_custom_profiles_json"
+
+    const-string v3, "|"
 
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
-    move-result-object v1
+    move-result-object v4
 
-    .line 534
-    if-eqz v1, :cond_2
+    if-eqz v4, :cond_5
 
     if-nez p1, :cond_0
 
-    goto :goto_2
+    goto/16 :goto_2
 
-    .line 537
+    .line 601
     :cond_0
     :try_start_0
-    invoke-virtual {v1}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+    invoke-virtual {v4}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
 
-    move-result-object v2
+    move-result-object v5
 
-    invoke-static {v2, v0}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+    invoke-static {v5, v2}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v2
+    move-result-object v5
 
-    .line 538
-    if-eqz v2, :cond_1
+    if-eqz v5, :cond_1
 
-    invoke-virtual {v2}, Ljava/lang/String;->trim()Ljava/lang/String;
+    .line 602
+    invoke-virtual {v5}, Ljava/lang/String;->trim()Ljava/lang/String;
 
-    move-result-object v3
+    move-result-object v6
 
-    invoke-virtual {v3}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {v6}, Ljava/lang/String;->isEmpty()Z
 
-    move-result v3
+    move-result v6
 
-    if-nez v3, :cond_1
+    if-nez v6, :cond_1
 
-    .line 539
-    new-instance v3, Lorg/json/JSONObject;
+    .line 603
+    new-instance v6, Lorg/json/JSONObject;
 
-    invoke-direct {v3, v2}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+    invoke-direct {v6, v5}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
 
     goto :goto_0
 
-    .line 541
+    .line 605
     :cond_1
-    new-instance v3, Lorg/json/JSONObject;
+    new-instance v6, Lorg/json/JSONObject;
 
-    invoke-direct {v3}, Lorg/json/JSONObject;-><init>()V
+    invoke-direct {v6}, Lorg/json/JSONObject;-><init>()V
 
-    .line 543
+    .line 607
     :goto_0
-    iget-object v2, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
+    iget-object v5, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
 
     invoke-virtual {p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->toJson()Lorg/json/JSONObject;
 
+    move-result-object v7
+
+    invoke-virtual {v6, v5, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 608
+    invoke-virtual {v4}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
+    move-result-object v5
+
+    invoke-virtual {v6}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
+
+    move-result-object v6
+
+    invoke-static {v5, v2, v6}, Landroid/provider/Settings$Global;->putString(Landroid/content/ContentResolver;Ljava/lang/String;Ljava/lang/String;)Z
+
+    .line 611
+    invoke-virtual {v4}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
+    move-result-object v2
+
+    invoke-static {v2, v1}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v2
+
+    if-eqz v2, :cond_4
+
+    .line 612
+    invoke-virtual {v2}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v5
+
+    invoke-virtual {v5}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v5
+
+    if-nez v5, :cond_4
+
+    .line 613
+    new-instance v5, Lorg/json/JSONObject;
+
+    invoke-direct {v5, v2}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+
+    .line 615
+    invoke-virtual {v5}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
+
+    move-result-object v2
+
+    const/4 v6, 0x0
+
+    .line 616
+    :cond_2
+    :goto_1
+    invoke-interface {v2}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result v7
+
+    if-eqz v7, :cond_3
+
+    .line 617
+    invoke-interface {v2}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object v7
+
+    check-cast v7, Ljava/lang/String;
+
+    .line 618
+    invoke-virtual {v5, v7}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
+
+    move-result-object v8
+
+    if-eqz v8, :cond_2
+
+    .line 619
+    iget-object v9, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
+
+    const-string v10, ""
+
+    invoke-virtual {v8, v0, v10}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v8
+
+    invoke-virtual {v9, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v8
+
+    if-eqz v8, :cond_2
+
+    .line 620
+    invoke-virtual {p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->toJson()Lorg/json/JSONObject;
+
+    move-result-object v6
+
+    .line 621
+    const-string v8, "mode"
+
+    const-string v9, "custom"
+
+    invoke-virtual {v6, v8, v9}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 622
+    iget-object v8, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
+
+    invoke-virtual {v6, v0, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 623
+    invoke-virtual {v5, v7, v6}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 624
+    new-instance v6, Ljava/lang/StringBuilder;
+
+    invoke-direct {v6}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string v8, "persist.sys.spoof.app."
+
+    invoke-virtual {v6, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v6, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v6}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v6
+
+    iget-object v7, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->manufacturer:Ljava/lang/String;
+
+    iget-object v8, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->model:Ljava/lang/String;
+
+    iget-object v9, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->device:Ljava/lang/String;
+
+    iget-object v10, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->brand:Ljava/lang/String;
+
+    iget-object v11, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->product:Ljava/lang/String;
+
+    new-instance v12, Ljava/lang/StringBuilder;
+
+    invoke-direct {v12}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v12, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v12, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v12, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v12, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v12, v9}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v12, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v12, v10}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v12, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v12, v11}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v12}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v7
+
+    invoke-static {v6, v7}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    const/4 v6, 0x1
+
+    goto :goto_1
+
+    :cond_3
+    if-eqz v6, :cond_4
+
+    .line 629
+    invoke-virtual {v4}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
     move-result-object p1
 
-    invoke-virtual {v3, v2, p1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v5}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
 
-    .line 544
-    invoke-virtual {v1}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+    move-result-object v0
 
-    move-result-object p1
+    invoke-static {p1, v1, v0}, Landroid/provider/Settings$Global;->putString(Landroid/content/ContentResolver;Ljava/lang/String;Ljava/lang/String;)Z
 
-    invoke-virtual {v3}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
+    .line 630
+    invoke-direct {p0, v5}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeAppSpoofFile(Lorg/json/JSONObject;)V
 
-    move-result-object v1
+    .line 631
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->triggerTeesimSync()V
 
-    invoke-static {p1, v0, v1}, Landroid/provider/Settings$Global;->putString(Landroid/content/ContentResolver;Ljava/lang/String;Ljava/lang/String;)Z
-
-    .line 545
+    .line 634
+    :cond_4
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    goto :goto_1
-
-    .line 546
     :catchall_0
-    move-exception p1
-
-    :goto_1
-    nop
-
-    .line 547
-    return-void
-
-    .line 534
-    :cond_2
+    :cond_5
     :goto_2
     return-void
 .end method
 
 .method private saveKeyboxContent(Ljava/lang/String;)V
-    .locals 6
+    .locals 7
 
-    .line 1284
+    const-string v0, "Keybox imported ("
+
+    .line 1842
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
-    move-result-object v0
+    move-result-object v1
 
-    .line 1286
-    const/4 v1, 0x1
+    const/4 v2, 0x1
 
+    .line 1844
     :try_start_0
     invoke-static {}, Ljavax/xml/parsers/DocumentBuilderFactory;->newInstance()Ljavax/xml/parsers/DocumentBuilderFactory;
 
-    move-result-object v2
+    move-result-object v3
 
-    .line 1287
-    invoke-virtual {v2}, Ljavax/xml/parsers/DocumentBuilderFactory;->newDocumentBuilder()Ljavax/xml/parsers/DocumentBuilder;
-
-    move-result-object v2
-
-    .line 1288
-    new-instance v3, Ljava/io/ByteArrayInputStream;
-
-    sget-object v4, Ljava/nio/charset/StandardCharsets;->UTF_8:Ljava/nio/charset/Charset;
-
-    invoke-virtual {p1, v4}, Ljava/lang/String;->getBytes(Ljava/nio/charset/Charset;)[B
-
-    move-result-object v4
-
-    invoke-direct {v3, v4}, Ljava/io/ByteArrayInputStream;-><init>([B)V
-
-    invoke-virtual {v2, v3}, Ljavax/xml/parsers/DocumentBuilder;->parse(Ljava/io/InputStream;)Lorg/w3c/dom/Document;
-
-    move-result-object v2
-
-    .line 1289
-    invoke-interface {v2}, Lorg/w3c/dom/Document;->getDocumentElement()Lorg/w3c/dom/Element;
+    .line 1845
+    invoke-virtual {v3}, Ljavax/xml/parsers/DocumentBuilderFactory;->newDocumentBuilder()Ljavax/xml/parsers/DocumentBuilder;
 
     move-result-object v3
 
-    invoke-interface {v3}, Lorg/w3c/dom/Element;->normalize()V
+    .line 1846
+    new-instance v4, Ljava/io/ByteArrayInputStream;
 
-    .line 1291
-    const-string v3, "Certificate"
+    sget-object v5, Ljava/nio/charset/StandardCharsets;->UTF_8:Ljava/nio/charset/Charset;
 
-    invoke-interface {v2, v3}, Lorg/w3c/dom/Document;->getElementsByTagName(Ljava/lang/String;)Lorg/w3c/dom/NodeList;
+    invoke-virtual {p1, v5}, Ljava/lang/String;->getBytes(Ljava/nio/charset/Charset;)[B
 
-    move-result-object v2
+    move-result-object v5
 
-    .line 1292
-    invoke-interface {v2}, Lorg/w3c/dom/NodeList;->getLength()I
+    invoke-direct {v4, v5}, Ljava/io/ByteArrayInputStream;-><init>([B)V
 
-    move-result v3
+    invoke-virtual {v3, v4}, Ljavax/xml/parsers/DocumentBuilder;->parse(Ljava/io/InputStream;)Lorg/w3c/dom/Document;
 
-    if-nez v3, :cond_0
+    move-result-object v3
 
-    .line 1293
-    const-string p1, "No <Certificate> elements found in XML"
+    .line 1847
+    invoke-interface {v3}, Lorg/w3c/dom/Document;->getDocumentElement()Lorg/w3c/dom/Element;
 
-    invoke-static {v0, p1, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    move-result-object v4
 
-    move-result-object p1
+    invoke-interface {v4}, Lorg/w3c/dom/Element;->normalize()V
 
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
+    .line 1849
+    const-string v4, "Certificate"
 
-    .line 1294
+    invoke-interface {v3, v4}, Lorg/w3c/dom/Document;->getElementsByTagName(Ljava/lang/String;)Lorg/w3c/dom/NodeList;
+
+    move-result-object v3
+
+    .line 1850
+    invoke-interface {v3}, Lorg/w3c/dom/NodeList;->getLength()I
+
+    move-result v4
+
+    if-nez v4, :cond_0
+
+    if-eqz v1, :cond_2
+
+    .line 1852
+    const-string p0, "No <Certificate> elements found in XML"
+
+    invoke-static {v1, p0, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
+
     return-void
 
-    .line 1297
+    .line 1857
     :cond_0
-    new-instance v3, Ljava/io/File;
+    const-string v4, "persist.sys.spoof.keybox_cleared"
 
-    const-string v4, "/data/system/keybox.xml"
+    const-string v5, "0"
 
-    invoke-direct {v3, v4}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+    invoke-static {v4, v5}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 1298
-    invoke-static {v3, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+    .line 1858
+    const-string v4, "keybox.xml"
 
-    .line 1299
-    const/4 v4, 0x0
+    invoke-direct {p0, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getSettingsDataFile(Ljava/lang/String;)Ljava/io/File;
 
-    invoke-virtual {v3, v1, v4}, Ljava/io/File;->setReadable(ZZ)Z
+    move-result-object v4
 
-    .line 1301
-    new-instance v3, Ljava/io/File;
+    if-eqz v4, :cond_1
 
-    const-string v5, "/data/local/tmp/keybox.xml"
+    .line 1859
+    invoke-static {v4, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
 
-    invoke-direct {v3, v5}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+    .line 1861
+    :cond_1
+    new-instance v4, Ljava/io/File;
 
-    .line 1302
-    invoke-static {v3, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+    const-string v5, "/data/system/keybox.xml"
 
-    .line 1303
-    invoke-virtual {v3, v1, v4}, Ljava/io/File;->setReadable(ZZ)Z
+    invoke-direct {v4, v5}, Ljava/io/File;-><init>(Ljava/lang/String;)V
 
-    .line 1305
+    .line 1862
+    invoke-static {v4, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+
+    const/4 v5, 0x0
+
+    .line 1863
+    invoke-virtual {v4, v2, v5}, Ljava/io/File;->setReadable(ZZ)Z
+
+    .line 1865
+    new-instance v4, Ljava/io/File;
+
+    const-string v6, "/data/local/tmp/keybox.xml"
+
+    invoke-direct {v4, v6}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    .line 1866
+    invoke-static {v4, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 1867
+    invoke-virtual {v4, v2, v5}, Ljava/io/File;->setReadable(ZZ)Z
+
+    .line 1869
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->triggerTeesimSync()V
+
+    .line 1870
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartGmsProcesses()V
 
-    .line 1306
+    .line 1871
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
 
-    .line 1307
-    invoke-interface {v2}, Lorg/w3c/dom/NodeList;->getLength()I
+    if-eqz v1, :cond_2
 
-    move-result p1
+    .line 1873
+    invoke-interface {v3}, Lorg/w3c/dom/NodeList;->getLength()I
 
-    new-instance v2, Ljava/lang/StringBuilder;
+    move-result p0
 
-    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
+    new-instance p1, Ljava/lang/StringBuilder;
 
-    const-string v3, "Keybox imported ("
+    invoke-direct {p1, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 
-    move-result-object v2
+    const-string p0, " certs)"
 
-    invoke-virtual {v2, p1}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    const-string v2, " certs)"
-
-    invoke-virtual {p1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object p1
+    move-result-object p0
 
-    invoke-static {v0, p1, v4}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    invoke-static {v1, p0, v5}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
 
-    move-result-object p1
+    move-result-object p0
 
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 1311
-    goto :goto_0
+    :cond_2
+    return-void
 
-    .line 1309
     :catchall_0
-    move-exception p1
+    move-exception p0
 
-    .line 1310
-    invoke-virtual {p1}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
+    .line 1877
+    invoke-virtual {p0}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
 
-    move-result-object p1
+    move-result-object p0
 
-    new-instance v2, Ljava/lang/StringBuilder;
+    new-instance p1, Ljava/lang/StringBuilder;
 
-    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
+    const-string v0, "Failed parsing keybox XML: "
 
-    const-string v3, "Failed parsing keybox XML: "
+    invoke-direct {p1, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v2
-
-    invoke-virtual {v2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object p1
+    move-result-object p0
 
-    invoke-static {v0, p1, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    invoke-static {v1, p0, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
 
-    move-result-object p1
+    move-result-object p0
 
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
 
-    .line 1312
-    :goto_0
     return-void
 .end method
 
 .method private savePifContent(Ljava/lang/String;)V
-    .locals 16
+    .locals 19
 
-    .line 1228
-    const-string v0, ""
+    move-object/from16 v0, p0
 
-    invoke-virtual/range {p0 .. p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
+    .line 1771
+    const-string v1, "2026-11-05"
 
-    move-result-object v1
+    const-string v2, ""
 
-    .line 1230
+    const-string v3, "SECURITY_PATCH"
+
+    .line 0
+    const-string v4, "Profile loaded: "
+
+    .line 1771
+    invoke-virtual {v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
+
+    move-result-object v5
+
+    .line 1773
     :try_start_0
     invoke-direct/range {p0 .. p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->parseJsonOrProp(Ljava/lang/String;)Lorg/json/JSONObject;
 
-    move-result-object v3
+    move-result-object v7
 
-    .line 1231
-    if-eqz v3, :cond_1
+    if-eqz v7, :cond_7
 
-    invoke-virtual {v3}, Lorg/json/JSONObject;->length()I
+    .line 1774
+    invoke-virtual {v7}, Lorg/json/JSONObject;->length()I
 
-    move-result v5
+    move-result v9
 
-    if-nez v5, :cond_0
+    if-nez v9, :cond_0
 
-    goto/16 :goto_0
+    goto/16 :goto_2
 
-    .line 1235
+    .line 1778
     :cond_0
-    move-object/from16 v5, p0
-
-    invoke-direct {v5, v3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->enrichPifJson(Lorg/json/JSONObject;)Lorg/json/JSONObject;
-
-    move-result-object v3
-
-    .line 1237
-    const-string v6, "FINGERPRINT"
-
-    const-string v7, "google/bluejay_beta/bluejay:CANARY/ZP11.261016.008/16754936:user/release-keys"
-
-    invoke-virtual {v3, v6, v7}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v6
-
-    .line 1238
-    const-string v7, "MODEL"
-
-    const-string v8, "Pixel 6a"
-
-    invoke-virtual {v3, v7, v8}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-direct {v0, v7}, Lcom/android/settings/spoof/SpoofSettingsFragment;->enrichPifJson(Lorg/json/JSONObject;)Lorg/json/JSONObject;
 
     move-result-object v7
 
-    .line 1239
-    const-string v8, "MANUFACTURER"
+    .line 1780
+    const-string v9, "FINGERPRINT"
 
-    const-string v9, "Google"
+    const-string v10, "google/bluejay_beta/bluejay:CANARY/ZP11.261016.008/16754936:user/release-keys"
 
-    invoke-virtual {v3, v8, v9}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v8
-
-    .line 1240
-    const-string v9, "BRAND"
-
-    const-string v10, "google"
-
-    invoke-virtual {v3, v9, v10}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v7, v9, v10}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v9
 
-    .line 1241
-    const-string v10, "DEVICE"
+    .line 1781
+    const-string v10, "MODEL"
 
-    const-string v11, "bluejay"
+    const-string v11, "Pixel 6a"
 
-    invoke-virtual {v3, v10, v11}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v7, v10, v11}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v10
 
-    .line 1242
-    const-string v11, "PRODUCT"
+    .line 1782
+    const-string v11, "MANUFACTURER"
 
-    const-string v12, "bluejay_beta"
+    const-string v12, "Google"
 
-    invoke-virtual {v3, v11, v12}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v7, v11, v12}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v11
 
-    .line 1243
-    const-string v12, "SECURITY_PATCH"
+    .line 1783
+    const-string v12, "BRAND"
 
-    const-string v13, "2026-11-05"
+    const-string v13, "google"
 
-    invoke-virtual {v3, v12, v13}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v7, v12, v13}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v12
 
-    .line 1244
-    const-string v13, "DEVICE_INITIAL_SDK_INT"
+    .line 1784
+    const-string v13, "DEVICE"
 
-    const-string v14, "32"
+    const-string v14, "bluejay"
 
-    invoke-virtual {v3, v13, v14}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v7, v13, v14}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v13
 
-    .line 1245
-    const-string v14, "RELEASE"
+    .line 1785
+    const-string v14, "PRODUCT"
 
-    invoke-virtual {v3, v14, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    const-string v15, "bluejay_beta"
+
+    invoke-virtual {v7, v14, v15}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v14
 
-    .line 1246
-    const-string v15, "ID"
+    .line 1786
+    const-string v15, "ro.build.version.security_patch"
 
-    invoke-virtual {v3, v15, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    invoke-static {v15, v1}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v15
 
-    .line 1247
-    const-string v2, "INCREMENTAL"
+    if-eqz v15, :cond_2
 
-    invoke-virtual {v3, v2, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    .line 1787
+    invoke-virtual {v15}, Ljava/lang/String;->isEmpty()Z
 
-    move-result-object v0
+    move-result v16
 
-    .line 1248
-    const-string v2, "TYPE"
+    if-eqz v16, :cond_1
 
-    const-string v4, "user"
+    goto :goto_0
 
-    invoke-virtual {v3, v2, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    :cond_1
+    move-object v1, v15
 
-    move-result-object v2
+    .line 1788
+    :cond_2
+    :goto_0
+    invoke-virtual {v7, v3, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    .line 1249
-    const-string v4, "TAGS"
+    move-result-object v15
 
-    const-string v5, "release-keys"
+    .line 1789
+    invoke-virtual {v15}, Ljava/lang/String;->isEmpty()Z
 
-    invoke-virtual {v3, v4, v5}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    move-result v16
 
-    move-result-object v4
+    if-eqz v16, :cond_3
 
-    .line 1251
-    const-string v5, "persist.sys.spoof.fingerprint"
+    goto :goto_1
 
-    invoke-static {v5, v6}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    :cond_3
+    move-object v1, v15
 
-    .line 1252
-    const-string v5, "persist.sys.spoof.model"
+    .line 1790
+    :goto_1
+    invoke-virtual {v7, v3}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
 
-    invoke-static {v5, v7}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    move-result v15
 
-    .line 1253
-    const-string v5, "persist.sys.spoof.manuf"
+    if-eqz v15, :cond_4
 
-    invoke-static {v5, v8}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    invoke-virtual {v7, v3}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
-    .line 1254
-    const-string v5, "persist.sys.spoof.brand"
+    move-result-object v15
 
-    invoke-static {v5, v9}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    invoke-virtual {v15}, Ljava/lang/String;->isEmpty()Z
 
-    .line 1255
-    const-string v5, "persist.sys.spoof.device"
+    move-result v15
 
-    invoke-static {v5, v10}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    if-eqz v15, :cond_5
 
-    .line 1256
-    const-string v5, "persist.sys.spoof.product"
+    .line 1791
+    :cond_4
+    invoke-virtual {v7, v3, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    invoke-static {v5, v11}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    .line 1793
+    :cond_5
+    const-string v3, "DEVICE_INITIAL_SDK_INT"
 
-    .line 1257
-    const-string v5, "persist.sys.spoof.patch"
+    const-string v15, "32"
 
-    invoke-static {v5, v12}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    invoke-virtual {v7, v3, v15}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    .line 1258
-    const-string v5, "persist.sys.spoof.sdk"
+    move-result-object v3
 
-    invoke-static {v5, v13}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    .line 1794
+    const-string v15, "RELEASE"
 
-    .line 1259
-    const-string v5, "persist.sys.spoof.release"
+    invoke-virtual {v7, v15, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    invoke-static {v5, v14}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    move-result-object v15
 
-    .line 1260
-    const-string v5, "persist.sys.spoof.id"
+    .line 1795
+    const-string v6, "ID"
 
-    invoke-static {v5, v15}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    invoke-virtual {v7, v6, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    .line 1261
-    const-string v5, "persist.sys.spoof.incremental"
+    move-result-object v6
 
-    invoke-static {v5, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+    .line 1796
+    const-string v8, "INCREMENTAL"
 
-    .line 1262
-    const-string v0, "persist.sys.spoof.type"
-
-    invoke-static {v0, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 1263
-    const-string v0, "persist.sys.spoof.tags"
-
-    invoke-static {v0, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 1265
-    new-instance v0, Ljava/io/File;
-
-    const-string v2, "/data/system/pif.json"
-
-    invoke-direct {v0, v2}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-
-    .line 1266
-    const/4 v2, 0x2
-
-    invoke-virtual {v3, v2}, Lorg/json/JSONObject;->toString(I)Ljava/lang/String;
-
-    move-result-object v4
-
-    invoke-static {v0, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
-
-    .line 1267
-    const/4 v4, 0x1
-
-    const/4 v5, 0x0
-
-    invoke-virtual {v0, v4, v5}, Ljava/io/File;->setReadable(ZZ)Z
-
-    .line 1269
-    new-instance v0, Ljava/io/File;
-
-    const-string v4, "/data/local/tmp/pif.json"
-
-    invoke-direct {v0, v4}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-
-    .line 1270
-    invoke-virtual {v3, v2}, Lorg/json/JSONObject;->toString(I)Ljava/lang/String;
+    invoke-virtual {v7, v8, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v2
 
-    invoke-static {v0, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+    .line 1797
+    const-string v8, "TYPE"
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_2
 
-    .line 1271
-    const/4 v4, 0x1
+    move-object/from16 v17, v5
 
-    const/4 v5, 0x0
+    :try_start_1
+    const-string v5, "user"
 
-    invoke-virtual {v0, v4, v5}, Ljava/io/File;->setReadable(ZZ)Z
+    invoke-virtual {v7, v8, v5}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    .line 1273
-    invoke-direct/range {p0 .. p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartGmsProcesses()V
+    move-result-object v5
 
-    .line 1274
-    invoke-direct/range {p0 .. p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
+    .line 1798
+    const-string v8, "TAGS"
 
-    .line 1276
+    move-object/from16 v18, v4
+
+    const-string v4, "release-keys"
+
+    invoke-virtual {v7, v8, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v4
+
+    .line 1800
+    const-string v8, "persist.sys.spoof.fingerprint"
+
+    invoke-static {v8, v9}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1801
+    const-string v8, "persist.sys.spoof.model"
+
+    invoke-static {v8, v10}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1802
+    const-string v8, "persist.sys.spoof.manuf"
+
+    invoke-static {v8, v11}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1803
+    const-string v8, "persist.sys.spoof.brand"
+
+    invoke-static {v8, v12}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1804
+    const-string v8, "persist.sys.spoof.device"
+
+    invoke-static {v8, v13}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1805
+    const-string v8, "persist.sys.spoof.product"
+
+    invoke-static {v8, v14}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1806
+    const-string v8, "persist.sys.spoof.patch"
+
+    invoke-static {v8, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1807
+    const-string v1, "persist.sys.spoof.sdk"
+
+    invoke-static {v1, v3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1808
+    const-string v1, "persist.sys.spoof.release"
+
+    invoke-static {v1, v15}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1809
+    const-string v1, "persist.sys.spoof.id"
+
+    invoke-static {v1, v6}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1810
+    const-string v1, "persist.sys.spoof.incremental"
+
+    invoke-static {v1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1811
+    const-string v1, "persist.sys.spoof.type"
+
+    invoke-static {v1, v5}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1812
+    const-string v1, "persist.sys.spoof.tags"
+
+    invoke-static {v1, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    const/4 v1, 0x2
+
+    .line 1814
+    invoke-virtual {v7, v1}, Lorg/json/JSONObject;->toString(I)Ljava/lang/String;
+
+    move-result-object v1
+
+    .line 1815
+    const-string v2, "pif.json"
+
+    invoke-direct {v0, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getSettingsDataFile(Ljava/lang/String;)Ljava/io/File;
+
+    move-result-object v2
+
+    if-eqz v2, :cond_6
+
+    .line 1816
+    invoke-static {v2, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 1818
+    :cond_6
+    new-instance v2, Ljava/io/File;
+
+    const-string v3, "/data/system/pif.json"
+
+    invoke-direct {v2, v3}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    .line 1819
+    invoke-static {v2, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+
+    const/4 v3, 0x1
+
+    const/4 v4, 0x0
+
+    .line 1820
+    invoke-virtual {v2, v3, v4}, Ljava/io/File;->setReadable(ZZ)Z
+
+    .line 1822
+    new-instance v2, Ljava/io/File;
+
+    const-string v5, "/data/local/tmp/pif.json"
+
+    invoke-direct {v2, v5}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    .line 1823
+    invoke-static {v2, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 1824
+    invoke-virtual {v2, v3, v4}, Ljava/io/File;->setReadable(ZZ)Z
+
+    .line 1826
+    invoke-direct {v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->triggerTeesimSync()V
+
+    .line 1827
+    invoke-direct {v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartGmsProcesses()V
+
+    .line 1828
+    invoke-direct {v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
+
+    if-eqz v17, :cond_8
+
+    .line 1831
     new-instance v0, Ljava/lang/StringBuilder;
 
-    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+    move-object/from16 v1, v18
 
-    const-string v2, "Profile loaded: "
+    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v0
-
-    invoke-virtual {v0, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v0
+    invoke-virtual {v0, v10}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v0
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    const/4 v5, 0x0
+    move-object/from16 v1, v17
 
-    invoke-static {v1, v0, v5}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    const/4 v4, 0x0
 
-    move-result-object v0
-
-    invoke-virtual {v0}, Landroid/widget/Toast;->show()V
-
-    .line 1280
-    goto :goto_1
-
-    .line 1232
-    :cond_1
-    :goto_0
-    const-string v0, "Invalid JSON or PROP format"
-
-    const/4 v4, 0x1
-
+    :try_start_2
     invoke-static {v1, v0, v4}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
 
     move-result-object v0
 
     invoke-virtual {v0}, Landroid/widget/Toast;->show()V
-    :try_end_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 1233
     return-void
 
-    .line 1278
     :catchall_0
     move-exception v0
 
-    .line 1279
+    move-object/from16 v1, v17
+
+    goto :goto_3
+
+    :cond_7
+    :goto_2
+    move-object v1, v5
+
+    .line 1775
+    const-string v0, "Invalid JSON or PROP format"
+
+    const/4 v3, 0x1
+
+    invoke-static {v1, v0, v3}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/widget/Toast;->show()V
+    :try_end_2
+    .catchall {:try_start_2 .. :try_end_2} :catchall_1
+
+    return-void
+
+    :catchall_1
+    move-exception v0
+
+    goto :goto_3
+
+    :catchall_2
+    move-exception v0
+
+    move-object v1, v5
+
+    :goto_3
+    if-eqz v1, :cond_8
+
+    .line 1836
     invoke-virtual {v0}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
 
     move-result-object v0
 
     new-instance v2, Ljava/lang/StringBuilder;
 
-    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
-
     const-string v3, "Failed saving profile: "
 
-    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v2
+    invoke-direct {v2, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
     invoke-virtual {v2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v0
-
-    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v0
 
-    const/4 v5, 0x0
+    const/4 v4, 0x0
 
-    invoke-static {v1, v0, v5}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    invoke-static {v1, v0, v4}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
 
     move-result-object v0
 
     invoke-virtual {v0}, Landroid/widget/Toast;->show()V
 
-    .line 1281
-    :goto_1
+    :cond_8
     return-void
 .end method
 
 .method private static setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
     .locals 2
 
-    .line 149
+    .line 165
     :try_start_0
     invoke-static {p0, p1}, Landroid/os/SystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 152
-    goto :goto_0
+    return-void
 
-    .line 150
     :catchall_0
     move-exception p1
 
-    .line 151
+    .line 167
     invoke-virtual {p1}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
 
     move-result-object p1
 
     new-instance v0, Ljava/lang/StringBuilder;
 
-    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
-
     const-string v1, "Failed setting prop "
 
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v0
+    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
     invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p0
+    const-string p0, ": "
 
-    const-string v0, ": "
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {p0, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object p0
-
-    invoke-virtual {p0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p0
-
-    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object p0
 
@@ -6303,41 +6399,38 @@
 
     invoke-static {p1, p0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 153
-    :goto_0
     return-void
 .end method
 
 .method private showAppManagerDialog()V
     .locals 15
 
-    .line 653
+    .line 747
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 654
     if-nez v0, :cond_0
 
     return-void
 
-    .line 656
+    .line 750
     :cond_0
     invoke-virtual {v0}, Landroid/content/Context;->getPackageManager()Landroid/content/pm/PackageManager;
 
     move-result-object v1
 
-    .line 657
+    .line 751
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->loadCustomProfiles()Ljava/util/List;
 
     move-result-object v2
 
-    .line 658
+    .line 752
     new-instance v3, Ljava/util/HashMap;
 
     invoke-direct {v3}, Ljava/util/HashMap;-><init>()V
 
-    .line 659
+    .line 753
     invoke-interface {v2}, Ljava/util/List;->iterator()Ljava/util/Iterator;
 
     move-result-object v4
@@ -6355,21 +6448,20 @@
 
     check-cast v5, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    .line 660
+    .line 754
     iget-object v6, v5, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
 
     invoke-interface {v3, v6, v5}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 661
     goto :goto_0
 
-    .line 663
+    .line 757
     :cond_1
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->loadAppConfigs()Lorg/json/JSONObject;
 
     move-result-object v4
 
-    .line 666
+    .line 760
     new-instance v5, Landroid/content/Intent;
 
     const-string v6, "android.intent.action.MAIN"
@@ -6378,33 +6470,34 @@
 
     invoke-direct {v5, v6, v7}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;)V
 
-    .line 667
+    .line 761
     const-string v6, "android.intent.category.LAUNCHER"
 
     invoke-virtual {v5, v6}, Landroid/content/Intent;->addCategory(Ljava/lang/String;)Landroid/content/Intent;
 
-    .line 668
     const/4 v6, 0x0
 
+    .line 762
     invoke-virtual {v1, v5, v6}, Landroid/content/pm/PackageManager;->queryIntentActivities(Landroid/content/Intent;I)Ljava/util/List;
 
     move-result-object v5
 
-    .line 670
+    .line 764
     new-instance v7, Ljava/util/HashSet;
 
     invoke-direct {v7}, Ljava/util/HashSet;-><init>()V
 
-    .line 671
+    .line 765
     new-instance v8, Ljava/util/ArrayList;
 
     invoke-direct {v8}, Ljava/util/ArrayList;-><init>()V
 
-    .line 673
+    .line 767
     invoke-interface {v5}, Ljava/util/List;->iterator()Ljava/util/Iterator;
 
     move-result-object v5
 
+    :cond_2
     :goto_1
     invoke-interface {v5}, Ljava/util/Iterator;->hasNext()Z
 
@@ -6418,10 +6511,10 @@
 
     check-cast v9, Landroid/content/pm/ResolveInfo;
 
-    .line 674
+    .line 768
     iget-object v10, v9, Landroid/content/pm/ResolveInfo;->activityInfo:Landroid/content/pm/ActivityInfo;
 
-    if-eqz v10, :cond_3
+    if-eqz v10, :cond_2
 
     iget-object v10, v9, Landroid/content/pm/ResolveInfo;->activityInfo:Landroid/content/pm/ActivityInfo;
 
@@ -6431,26 +6524,26 @@
 
     move-result v10
 
-    if-nez v10, :cond_3
+    if-nez v10, :cond_2
 
-    .line 675
+    .line 769
     iget-object v10, v9, Landroid/content/pm/ResolveInfo;->activityInfo:Landroid/content/pm/ActivityInfo;
 
     iget-object v10, v10, Landroid/content/pm/ActivityInfo;->packageName:Ljava/lang/String;
 
     invoke-interface {v7, v10}, Ljava/util/Set;->add(Ljava/lang/Object;)Z
 
-    .line 676
+    .line 770
     invoke-virtual {v9, v1}, Landroid/content/pm/ResolveInfo;->loadLabel(Landroid/content/pm/PackageManager;)Ljava/lang/CharSequence;
 
     move-result-object v10
 
-    .line 677
+    .line 771
     invoke-virtual {v9, v1}, Landroid/content/pm/ResolveInfo;->loadIcon(Landroid/content/pm/PackageManager;)Landroid/graphics/drawable/Drawable;
 
     move-result-object v11
 
-    .line 678
+    .line 772
     iget-object v12, v9, Landroid/content/pm/ResolveInfo;->activityInfo:Landroid/content/pm/ActivityInfo;
 
     iget-object v12, v12, Landroid/content/pm/ActivityInfo;->packageName:Ljava/lang/String;
@@ -6459,27 +6552,27 @@
 
     move-result-object v12
 
-    .line 679
+    .line 773
     invoke-direct {p0, v12, v3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getProfileDisplayName(Lorg/json/JSONObject;Ljava/util/Map;)Ljava/lang/String;
 
     move-result-object v12
 
-    .line 680
+    .line 774
     new-instance v13, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
 
     iget-object v14, v9, Landroid/content/pm/ResolveInfo;->activityInfo:Landroid/content/pm/ActivityInfo;
 
     iget-object v14, v14, Landroid/content/pm/ActivityInfo;->packageName:Ljava/lang/String;
 
-    if-eqz v10, :cond_2
+    if-eqz v10, :cond_3
 
-    invoke-virtual {v10}, Ljava/lang/Object;->toString()Ljava/lang/String;
+    invoke-interface {v10}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
 
     move-result-object v9
 
     goto :goto_2
 
-    :cond_2
+    :cond_3
     iget-object v9, v9, Landroid/content/pm/ResolveInfo;->activityInfo:Landroid/content/pm/ActivityInfo;
 
     iget-object v9, v9, Landroid/content/pm/ActivityInfo;->packageName:Ljava/lang/String;
@@ -6489,17 +6582,17 @@
 
     invoke-interface {v8, v13}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 682
-    :cond_3
     goto :goto_1
 
-    .line 685
+    .line 779
     :cond_4
     invoke-virtual {v4}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
 
     move-result-object v5
 
-    .line 686
+    .line 780
+    :catchall_0
+    :cond_5
     :goto_3
     invoke-interface {v5}, Ljava/util/Iterator;->hasNext()Z
 
@@ -6507,58 +6600,58 @@
 
     if-eqz v9, :cond_7
 
-    .line 687
+    .line 781
     invoke-interface {v5}, Ljava/util/Iterator;->next()Ljava/lang/Object;
 
     move-result-object v9
 
     check-cast v9, Ljava/lang/String;
 
-    .line 688
+    .line 782
     invoke-interface {v7, v9}, Ljava/util/Set;->contains(Ljava/lang/Object;)Z
 
     move-result v10
 
-    if-nez v10, :cond_6
+    if-nez v10, :cond_5
 
-    .line 690
+    .line 784
     :try_start_0
     invoke-virtual {v1, v9, v6}, Landroid/content/pm/PackageManager;->getApplicationInfo(Ljava/lang/String;I)Landroid/content/pm/ApplicationInfo;
 
     move-result-object v10
 
-    .line 691
+    .line 785
     invoke-virtual {v10, v1}, Landroid/content/pm/ApplicationInfo;->loadLabel(Landroid/content/pm/PackageManager;)Ljava/lang/CharSequence;
 
     move-result-object v11
 
-    .line 692
+    .line 786
     invoke-virtual {v10, v1}, Landroid/content/pm/ApplicationInfo;->loadIcon(Landroid/content/pm/PackageManager;)Landroid/graphics/drawable/Drawable;
 
     move-result-object v10
 
-    .line 693
+    .line 787
     invoke-virtual {v4, v9}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object v12
 
-    .line 694
+    .line 788
     invoke-direct {p0, v12, v3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getProfileDisplayName(Lorg/json/JSONObject;Ljava/util/Map;)Ljava/lang/String;
 
     move-result-object v12
 
-    .line 695
+    .line 789
     new-instance v13, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
 
-    if-eqz v11, :cond_5
+    if-eqz v11, :cond_6
 
-    invoke-virtual {v11}, Ljava/lang/Object;->toString()Ljava/lang/String;
+    invoke-interface {v11}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
 
     move-result-object v11
 
     goto :goto_4
 
-    :cond_5
+    :cond_6
     move-object v11, v9
 
     :goto_4
@@ -6566,25 +6659,14 @@
 
     invoke-interface {v8, v13}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 696
+    .line 790
     invoke-interface {v7, v9}, Ljava/util/Set;->add(Ljava/lang/Object;)Z
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    goto :goto_5
-
-    .line 697
-    :catchall_0
-    move-exception v9
-
-    :goto_5
-    nop
-
-    .line 699
-    :cond_6
     goto :goto_3
 
-    .line 701
+    .line 795
     :cond_7
     new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$7;
 
@@ -6592,17 +6674,17 @@
 
     invoke-static {v8, v1}, Ljava/util/Collections;->sort(Ljava/util/List;Ljava/util/Comparator;)V
 
-    .line 704
+    .line 798
     new-instance v1, Landroid/widget/LinearLayout;
 
     invoke-direct {v1, v0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
 
-    .line 705
     const/4 v3, 0x1
 
+    .line 799
     invoke-virtual {v1, v3}, Landroid/widget/LinearLayout;->setOrientation(I)V
 
-    .line 706
+    .line 800
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getResources()Landroid/content/res/Resources;
 
     move-result-object v4
@@ -6615,37 +6697,37 @@
 
     const/high16 v5, 0x41800000    # 16.0f
 
-    mul-float v4, v4, v5
+    mul-float/2addr v4, v5
 
     float-to-int v4, v4
 
-    .line 707
+    .line 801
     div-int/lit8 v5, v4, 0x2
 
     invoke-virtual {v1, v4, v5, v4, v5}, Landroid/widget/LinearLayout;->setPadding(IIII)V
 
-    .line 709
+    .line 803
     new-instance v5, Landroid/widget/EditText;
 
     invoke-direct {v5, v0}, Landroid/widget/EditText;-><init>(Landroid/content/Context;)V
 
-    .line 710
+    .line 804
     const-string v6, "Search applications..."
 
     invoke-virtual {v5, v6}, Landroid/widget/EditText;->setHint(Ljava/lang/CharSequence;)V
 
-    .line 711
+    .line 805
     invoke-virtual {v5, v3}, Landroid/widget/EditText;->setSingleLine(Z)V
 
-    .line 712
+    .line 806
     invoke-virtual {v1, v5}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 714
+    .line 808
     new-instance v6, Landroid/widget/ListView;
 
     invoke-direct {v6, v0}, Landroid/widget/ListView;-><init>(Landroid/content/Context;)V
 
-    .line 715
+    .line 809
     new-instance v7, Landroid/widget/LinearLayout$LayoutParams;
 
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getResources()Landroid/content/res/Resources;
@@ -6660,7 +6742,7 @@
 
     const/high16 v10, 0x43c80000    # 400.0f
 
-    mul-float v9, v9, v10
+    mul-float/2addr v9, v10
 
     float-to-int v9, v9
 
@@ -6670,68 +6752,68 @@
 
     invoke-virtual {v6, v7}, Landroid/widget/ListView;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
 
-    .line 716
+    .line 810
     invoke-virtual {v6, v3}, Landroid/widget/ListView;->setDividerHeight(I)V
 
-    .line 717
+    .line 811
     invoke-virtual {v6, v3}, Landroid/widget/ListView;->setVerticalScrollBarEnabled(Z)V
 
-    .line 718
+    .line 812
     invoke-virtual {v6, v3}, Landroid/widget/ListView;->setFastScrollEnabled(Z)V
 
-    .line 719
+    .line 813
     invoke-virtual {v6, v3}, Landroid/widget/ListView;->setNestedScrollingEnabled(Z)V
 
-    .line 720
+    .line 814
     new-instance v3, Lcom/android/settings/spoof/SpoofSettingsFragment$1;
 
     invoke-direct {v3, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$1;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-virtual {v6, v3}, Landroid/widget/ListView;->setOnTouchListener(Landroid/view/View$OnTouchListener;)V
 
-    .line 732
+    .line 826
     invoke-virtual {v1, v6}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 734
+    .line 828
     new-instance v3, Ljava/util/ArrayList;
 
     invoke-direct {v3, v8}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V
 
-    .line 736
+    .line 830
     new-instance v7, Lcom/android/settings/spoof/SpoofSettingsFragment$2;
 
     invoke-direct {v7, p0, v3, v0, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment$2;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/util/List;Landroid/content/Context;I)V
 
-    .line 815
+    .line 909
     invoke-virtual {v6, v7}, Landroid/widget/ListView;->setAdapter(Landroid/widget/ListAdapter;)V
 
-    .line 818
+    .line 912
     new-instance v4, Lcom/android/settings/spoof/SpoofSettingsFragment$3;
 
     invoke-direct {v4, p0, v3, v8, v7}, Lcom/android/settings/spoof/SpoofSettingsFragment$3;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;)V
 
     invoke-virtual {v5, v4}, Landroid/widget/EditText;->addTextChangedListener(Landroid/text/TextWatcher;)V
 
-    .line 840
+    .line 934
     new-instance v4, Lcom/android/settings/spoof/SpoofSettingsFragment$8;
 
     invoke-direct {v4, p0, v3, v2, v7}, Lcom/android/settings/spoof/SpoofSettingsFragment$8;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;)V
 
     invoke-virtual {v6, v4}, Landroid/widget/ListView;->setOnItemClickListener(Landroid/widget/AdapterView$OnItemClickListener;)V
 
-    .line 847
+    .line 941
     new-instance v2, Lmiuix/appcompat/app/AlertDialog$Builder;
 
     invoke-direct {v2, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
 
-    .line 848
     const-string v0, "Application Device Profiles"
 
+    .line 942
     invoke-virtual {v2, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
     move-result-object v0
 
-    .line 849
+    .line 943
     invoke-virtual {v0, v1}, Lmiuix/appcompat/app/AlertDialog$Builder;->setView(Landroid/view/View;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
     move-result-object v0
@@ -6740,37 +6822,35 @@
 
     invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$9;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
-    .line 850
-    const-string v2, "Done"
+    .line 944
+    const-string p0, "Done"
 
-    invoke-virtual {v0, v2, v1}, Lmiuix/appcompat/app/AlertDialog$Builder;->setPositiveButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+    invoke-virtual {v0, p0, v1}, Lmiuix/appcompat/app/AlertDialog$Builder;->setPositiveButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
-    move-result-object v0
+    move-result-object p0
 
-    .line 854
-    invoke-virtual {v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
+    .line 948
+    invoke-virtual {p0}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
 
-    .line 855
     return-void
 .end method
 
 .method private showCustomProfileActionsDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
     .locals 4
 
-    .line 948
+    .line 1042
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 949
     if-nez v0, :cond_0
 
     return-void
 
-    .line 951
     :cond_0
     const/4 v1, 0x3
 
+    .line 1045
     new-array v1, v1, [Ljava/lang/CharSequence;
 
     const/4 v2, 0x0
@@ -6791,87 +6871,85 @@
 
     aput-object v3, v1, v2
 
-    .line 952
+    .line 1046
     new-instance v2, Lmiuix/appcompat/app/AlertDialog$Builder;
 
     invoke-direct {v2, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
 
     iget-object v3, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
 
-    .line 953
+    .line 1047
     invoke-virtual {v2, v3}, Lmiuix/appcompat/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
     move-result-object v2
 
-    new-instance v3, Lcom/android/settings/spoof/SpoofSettingsFragment$5;
+    new-instance v3, Lcom/android/settings/spoof/SpoofSettingsFragment$0;
 
-    invoke-direct {v3, p0, p1, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment$5;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;)V
+    invoke-direct {v3, p0, p1, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment$0;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;)V
 
-    .line 954
+    .line 1048
     invoke-virtual {v2, v1, v3}, Lmiuix/appcompat/app/AlertDialog$Builder;->setItems([Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
     move-result-object p1
 
-    new-instance v0, Lcom/android/settings/spoof/SpoofSettingsFragment$6;
+    new-instance v0, Lcom/android/settings/spoof/SpoofSettingsFragment$4;
 
-    invoke-direct {v0, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$6;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {v0, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$4;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
-    .line 965
-    const-string v1, "Cancel"
+    .line 1059
+    const-string p0, "Cancel"
 
-    invoke-virtual {p1, v1, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+    invoke-virtual {p1, p0, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
-    move-result-object p1
+    move-result-object p0
 
-    .line 968
-    invoke-virtual {p1}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
+    .line 1062
+    invoke-virtual {p0}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
 
-    .line 969
     return-void
 .end method
 
 .method private showCustomProfilesManagerDialog()V
     .locals 9
 
-    .line 915
+    .line 1009
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 916
     if-nez v0, :cond_0
 
     return-void
 
-    .line 918
+    .line 1012
     :cond_0
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->loadCustomProfiles()Ljava/util/List;
 
     move-result-object v1
 
-    .line 919
+    .line 1013
     new-instance v2, Ljava/util/ArrayList;
 
     invoke-direct {v2}, Ljava/util/ArrayList;-><init>()V
 
-    .line 920
+    .line 1014
     new-instance v3, Ljava/util/ArrayList;
 
     invoke-direct {v3}, Ljava/util/ArrayList;-><init>()V
 
-    .line 922
+    .line 1016
     const-string v4, "Add new device profile"
 
     invoke-interface {v2, v4}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 923
-    new-instance v4, Lcom/android/settings/spoof/SpoofSettingsFragment$15;
+    .line 1017
+    new-instance v4, Lcom/android/settings/spoof/SpoofSettingsFragment$20;
 
-    invoke-direct {v4, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$15;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {v4, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$20;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-interface {v3, v4}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 927
+    .line 1021
     invoke-interface {v1}, Ljava/util/List;->iterator()Ljava/util/Iterator;
 
     move-result-object v1
@@ -6889,7 +6967,7 @@
 
     check-cast v4, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    .line 928
+    .line 1022
     iget-object v5, v4, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
 
     iget-object v6, v4, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->manufacturer:Ljava/lang/String;
@@ -6902,118 +6980,105 @@
 
     invoke-virtual {v8, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v5
+    const-string v5, "\n"
 
-    const-string v8, "\n"
+    invoke-virtual {v8, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v5, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v8, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v5
+    const-string v5, " \u2022 "
 
-    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v8, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v5
+    invoke-virtual {v8, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    const-string v6, " \u2022 "
-
-    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v5
-
-    invoke-virtual {v5, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v5
-
-    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v8}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v5
 
     invoke-interface {v2, v5}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 929
-    new-instance v5, Lcom/android/settings/spoof/SpoofSettingsFragment$16;
+    .line 1023
+    new-instance v5, Lcom/android/settings/spoof/SpoofSettingsFragment$21;
 
-    invoke-direct {v5, p0, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment$16;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+    invoke-direct {v5, p0, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment$21;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
 
     invoke-interface {v3, v5}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 932
     goto :goto_0
 
-    .line 934
     :cond_1
-    const/4 v1, 0x0
+    const/4 p0, 0x0
 
-    new-array v1, v1, [Ljava/lang/CharSequence;
+    .line 1028
+    new-array p0, p0, [Ljava/lang/CharSequence;
 
-    invoke-interface {v2, v1}, Ljava/util/List;->toArray([Ljava/lang/Object;)[Ljava/lang/Object;
+    invoke-interface {v2, p0}, Ljava/util/List;->toArray([Ljava/lang/Object;)[Ljava/lang/Object;
 
-    move-result-object v1
+    move-result-object p0
 
-    check-cast v1, [Ljava/lang/CharSequence;
+    check-cast p0, [Ljava/lang/CharSequence;
 
-    .line 936
-    new-instance v2, Lmiuix/appcompat/app/AlertDialog$Builder;
+    .line 1030
+    new-instance v1, Lmiuix/appcompat/app/AlertDialog$Builder;
 
-    invoke-direct {v2, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
+    invoke-direct {v1, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
 
-    .line 937
     const-string v0, "Custom Device Profiles"
 
-    invoke-virtual {v2, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Lmiuix/appcompat/app/AlertDialog$Builder;
+    .line 1031
+    invoke-virtual {v1, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
     move-result-object v0
 
-    new-instance v2, Lcom/android/settings/spoof/SpoofSettingsFragment$17;
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$22;
 
-    invoke-direct {v2, v3}, Lcom/android/settings/spoof/SpoofSettingsFragment$17;-><init>(Ljava/util/List;)V
+    invoke-direct {v1, v3}, Lcom/android/settings/spoof/SpoofSettingsFragment$22;-><init>(Ljava/util/List;)V
 
-    .line 938
-    invoke-virtual {v0, v1, v2}, Lmiuix/appcompat/app/AlertDialog$Builder;->setItems([Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+    .line 1032
+    invoke-virtual {v0, p0, v1}, Lmiuix/appcompat/app/AlertDialog$Builder;->setItems([Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
-    move-result-object v0
+    move-result-object p0
 
-    .line 943
-    const-string v1, "Close"
+    const-string v0, "Close"
 
-    const/4 v2, 0x0
+    const/4 v1, 0x0
 
-    invoke-virtual {v0, v1, v2}, Lmiuix/appcompat/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+    .line 1037
+    invoke-virtual {p0, v0, v1}, Lmiuix/appcompat/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
-    move-result-object v0
+    move-result-object p0
 
-    .line 944
-    invoke-virtual {v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
+    .line 1038
+    invoke-virtual {p0}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
 
-    .line 945
     return-void
 .end method
 
 .method private showEditCustomProfileDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
     .locals 11
 
-    .line 972
+    .line 1066
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object v8
 
-    .line 973
     if-nez v8, :cond_0
 
     return-void
 
-    .line 975
+    .line 1069
     :cond_0
     new-instance v0, Landroid/widget/LinearLayout;
 
     invoke-direct {v0, v8}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
 
-    .line 976
     const/4 v1, 0x1
 
+    .line 1070
     invoke-virtual {v0, v1}, Landroid/widget/LinearLayout;->setOrientation(I)V
 
-    .line 977
+    .line 1071
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getResources()Landroid/content/res/Resources;
 
     move-result-object v1
@@ -7026,18 +7091,18 @@
 
     const/high16 v2, 0x41900000    # 18.0f
 
-    mul-float v1, v1, v2
+    mul-float/2addr v1, v2
 
     float-to-int v1, v1
 
-    .line 978
+    .line 1072
     div-int/lit8 v2, v1, 0x2
 
     invoke-virtual {v0, v1, v2, v1, v2}, Landroid/widget/LinearLayout;->setPadding(IIII)V
 
-    .line 980
     if-eqz p1, :cond_1
 
+    .line 1074
     iget-object v1, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
 
     goto :goto_0
@@ -7052,7 +7117,7 @@
 
     move-result-object v2
 
-    .line 981
+    .line 1075
     const-string v1, "asus"
 
     if-eqz p1, :cond_2
@@ -7071,9 +7136,9 @@
 
     move-result-object v3
 
-    .line 982
     if-eqz p1, :cond_3
 
+    .line 1076
     iget-object v4, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->model:Ljava/lang/String;
 
     goto :goto_2
@@ -7088,9 +7153,9 @@
 
     move-result-object v4
 
-    .line 983
     if-eqz p1, :cond_4
 
+    .line 1077
     iget-object v1, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->brand:Ljava/lang/String;
 
     :cond_4
@@ -7100,9 +7165,9 @@
 
     move-result-object v5
 
-    .line 984
     if-eqz p1, :cond_5
 
+    .line 1078
     iget-object v1, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->device:Ljava/lang/String;
 
     goto :goto_3
@@ -7117,9 +7182,9 @@
 
     move-result-object v6
 
-    .line 985
     if-eqz p1, :cond_6
 
+    .line 1079
     iget-object v1, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->product:Ljava/lang/String;
 
     goto :goto_4
@@ -7134,14 +7199,14 @@
 
     move-result-object v7
 
-    .line 987
+    .line 1081
     new-instance v1, Lmiuix/appcompat/app/AlertDialog$Builder;
 
     invoke-direct {v1, v8}, Lmiuix/appcompat/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
 
-    .line 988
     if-eqz p1, :cond_7
 
+    .line 1082
     const-string v9, "Edit Profile"
 
     goto :goto_5
@@ -7154,41 +7219,169 @@
 
     move-result-object v1
 
-    .line 989
+    .line 1083
     invoke-virtual {v1, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->setView(Landroid/view/View;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
     move-result-object v10
 
-    new-instance v0, Lcom/android/settings/spoof/SpoofSettingsFragment$30;
+    new-instance v0, Lcom/android/settings/spoof/SpoofSettingsFragment$38;
 
     move-object v1, p0
 
     move-object v9, p1
 
-    invoke-direct/range {v0 .. v9}, Lcom/android/settings/spoof/SpoofSettingsFragment$30;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+    invoke-direct/range {v0 .. v9}, Lcom/android/settings/spoof/SpoofSettingsFragment$38;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
 
-    .line 990
-    const-string p1, "Save"
+    .line 1084
+    const-string p0, "Save"
 
-    invoke-virtual {v10, p1, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->setPositiveButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+    invoke-virtual {v10, p0, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->setPositiveButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+
+    move-result-object p0
+
+    new-instance p1, Lcom/android/settings/spoof/SpoofSettingsFragment$39;
+
+    invoke-direct {p1, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment$39;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+
+    .line 1104
+    const-string v0, "Cancel"
+
+    invoke-virtual {p0, v0, p1}, Lmiuix/appcompat/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+
+    move-result-object p0
+
+    .line 1107
+    invoke-virtual {p0}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
+
+    return-void
+.end method
+
+.method private showFetchedPixelDevicePicker(Landroid/content/Context;Landroid/content/Context;Landroid/os/Handler;Ljava/util/List;ZLjava/lang/String;)V
+    .locals 8
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Landroid/content/Context;",
+            "Landroid/content/Context;",
+            "Landroid/os/Handler;",
+            "Ljava/util/List<",
+            "Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;",
+            ">;Z",
+            "Ljava/lang/String;",
+            ")V"
+        }
+    .end annotation
+
+    .line 1367
+    invoke-interface {p4}, Ljava/util/List;->size()I
+
+    move-result v0
+
+    new-array v0, v0, [Ljava/lang/CharSequence;
+
+    const/4 v1, 0x0
+
+    .line 1368
+    :goto_0
+    invoke-interface {p4}, Ljava/util/List;->size()I
+
+    move-result v2
+
+    if-ge v1, v2, :cond_0
+
+    .line 1369
+    invoke-interface {p4, v1}, Ljava/util/List;->get(I)Ljava/lang/Object;
+
+    move-result-object v2
+
+    check-cast v2, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+    .line 1370
+    iget-object v3, v2, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->model:Ljava/lang/String;
+
+    iget-object v2, v2, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->codename:Ljava/lang/String;
+
+    new-instance v4, Ljava/lang/StringBuilder;
+
+    invoke-direct {v4}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v4, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v3, " ("
+
+    invoke-virtual {v4, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v4, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v2, ")"
+
+    invoke-virtual {v4, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v2
+
+    aput-object v2, v0, v1
+
+    add-int/lit8 v1, v1, 0x1
+
+    goto :goto_0
+
+    :cond_0
+    if-eqz p5, :cond_1
+
+    .line 1373
+    const-string v1, "Select Pixel Device (Canary)"
+
+    goto :goto_1
+
+    :cond_1
+    const-string v1, "Select Pixel Device (Beta)"
+
+    .line 1374
+    :goto_1
+    new-instance v2, Lmiuix/appcompat/app/AlertDialog$Builder;
+
+    invoke-direct {v2, p1}, Lmiuix/appcompat/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
+
+    .line 1375
+    invoke-virtual {v2, v1}, Lmiuix/appcompat/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
     move-result-object p1
 
-    new-instance v0, Lcom/android/settings/spoof/SpoofSettingsFragment$31;
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$5;
 
-    invoke-direct {v0, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$31;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    move-object v2, p0
 
-    .line 1010
-    const-string v1, "Cancel"
+    move-object v4, p2
 
-    invoke-virtual {p1, v1, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+    move-object v5, p3
 
-    move-result-object p1
+    move-object v3, p4
 
-    .line 1013
-    invoke-virtual {p1}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
+    move v6, p5
 
-    .line 1014
+    move-object v7, p6
+
+    invoke-direct/range {v1 .. v7}, Lcom/android/settings/spoof/SpoofSettingsFragment$5;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/util/List;Landroid/content/Context;Landroid/os/Handler;ZLjava/lang/String;)V
+
+    .line 1376
+    invoke-virtual {p1, v0, v1}, Lmiuix/appcompat/app/AlertDialog$Builder;->setItems([Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+
+    move-result-object p0
+
+    const-string p1, "Cancel"
+
+    const/4 p2, 0x0
+
+    .line 1381
+    invoke-virtual {p0, p1, p2}, Lmiuix/appcompat/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+
+    move-result-object p0
+
+    .line 1382
+    invoke-virtual {p0}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
+
     return-void
 .end method
 
@@ -7206,64 +7399,62 @@
         }
     .end annotation
 
-    .line 858
+    .line 952
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 859
     if-nez v0, :cond_0
 
     return-void
 
-    .line 861
+    .line 955
     :cond_0
     new-instance v1, Ljava/util/ArrayList;
 
     invoke-direct {v1}, Ljava/util/ArrayList;-><init>()V
 
-    .line 862
+    .line 956
     new-instance v2, Ljava/util/ArrayList;
 
     invoke-direct {v2}, Ljava/util/ArrayList;-><init>()V
 
-    .line 864
+    .line 958
     sget-object v3, Lcom/android/settings/spoof/SpoofSettingsFragment;->PRESETS:[[Ljava/lang/String;
 
     array-length v4, v3
 
     const/4 v5, 0x0
 
-    const/4 v6, 0x0
+    move v6, v5
 
     :goto_0
     if-ge v6, v4, :cond_1
 
     aget-object v7, v3, v6
 
-    .line 865
     const/4 v8, 0x1
 
+    .line 959
     aget-object v8, v7, v8
 
     invoke-interface {v1, v8}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 866
+    .line 960
     aget-object v8, v7, v5
 
-    .line 867
-    new-instance v9, Lcom/android/settings/spoof/SpoofSettingsFragment$10;
+    .line 961
+    new-instance v9, Lcom/android/settings/spoof/SpoofSettingsFragment$13;
 
-    invoke-direct {v9, p0, v8, p1, v7}, Lcom/android/settings/spoof/SpoofSettingsFragment$10;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;[Ljava/lang/String;)V
+    invoke-direct {v9, p0, v8, p1, v7}, Lcom/android/settings/spoof/SpoofSettingsFragment$13;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;[Ljava/lang/String;)V
 
     invoke-interface {v2, v9}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 864
     add-int/lit8 v6, v6, 0x1
 
     goto :goto_0
 
-    .line 882
+    .line 976
     :cond_1
     invoke-interface {p2}, Ljava/util/List;->iterator()Ljava/util/Iterator;
 
@@ -7282,129 +7473,113 @@
 
     check-cast v3, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    .line 883
+    .line 977
     iget-object v4, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
 
     iget-object v6, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->model:Ljava/lang/String;
 
     new-instance v7, Ljava/lang/StringBuilder;
 
-    invoke-direct {v7}, Ljava/lang/StringBuilder;-><init>()V
-
     const-string v8, "Custom: "
 
-    invoke-virtual {v7, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v7
+    invoke-direct {v7, v8}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
     invoke-virtual {v7, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v4
+    const-string v4, " ("
 
-    const-string v7, " ("
+    invoke-virtual {v7, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v4, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v7, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v4
+    const-string v4, ")"
 
-    invoke-virtual {v4, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v7, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v4
-
-    const-string v6, ")"
-
-    invoke-virtual {v4, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v4
-
-    invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v7}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v4
 
     invoke-interface {v1, v4}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 884
-    new-instance v4, Lcom/android/settings/spoof/SpoofSettingsFragment$11;
+    .line 978
+    new-instance v4, Lcom/android/settings/spoof/SpoofSettingsFragment$14;
 
-    invoke-direct {v4, p0, p1, v3}, Lcom/android/settings/spoof/SpoofSettingsFragment$11;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+    invoke-direct {v4, p0, p1, v3}, Lcom/android/settings/spoof/SpoofSettingsFragment$14;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
 
     invoke-interface {v2, v4}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 888
     goto :goto_1
 
-    .line 890
+    .line 984
     :cond_2
     const-string p2, "Create new custom profile..."
 
     invoke-interface {v1, p2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 891
-    new-instance p2, Lcom/android/settings/spoof/SpoofSettingsFragment$12;
+    .line 985
+    new-instance p2, Lcom/android/settings/spoof/SpoofSettingsFragment$15;
 
-    invoke-direct {p2, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$12;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {p2, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$15;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-interface {v2, p2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 895
-    new-array p2, v5, [Ljava/lang/CharSequence;
+    .line 989
+    new-array p0, v5, [Ljava/lang/CharSequence;
 
-    invoke-interface {v1, p2}, Ljava/util/List;->toArray([Ljava/lang/Object;)[Ljava/lang/Object;
+    invoke-interface {v1, p0}, Ljava/util/List;->toArray([Ljava/lang/Object;)[Ljava/lang/Object;
+
+    move-result-object p0
+
+    check-cast p0, [Ljava/lang/CharSequence;
+
+    .line 991
+    new-instance p2, Lmiuix/appcompat/app/AlertDialog$Builder;
+
+    invoke-direct {p2, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
+
+    iget-object v1, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->label:Ljava/lang/String;
+
+    .line 992
+    invoke-virtual {p2, v1}, Lmiuix/appcompat/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
     move-result-object p2
 
-    check-cast p2, [Ljava/lang/CharSequence;
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$16;
 
-    .line 897
-    new-instance v1, Lmiuix/appcompat/app/AlertDialog$Builder;
+    invoke-direct {v1, v2, v0, p1, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment$16;-><init>(Ljava/util/List;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Ljava/lang/Runnable;)V
 
-    invoke-direct {v1, v0}, Lmiuix/appcompat/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
+    .line 993
+    invoke-virtual {p2, p0, v1}, Lmiuix/appcompat/app/AlertDialog$Builder;->setItems([Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
-    iget-object v3, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->label:Ljava/lang/String;
+    move-result-object p0
 
-    .line 898
-    invoke-virtual {v1, v3}, Lmiuix/appcompat/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Lmiuix/appcompat/app/AlertDialog$Builder;
+    const-string p1, "Cancel"
 
-    move-result-object v1
+    const/4 p2, 0x0
 
-    new-instance v3, Lcom/android/settings/spoof/SpoofSettingsFragment$13;
+    .line 1000
+    invoke-virtual {p0, p1, p2}, Lmiuix/appcompat/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
 
-    invoke-direct {v3, v2, v0, p1, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment$13;-><init>(Ljava/util/List;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Ljava/lang/Runnable;)V
+    move-result-object p0
 
-    .line 899
-    invoke-virtual {v1, p2, v3}, Lmiuix/appcompat/app/AlertDialog$Builder;->setItems([Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+    .line 1001
+    invoke-virtual {p0}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
 
-    move-result-object p1
-
-    .line 906
-    const-string p2, "Cancel"
-
-    const/4 p3, 0x0
-
-    invoke-virtual {p1, p2, p3}, Lmiuix/appcompat/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
-
-    move-result-object p1
-
-    .line 907
-    invoke-virtual {p1}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
-
-    .line 908
     return-void
 .end method
 
 .method private syncPreferenceStates()V
     .locals 3
 
-    .line 310
+    .line 360
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mMasterPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
     const/4 v1, 0x1
 
     if-eqz v0, :cond_0
 
-    .line 311
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mMasterPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
+    .line 361
     const-string v2, "persist.sys.spoof.master"
 
     invoke-static {v2, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
@@ -7413,15 +7588,13 @@
 
     invoke-virtual {v0, v2}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
 
-    .line 313
+    .line 363
     :cond_0
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mGmsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
     if-eqz v0, :cond_1
 
-    .line 314
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mGmsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
+    .line 364
     const-string v2, "persist.sys.spoof.pif_gms"
 
     invoke-static {v2, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
@@ -7430,15 +7603,13 @@
 
     invoke-virtual {v0, v2}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
 
-    .line 316
+    .line 366
     :cond_1
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mVendingPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
     if-eqz v0, :cond_2
 
-    .line 317
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mVendingPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
+    .line 367
     const-string v2, "persist.sys.spoof.pif_vending"
 
     invoke-static {v2, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
@@ -7447,15 +7618,13 @@
 
     invoke-virtual {v0, v2}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
 
-    .line 319
+    .line 369
     :cond_2
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mPhotosPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
     if-eqz v0, :cond_3
 
-    .line 320
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mPhotosPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
+    .line 370
     const-string v2, "persist.sys.spoof.photos"
 
     invoke-static {v2, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
@@ -7464,61 +7633,134 @@
 
     invoke-virtual {v0, v2}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
 
-    .line 322
+    .line 372
     :cond_3
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSecureWindowPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
     if-eqz v0, :cond_4
 
-    .line 323
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSecureWindowPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
+    .line 373
     const-string v2, "persist.sys.spoof.disable_secure_window"
 
     invoke-static {v2, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
 
-    move-result v1
+    move-result v2
 
-    invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
+    invoke-virtual {v0, v2}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
 
-    .line 325
+    .line 375
     :cond_4
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSpoofSdkPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
+    if-eqz v0, :cond_5
+
+    .line 376
+    const-string v2, "persist.sys.spoof.spoof_sdk"
+
+    invoke-static {v2, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
+
+    move-result v2
+
+    invoke-virtual {v0, v2}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
+
+    .line 378
+    :cond_5
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mTeeAllAppsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
+    if-eqz p0, :cond_6
+
+    .line 379
+    const-string v0, "persist.sys.spoof.tee_all_apps"
+
+    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
+
+    move-result v0
+
+    invoke-virtual {p0, v0}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
+
+    :cond_6
+    return-void
+.end method
+
+.method private triggerTeesimSync()V
+    .locals 2
+
+    .line 1158
+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+
+    move-result-wide v0
+
+    invoke-static {v0, v1}, Ljava/lang/String;->valueOf(J)Ljava/lang/String;
+
+    move-result-object v0
+
+    .line 1159
+    const-string v1, "persist.sys.spoof.sync_seq"
+
+    invoke-static {v1, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1161
+    :try_start_0
+    const-string v1, ".spoof_sync"
+
+    invoke-direct {p0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getSettingsDataFile(Ljava/lang/String;)Ljava/io/File;
+
+    move-result-object p0
+
+    if-eqz p0, :cond_0
+
+    .line 1162
+    invoke-static {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 1165
+    :catchall_0
+    :cond_0
+    :try_start_1
+    new-instance p0, Ljava/io/File;
+
+    const-string v1, "/data/system/.spoof_sync"
+
+    invoke-direct {p0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    invoke-static {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_1
+
+    :catchall_1
     return-void
 .end method
 
 .method private updateSummaries()V
     .locals 4
 
-    .line 335
+    .line 391
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSelectPifPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
     if-eqz v0, :cond_0
 
-    .line 336
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSelectPifPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
-
+    .line 392
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->loadPifValueString()Ljava/lang/String;
 
     move-result-object v1
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/ValuePreference;->setValue(Ljava/lang/String;)V
 
-    .line 338
+    .line 394
     :cond_0
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSelectKeyboxPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
     if-eqz v0, :cond_1
 
-    .line 339
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSelectKeyboxPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
-
+    .line 395
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->loadKeyboxValueString()Ljava/lang/String;
 
     move-result-object v1
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/ValuePreference;->setValue(Ljava/lang/String;)V
 
-    .line 341
+    .line 397
     :cond_1
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageAppsPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
@@ -7526,12 +7768,12 @@
 
     if-eqz v0, :cond_3
 
-    .line 342
+    .line 398
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getConfiguredAppCount()I
 
     move-result v0
 
-    .line 343
+    .line 399
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageAppsPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
     if-nez v0, :cond_2
@@ -7547,28 +7789,24 @@
 
     invoke-virtual {v3, v0}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 
-    move-result-object v0
+    const-string v0, " apps configured"
 
-    const-string v3, " apps configured"
+    invoke-virtual {v3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v0
 
     :goto_0
     invoke-virtual {v2, v0}, Lcom/android/settingslib/miuisettings/preference/ValuePreference;->setValue(Ljava/lang/String;)V
 
-    .line 345
+    .line 401
     :cond_3
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageProfilesPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
     if-eqz v0, :cond_5
 
-    .line 346
+    .line 402
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->loadCustomProfiles()Ljava/util/List;
 
     move-result-object v0
@@ -7577,8 +7815,8 @@
 
     move-result v0
 
-    .line 347
-    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageProfilesPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
+    .line 403
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageProfilesPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
     if-nez v0, :cond_4
 
@@ -7591,38 +7829,98 @@
 
     invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 
-    move-result-object v0
+    const-string v0, " saved"
 
-    const-string v1, " saved"
+    invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v1
 
     :goto_1
-    invoke-virtual {v2, v1}, Lcom/android/settingslib/miuisettings/preference/ValuePreference;->setValue(Ljava/lang/String;)V
+    invoke-virtual {p0, v1}, Lcom/android/settingslib/miuisettings/preference/ValuePreference;->setValue(Ljava/lang/String;)V
 
-    .line 349
     :cond_5
+    return-void
+.end method
+
+.method private writeAppSpoofFile(Lorg/json/JSONObject;)V
+    .locals 2
+
+    .line 1171
+    :try_start_0
+    const-string v0, "app_spoof.json"
+
+    invoke-direct {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getSettingsDataFile(Ljava/lang/String;)Ljava/io/File;
+
+    move-result-object p0
+
+    .line 1172
+    new-instance v0, Ljava/io/File;
+
+    const-string v1, "/data/system/app_spoof.json"
+
+    invoke-direct {v0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    if-eqz p1, :cond_2
+
+    .line 1173
+    invoke-virtual {p1}, Lorg/json/JSONObject;->length()I
+
+    move-result v1
+
+    if-nez v1, :cond_0
+
+    goto :goto_0
+
+    :cond_0
+    const/4 v1, 0x2
+
+    .line 1177
+    invoke-virtual {p1, v1}, Lorg/json/JSONObject;->toString(I)Ljava/lang/String;
+
+    move-result-object p1
+
+    if-eqz p0, :cond_1
+
+    .line 1178
+    invoke-static {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 1179
+    :cond_1
+    invoke-static {v0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
+
+    return-void
+
+    :cond_2
+    :goto_0
+    if-eqz p0, :cond_3
+
+    .line 1174
+    invoke-virtual {p0}, Ljava/io/File;->delete()Z
+
+    .line 1175
+    :cond_3
+    invoke-virtual {v0}, Ljava/io/File;->delete()Z
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    :catchall_0
     return-void
 .end method
 
 .method private static writeStringToFile(Ljava/io/File;Ljava/lang/String;)V
     .locals 2
 
-    .line 1443
+    .line 2010
     :try_start_0
     invoke-virtual {p0}, Ljava/io/File;->getParentFile()Ljava/io/File;
 
     move-result-object v0
 
-    .line 1444
     if-eqz v0, :cond_0
 
+    .line 2011
     invoke-virtual {v0}, Ljava/io/File;->exists()Z
 
     move-result v1
@@ -7631,7 +7929,7 @@
 
     invoke-virtual {v0}, Ljava/io/File;->mkdirs()Z
 
-    .line 1445
+    .line 2012
     :cond_0
     new-instance v0, Ljava/io/FileWriter;
 
@@ -7639,31 +7937,31 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_2
 
-    .line 1446
+    .line 2013
     :try_start_1
     invoke-virtual {v0, p1}, Ljava/io/FileWriter;->write(Ljava/lang/String;)V
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 1447
+    .line 2014
     :try_start_2
     invoke-virtual {v0}, Ljava/io/FileWriter;->close()V
 
-    .line 1448
     const/4 p1, 0x1
 
     const/4 v0, 0x0
 
+    .line 2015
     invoke-virtual {p0, p1, v0}, Ljava/io/File;->setReadable(ZZ)Z
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_2
 
-    goto :goto_1
+    return-void
 
-    .line 1445
     :catchall_0
     move-exception p0
 
+    .line 2012
     :try_start_3
     invoke-virtual {v0}, Ljava/io/FileWriter;->close()V
     :try_end_3
@@ -7675,86 +7973,2781 @@
     move-exception p1
 
     :try_start_4
-    invoke-static {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$0;->m(Ljava/lang/Throwable;Ljava/lang/Throwable;)V
+    invoke-virtual {p0, p1}, Ljava/lang/Throwable;->addSuppressed(Ljava/lang/Throwable;)V
 
     :goto_0
     throw p0
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_2
 
-    .line 1449
     :catchall_2
-    move-exception p0
-
-    :goto_1
-    nop
-
-    .line 1450
     return-void
 .end method
 
 
 # virtual methods
 .method public getMetricsCategory()I
-    .locals 1
+    .locals 0
 
-    .line 144
+    const/4 p0, 0x0
+
+    return p0
+.end method
+
+.method synthetic lambda$applySelectedFetchedDevice$35$com-android-settings-spoof-SpoofSettingsFragment(Lorg/json/JSONObject;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;Landroid/content/Context;Ljava/lang/String;)V
+    .locals 4
+
+    .line 1474
+    const-string v0, ""
+
+    .line 0
+    const-string v1, "Applied "
+
+    .line 1474
+    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mFetchPifPref:Landroidx/preference/Preference;
+
+    const/4 v3, 0x1
+
+    if-eqz v2, :cond_0
+
+    .line 1475
+    invoke-virtual {v2, v3}, Landroidx/preference/Preference;->setEnabled(Z)V
+
+    :cond_0
+    if-eqz p1, :cond_1
+
+    const/4 p4, 0x2
+
+    .line 1479
+    :try_start_0
+    invoke-virtual {p1, p4}, Lorg/json/JSONObject;->toString(I)Ljava/lang/String;
+
+    move-result-object p4
+
+    invoke-direct {p0, p4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->savePifContent(Ljava/lang/String;)V
+
+    .line 1480
+    const-string p0, "ID"
+
+    invoke-virtual {p1, p0, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p0
+
+    .line 1481
+    const-string p4, "SECURITY_PATCH"
+
+    invoke-virtual {p1, p4, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p4
+
+    .line 1482
+    const-string v0, "MODEL"
+
+    iget-object p2, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->model:Ljava/lang/String;
+
+    invoke-virtual {p1, v0, p2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p1
+
+    .line 1483
+    new-instance p2, Ljava/lang/StringBuilder;
+
+    invoke-direct {p2, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, " ("
+
+    invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p2, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p0, " / "
+
+    invoke-virtual {p2, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p2, p4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p0, ")"
+
+    invoke-virtual {p2, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-static {p3, p0, v3}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    return-void
+
+    :catchall_0
+    move-exception p0
+
+    .line 1485
+    invoke-virtual {p0}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
+
+    move-result-object p0
+
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    const-string p2, "Save failed: "
+
+    invoke-direct {p1, p2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-static {p3, p0, v3}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
+
+    return-void
+
+    .line 1488
+    :cond_1
+    new-instance p0, Ljava/lang/StringBuilder;
+
+    const-string p1, "Fetch failed: "
+
+    invoke-direct {p0, p1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p0, p4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-static {p3, p0, v3}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
+
+    return-void
+.end method
+
+.method synthetic lambda$applySelectedFetchedDevice$36$com-android-settings-spoof-SpoofSettingsFragment(ZLjava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;Landroid/os/Handler;Landroid/content/Context;)V
+    .locals 14
+
+    .line 0
+    move-object/from16 v0, p2
+
+    move-object/from16 v3, p3
+
+    .line 1397
+    const-string v1, ""
+
+    .line 0
+    const-string v2, "Unable to query Canary build for "
+
+    const-string v4, "Unable to read OTA metadata header for "
+
+    const-string v5, "https://content-flashstation-pa.googleapis.com/v1/builds?product="
+
+    .line 1400
+    const-string v6, "DEVICE"
+
+    const-string v7, "SECURITY_PATCH"
+
+    const-string v8, "MODEL"
+
+    const-string v9, "FINGERPRINT"
+
+    const/4 v10, 0x0
+
+    if-eqz p1, :cond_8
+
+    if-eqz v0, :cond_8
+
+    .line 1401
+    :try_start_0
+    iget-object v4, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->codename:Ljava/lang/String;
+
+    new-instance v11, Ljava/lang/StringBuilder;
+
+    invoke-direct {v11, v5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v11, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v4, "_beta&key="
+
+    invoke-virtual {v11, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v11, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v11}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    const-string v4, "https://flash.android.com/"
+
+    invoke-static {v0, v10, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->httpGetText(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_7
+
+    .line 1405
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v4
+
+    if-nez v4, :cond_7
+
+    .line 1408
+    new-instance v2, Lorg/json/JSONObject;
+
+    invoke-direct {v2, v0}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+
+    .line 1409
+    const-string v0, "flashstationBuild"
+
+    invoke-virtual {v2, v0}, Lorg/json/JSONObject;->optJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
+
+    move-result-object v0
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 1411
+    const-string v2, "previewMetadata"
+
+    if-eqz v0, :cond_2
+
+    .line 1412
+    :try_start_1
+    invoke-virtual {v0}, Lorg/json/JSONArray;->length()I
+
+    move-result v4
+
+    add-int/lit8 v4, v4, -0x1
+
+    :goto_0
+    if-ltz v4, :cond_2
+
+    .line 1413
+    invoke-virtual {v0, v4}, Lorg/json/JSONArray;->optJSONObject(I)Lorg/json/JSONObject;
+
+    move-result-object v5
+
+    if-nez v5, :cond_0
+
+    goto :goto_1
+
+    .line 1415
+    :cond_0
+    invoke-virtual {v5, v2}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
+
+    move-result-object v11
+
+    if-eqz v11, :cond_1
+
+    .line 1416
+    const-string v12, "canary"
+
+    const/4 v13, 0x0
+
+    invoke-virtual {v11, v12, v13}, Lorg/json/JSONObject;->optBoolean(Ljava/lang/String;Z)Z
+
+    move-result v11
+
+    if-eqz v11, :cond_1
+
+    goto :goto_2
+
+    :cond_1
+    :goto_1
+    add-int/lit8 v4, v4, -0x1
+
+    goto :goto_0
+
+    :cond_2
+    move-object v5, v10
+
+    :goto_2
+    if-eqz v5, :cond_6
+
+    .line 1425
+    const-string v0, "releaseCandidateName"
+
+    invoke-virtual {v5, v0, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    .line 1426
+    const-string v4, "buildId"
+
+    invoke-virtual {v5, v4, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v4
+
+    .line 1427
+    invoke-virtual {v5, v2}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
+
+    move-result-object v2
+
+    if-eqz v2, :cond_3
+
+    .line 1428
+    const-string v5, "id"
+
+    invoke-virtual {v2, v5, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    :cond_3
+    invoke-static {v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->parseCanaryPatchFromMetaId(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    .line 1429
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v2
+
+    if-nez v2, :cond_5
+
+    invoke-virtual {v4}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v2
+
+    if-nez v2, :cond_5
+
+    .line 1433
+    iget-object v2, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->codename:Ljava/lang/String;
+
+    iget-object v5, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->codename:Ljava/lang/String;
+
+    new-instance v11, Ljava/lang/StringBuilder;
+
+    invoke-direct {v11}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string v12, "google/"
+
+    invoke-virtual {v11, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v11, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v2, "_beta/"
+
+    invoke-virtual {v11, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v11, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v2, ":CANARY/"
+
+    invoke-virtual {v11, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v11, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v0, "/"
+
+    invoke-virtual {v11, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v11, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v0, ":user/release-keys"
+
+    invoke-virtual {v11, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v11}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    .line 1435
+    new-instance v2, Lorg/json/JSONObject;
+
+    invoke-direct {v2}, Lorg/json/JSONObject;-><init>()V
+
+    .line 1436
+    invoke-virtual {v2, v9, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 1437
+    iget-object v0, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->model:Ljava/lang/String;
+
+    invoke-virtual {v2, v8, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 1438
+    iget-object v0, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->codename:Ljava/lang/String;
+
+    invoke-virtual {v2, v6, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 1439
+    const-string v0, "PRODUCT"
+
+    iget-object v4, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->codename:Ljava/lang/String;
+
+    new-instance v5, Ljava/lang/StringBuilder;
+
+    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v4, "_beta"
+
+    invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v4
+
+    invoke-virtual {v2, v0, v4}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    if-eqz v1, :cond_4
+
+    .line 1440
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v0
+
+    if-nez v0, :cond_4
+
+    .line 1441
+    invoke-virtual {v2, v7, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 1443
+    :cond_4
+    invoke-direct {p0, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->enrichPifJson(Lorg/json/JSONObject;)Lorg/json/JSONObject;
+
+    move-result-object v0
+
+    goto/16 :goto_3
+
+    .line 1430
+    :cond_5
+    new-instance v0, Ljava/lang/Exception;
+
+    const-string v1, "Incomplete Canary build metadata"
+
+    invoke-direct {v0, v1}, Ljava/lang/Exception;-><init>(Ljava/lang/String;)V
+
+    throw v0
+
+    .line 1423
+    :cond_6
+    new-instance v0, Ljava/lang/Exception;
+
+    iget-object v1, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->model:Ljava/lang/String;
+
+    new-instance v2, Ljava/lang/StringBuilder;
+
+    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string v4, "No Canary build available for "
+
+    invoke-virtual {v2, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v2, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-direct {v0, v1}, Ljava/lang/Exception;-><init>(Ljava/lang/String;)V
+
+    throw v0
+
+    .line 1406
+    :cond_7
+    new-instance v0, Ljava/lang/Exception;
+
+    iget-object v1, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->codename:Ljava/lang/String;
+
+    new-instance v4, Ljava/lang/StringBuilder;
+
+    invoke-direct {v4, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v4, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-direct {v0, v1}, Ljava/lang/Exception;-><init>(Ljava/lang/String;)V
+
+    throw v0
+
+    .line 1445
+    :cond_8
+    iget-object v0, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->betaOtaUrl:Ljava/lang/String;
+
+    const-string v1, "bytes=0-16383"
+
+    invoke-static {v0, v1, v10}, Lcom/android/settings/spoof/SpoofSettingsFragment;->httpGetText(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_c
+
+    .line 1446
+    const-string v1, "post-build="
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_c
+
+    .line 1449
+    const-string v1, "post-build"
+
+    invoke-static {v0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->extractOtaField(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    .line 1450
+    const-string v2, "post-security-patch-level"
+
+    invoke-static {v0, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->extractOtaField(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v2
+
+    .line 1451
+    const-string v4, "pre-device"
+
+    invoke-static {v0, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->extractOtaField(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    if-eqz v1, :cond_b
+
+    .line 1452
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v4
+
+    if-nez v4, :cond_b
+
+    .line 1456
+    new-instance v4, Lorg/json/JSONObject;
+
+    invoke-direct {v4}, Lorg/json/JSONObject;-><init>()V
+
+    .line 1457
+    invoke-virtual {v4, v9, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 1458
+    iget-object v1, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->model:Ljava/lang/String;
+
+    invoke-virtual {v4, v8, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    if-eqz v2, :cond_9
+
+    .line 1459
+    invoke-virtual {v2}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v1
+
+    if-nez v1, :cond_9
+
+    .line 1460
+    invoke-virtual {v4, v7, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    :cond_9
+    if-eqz v0, :cond_a
+
+    .line 1462
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v1
+
+    if-nez v1, :cond_a
+
+    .line 1463
+    invoke-virtual {v4, v6, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 1465
+    :cond_a
+    invoke-direct {p0, v4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->enrichPifJson(Lorg/json/JSONObject;)Lorg/json/JSONObject;
+
+    move-result-object v0
+
+    :goto_3
+    move-object v2, v0
+
+    move-object v5, v10
+
+    goto :goto_5
+
+    .line 1453
+    :cond_b
+    new-instance v0, Ljava/lang/Exception;
+
+    const-string v1, "Missing post-build fingerprint in OTA metadata"
+
+    invoke-direct {v0, v1}, Ljava/lang/Exception;-><init>(Ljava/lang/String;)V
+
+    throw v0
+
+    .line 1447
+    :cond_c
+    new-instance v0, Ljava/lang/Exception;
+
+    iget-object v1, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->model:Ljava/lang/String;
+
+    new-instance v2, Ljava/lang/StringBuilder;
+
+    invoke-direct {v2, v4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v2, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-direct {v0, v1}, Ljava/lang/Exception;-><init>(Ljava/lang/String;)V
+
+    throw v0
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
+
+    :catchall_0
+    move-exception v0
+
+    .line 1468
+    invoke-virtual {v0}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
+
+    move-result-object v1
+
+    if-eqz v1, :cond_d
+
+    invoke-virtual {v0}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
+
+    move-result-object v0
+
+    goto :goto_4
+
+    :cond_d
+    invoke-virtual {v0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
+
+    move-result-object v0
+
+    :goto_4
+    move-object v5, v0
+
+    move-object v2, v10
+
+    .line 1473
+    :goto_5
+    new-instance v0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;
+
+    move-object v1, p0
+
+    move-object/from16 v4, p5
+
+    invoke-direct/range {v0 .. v5}, Lcom/android/settings/spoof/SpoofSettingsFragment$18;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lorg/json/JSONObject;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;Landroid/content/Context;Ljava/lang/String;)V
+
+    move-object/from16 p0, p4
+
+    invoke-virtual {p0, v0}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+
+    return-void
+.end method
+
+.method synthetic lambda$fetchLatestPixelBetaPif$31$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/Context;Landroid/content/Context;Landroid/os/Handler;Ljava/util/List;Ljava/lang/String;Landroid/content/DialogInterface;I)V
+    .locals 7
+
+    .line 0
+    if-nez p7, :cond_0
+
+    const/4 p6, 0x1
+
+    goto :goto_0
+
+    :cond_0
+    const/4 p6, 0x0
+
+    :goto_0
+    move-object v0, p0
+
+    move-object v1, p1
+
+    move-object v2, p2
+
+    move-object v3, p3
+
+    move-object v4, p4
+
+    move-object v6, p5
+
+    move v5, p6
+
+    .line 1349
+    invoke-direct/range {v0 .. v6}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showFetchedPixelDevicePicker(Landroid/content/Context;Landroid/content/Context;Landroid/os/Handler;Ljava/util/List;ZLjava/lang/String;)V
+
+    return-void
+.end method
+
+.method synthetic lambda$fetchLatestPixelBetaPif$32$com-android-settings-spoof-SpoofSettingsFragment(Ljava/lang/String;Ljava/util/List;Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Landroid/os/Handler;)V
+    .locals 4
+
+    .line 1330
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mFetchPifPref:Landroidx/preference/Preference;
+
+    const/4 v1, 0x1
+
+    if-eqz v0, :cond_0
+
+    .line 1331
+    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setEnabled(Z)V
+
+    :cond_0
+    if-nez p1, :cond_6
+
+    .line 1333
+    invoke-interface {p2}, Ljava/util/List;->isEmpty()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_1
+
+    goto/16 :goto_2
+
+    .line 1337
+    :cond_1
+    invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
+
+    move-result-object p1
+
+    if-nez p1, :cond_2
+
+    return-void
+
+    :cond_2
+    if-eqz p4, :cond_5
+
+    if-eqz p5, :cond_5
+
+    .line 1340
+    invoke-virtual {p5}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v0
+
+    if-nez v0, :cond_5
+
+    if-eqz p6, :cond_3
+
+    .line 1342
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    const-string v2, " \u2022 Patch "
+
+    invoke-direct {v0, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v0, p6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p6
+
+    goto :goto_0
+
+    :cond_3
+    const-string p6, ""
+
+    :goto_0
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    const-string v2, "Android Canary (Recommended)\n"
+
+    invoke-direct {v0, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v0, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0, p6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p5
+
+    if-eqz p7, :cond_4
+
+    goto :goto_1
+
+    .line 1343
+    :cond_4
+    const-string p7, "Latest Beta OTA"
+
+    :goto_1
+    new-instance p6, Ljava/lang/StringBuilder;
+
+    const-string v0, "Android Beta (QPR)\n"
+
+    invoke-direct {p6, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p6, p7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p6}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p6
+
+    const/4 p7, 0x2
+
+    .line 1344
+    new-array p7, p7, [Ljava/lang/CharSequence;
+
     const/4 v0, 0x0
 
-    return v0
+    aput-object p5, p7, v0
+
+    aput-object p6, p7, v1
+
+    .line 1345
+    new-instance p5, Lmiuix/appcompat/app/AlertDialog$Builder;
+
+    invoke-direct {p5, p1}, Lmiuix/appcompat/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
+
+    const-string p6, "Select Release Channel"
+
+    .line 1346
+    invoke-virtual {p5, p6}, Lmiuix/appcompat/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Lmiuix/appcompat/app/AlertDialog$Builder;
+
+    move-result-object v0
+
+    move-object p5, p2
+
+    move-object p2, p1
+
+    move-object p1, p0
+
+    new-instance p0, Lcom/android/settings/spoof/SpoofSettingsFragment$19;
+
+    move-object p6, p4
+
+    move-object p4, p8
+
+    invoke-direct/range {p0 .. p6}, Lcom/android/settings/spoof/SpoofSettingsFragment$19;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;Landroid/content/Context;Landroid/os/Handler;Ljava/util/List;Ljava/lang/String;)V
+
+    .line 1347
+    invoke-virtual {v0, p7, p0}, Lmiuix/appcompat/app/AlertDialog$Builder;->setItems([Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+
+    move-result-object p0
+
+    const-string p1, "Cancel"
+
+    const/4 p2, 0x0
+
+    .line 1351
+    invoke-virtual {p0, p1, p2}, Lmiuix/appcompat/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Lmiuix/appcompat/app/AlertDialog$Builder;
+
+    move-result-object p0
+
+    .line 1352
+    invoke-virtual {p0}, Lmiuix/appcompat/app/AlertDialog$Builder;->show()Lmiuix/appcompat/app/AlertDialog;
+
+    return-void
+
+    :cond_5
+    move-object p5, p1
+
+    move-object p1, p0
+
+    move-object p0, p5
+
+    move-object p5, p2
+
+    move-object p2, p3
+
+    move-object p3, p8
+
+    move-object p4, p5
+
+    const/4 p5, 0x0
+
+    const/4 p6, 0x0
+
+    move-object v3, p1
+
+    move-object p1, p0
+
+    move-object p0, v3
+
+    .line 1354
+    invoke-direct/range {p0 .. p6}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showFetchedPixelDevicePicker(Landroid/content/Context;Landroid/content/Context;Landroid/os/Handler;Ljava/util/List;ZLjava/lang/String;)V
+
+    return-void
+
+    :cond_6
+    :goto_2
+    move-object p2, p3
+
+    if-eqz p1, :cond_7
+
+    goto :goto_3
+
+    .line 1334
+    :cond_7
+    const-string p1, "No devices"
+
+    :goto_3
+    new-instance p0, Ljava/lang/StringBuilder;
+
+    const-string p3, "Fetch failed: "
+
+    invoke-direct {p0, p3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-static {p2, p0, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
+
+    return-void
+.end method
+
+.method synthetic lambda$fetchLatestPixelBetaPif$33$com-android-settings-spoof-SpoofSettingsFragment(Landroid/os/Handler;Landroid/content/Context;)V
+    .locals 19
+
+    .line 1212
+    const-string v0, ""
+
+    .line 1213
+    new-instance v4, Ljava/util/ArrayList;
+
+    invoke-direct {v4}, Ljava/util/ArrayList;-><init>()V
+
+    const/4 v1, 0x0
+
+    .line 1221
+    :try_start_0
+    const-string v2, "https://developer.android.com/about/versions"
+
+    invoke-static {v2, v1, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->httpGetText(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v2
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_b
+
+    const/16 v3, 0xf
+
+    const/4 v5, 0x0
+
+    const/4 v6, 0x1
+
+    if-eqz v2, :cond_2
+
+    .line 1224
+    :try_start_1
+    const-string v7, "/about/versions/(\\d+)"
+
+    invoke-static {v7}, Ljava/util/regex/Pattern;->compile(Ljava/lang/String;)Ljava/util/regex/Pattern;
+
+    move-result-object v7
+
+    invoke-virtual {v7, v2}, Ljava/util/regex/Pattern;->matcher(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;
+
+    move-result-object v2
+
+    move v7, v5
+
+    .line 1226
+    :catchall_0
+    :cond_0
+    :goto_0
+    invoke-virtual {v2}, Ljava/util/regex/Matcher;->find()Z
+
+    move-result v8
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_1
+
+    if-eqz v8, :cond_1
+
+    .line 1228
+    :try_start_2
+    invoke-virtual {v2, v6}, Ljava/util/regex/Matcher;->group(I)Ljava/lang/String;
+
+    move-result-object v8
+
+    invoke-static {v8}, Ljava/lang/Integer;->parseInt(Ljava/lang/String;)I
+
+    move-result v8
+    :try_end_2
+    .catchall {:try_start_2 .. :try_end_2} :catchall_0
+
+    if-le v8, v7, :cond_0
+
+    const/16 v9, 0x32
+
+    if-ge v8, v9, :cond_0
+
+    move v7, v8
+
+    goto :goto_0
+
+    :cond_1
+    if-lt v7, v3, :cond_2
+
+    goto :goto_1
+
+    :catchall_1
+    move-exception v0
+
+    move-object v5, v1
+
+    move-object v8, v5
+
+    goto/16 :goto_13
+
+    :cond_2
+    const/16 v7, 0x11
+
+    .line 1235
+    :goto_1
+    :try_start_3
+    new-instance v2, Ljava/util/ArrayList;
+
+    invoke-direct {v2}, Ljava/util/ArrayList;-><init>()V
+    :try_end_3
+    .catchall {:try_start_3 .. :try_end_3} :catchall_b
+
+    move v8, v7
+
+    :goto_2
+    add-int/lit8 v9, v7, -0x1
+
+    if-lt v8, v9, :cond_5
+
+    if-lt v8, v3, :cond_5
+
+    const/4 v9, 0x4
+
+    .line 1237
+    :goto_3
+    const-string v10, "/qpr"
+
+    const-string v11, "/download-ota.md.txt"
+
+    const-string v12, "https://developer.android.com/about/versions/"
+
+    if-lt v9, v6, :cond_3
+
+    .line 1238
+    :try_start_4
+    new-instance v13, Ljava/lang/StringBuilder;
+
+    invoke-direct {v13}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v13, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v13, v8}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v13, v10}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v13, v9}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v13, v11}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v13}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v10
+
+    invoke-interface {v2, v10}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    add-int/lit8 v9, v9, -0x1
+
+    goto :goto_3
+
+    .line 1240
+    :cond_3
+    new-instance v9, Ljava/lang/StringBuilder;
+
+    invoke-direct {v9}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v9, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v9, v8}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v9, v11}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v9}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v9
+
+    invoke-interface {v2, v9}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    :try_end_4
+    .catchall {:try_start_4 .. :try_end_4} :catchall_1
+
+    const/4 v9, 0x3
+
+    .line 1241
+    :goto_4
+    const-string v11, "/download-ota"
+
+    if-lt v9, v6, :cond_4
+
+    .line 1242
+    :try_start_5
+    new-instance v13, Ljava/lang/StringBuilder;
+
+    invoke-direct {v13}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v13, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v13, v8}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v13, v10}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v13, v9}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v13, v11}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v13}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v11
+
+    invoke-interface {v2, v11}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    add-int/lit8 v9, v9, -0x1
+
+    goto :goto_4
+
+    .line 1244
+    :cond_4
+    new-instance v9, Ljava/lang/StringBuilder;
+
+    invoke-direct {v9}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v9, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v9, v8}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v9, v11}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v9}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v9
+
+    invoke-interface {v2, v9}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    :try_end_5
+    .catchall {:try_start_5 .. :try_end_5} :catchall_1
+
+    add-int/lit8 v8, v8, -0x1
+
+    goto :goto_2
+
+    .line 1247
+    :cond_5
+    :try_start_6
+    const-string v3, "https://dl\\.google\\.com/developers/android/[^\\s\"\'<>()]+/([a-z0-9_]+)_beta-ota-([a-z0-9.]+)-[0-9a-f]+\\.zip"
+
+    invoke-static {v3}, Ljava/util/regex/Pattern;->compile(Ljava/lang/String;)Ljava/util/regex/Pattern;
+
+    move-result-object v3
+
+    .line 1248
+    new-instance v7, Ljava/util/HashSet;
+
+    invoke-direct {v7}, Ljava/util/HashSet;-><init>()V
+
+    .line 1250
+    invoke-interface {v2}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+
+    move-result-object v2
+    :try_end_6
+    .catchall {:try_start_6 .. :try_end_6} :catchall_b
+
+    move-object v8, v1
+
+    :goto_5
+    :try_start_7
+    invoke-interface {v2}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result v9
+    :try_end_7
+    .catchall {:try_start_7 .. :try_end_7} :catchall_a
+
+    if-eqz v9, :cond_10
+
+    :try_start_8
+    invoke-interface {v2}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object v9
+
+    check-cast v9, Ljava/lang/String;
+
+    .line 1251
+    invoke-static {v9, v1, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->httpGetText(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v9
+
+    if-eqz v9, :cond_e
+
+    .line 1252
+    invoke-virtual {v9}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v10
+
+    if-eqz v10, :cond_6
+
+    goto/16 :goto_9
+
+    .line 1254
+    :cond_6
+    const-string v10, "\\r?\\n"
+
+    invoke-virtual {v9, v10}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
+
+    move-result-object v9
+
+    .line 1255
+    array-length v10, v9
+
+    move v11, v5
+
+    :goto_6
+    if-ge v11, v10, :cond_d
+
+    aget-object v12, v9, v11
+
+    .line 1256
+    invoke-virtual {v3, v12}, Ljava/util/regex/Pattern;->matcher(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;
+
+    move-result-object v13
+
+    .line 1257
+    invoke-virtual {v13}, Ljava/util/regex/Matcher;->find()Z
+
+    move-result v14
+
+    if-eqz v14, :cond_b
+
+    .line 1258
+    invoke-virtual {v13, v5}, Ljava/util/regex/Matcher;->group(I)Ljava/lang/String;
+
+    move-result-object v14
+
+    .line 1259
+    invoke-virtual {v13, v6}, Ljava/util/regex/Matcher;->group(I)Ljava/lang/String;
+
+    move-result-object v15
+
+    move/from16 v16, v6
+
+    const/4 v6, 0x2
+
+    .line 1260
+    invoke-virtual {v13, v6}, Ljava/util/regex/Matcher;->group(I)Ljava/lang/String;
+
+    move-result-object v13
+
+    .line 1261
+    invoke-interface {v7, v15}, Ljava/util/Set;->add(Ljava/lang/Object;)Z
+
+    move-result v17
+
+    if-eqz v17, :cond_c
+
+    .line 1263
+    invoke-virtual {v12}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v5
+
+    const-string v1, "|"
+
+    invoke-virtual {v5, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_7
+
+    .line 1264
+    invoke-virtual {v12}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v1
+
+    const-string v5, "\\|"
+
+    invoke-virtual {v1, v5}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
+
+    move-result-object v1
+
+    .line 1265
+    array-length v5, v1
+
+    if-lt v5, v6, :cond_7
+
+    .line 1266
+    aget-object v1, v1, v16
+
+    invoke-virtual {v1}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v1
+
+    .line 1267
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v5
+
+    if-nez v5, :cond_7
+
+    invoke-virtual {v1}, Ljava/lang/String;->length()I
+
+    move-result v5
+
+    const/16 v6, 0x28
+
+    if-gt v5, v6, :cond_7
+
+    const-string v5, "<"
+
+    invoke-virtual {v1, v5}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+
+    move-result v5
+
+    if-nez v5, :cond_7
+
+    goto :goto_7
+
+    :cond_7
+    const/4 v1, 0x0
+
+    :goto_7
+    if-eqz v1, :cond_8
+
+    .line 1272
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v5
+
+    if-eqz v5, :cond_9
+
+    .line 1273
+    :cond_8
+    invoke-static {v15}, Lcom/android/settings/spoof/SpoofSettingsFragment;->codenameToFriendlyModel(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    :cond_9
+    if-nez v8, :cond_a
+
+    if-eqz v13, :cond_a
+
+    .line 1276
+    sget-object v5, Ljava/util/Locale;->US:Ljava/util/Locale;
+
+    invoke-virtual {v13, v5}, Ljava/lang/String;->toUpperCase(Ljava/util/Locale;)Ljava/lang/String;
+
+    move-result-object v5
+
+    move-object v8, v5
+
+    .line 1278
+    :cond_a
+    new-instance v5, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+    invoke-direct {v5, v1, v15, v14}, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+
+    invoke-interface {v4, v5}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    goto :goto_8
+
+    :cond_b
+    move/from16 v16, v6
+
+    :cond_c
+    :goto_8
+    add-int/lit8 v11, v11, 0x1
+
+    move/from16 v6, v16
+
+    const/4 v1, 0x0
+
+    const/4 v5, 0x0
+
+    goto/16 :goto_6
+
+    :cond_d
+    move/from16 v16, v6
+
+    .line 1282
+    invoke-interface {v4}, Ljava/util/List;->isEmpty()Z
+
+    move-result v1
+    :try_end_8
+    .catchall {:try_start_8 .. :try_end_8} :catchall_2
+
+    if-nez v1, :cond_f
+
+    goto :goto_b
+
+    :cond_e
+    :goto_9
+    move/from16 v16, v6
+
+    :cond_f
+    move/from16 v6, v16
+
+    const/4 v1, 0x0
+
+    const/4 v5, 0x0
+
+    goto/16 :goto_5
+
+    :catchall_2
+    move-exception v0
+
+    const/4 v1, 0x0
+
+    :goto_a
+    const/4 v5, 0x0
+
+    const/16 v18, 0x0
+
+    goto/16 :goto_14
+
+    :cond_10
+    move/from16 v16, v6
+
+    .line 1286
+    :goto_b
+    :try_start_9
+    const-string v1, "https://flash.android.com"
+    :try_end_9
+    .catchall {:try_start_9 .. :try_end_9} :catchall_9
+
+    const/4 v2, 0x0
+
+    :try_start_a
+    invoke-static {v1, v2, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->httpGetText(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+    :try_end_a
+    .catchall {:try_start_a .. :try_end_a} :catchall_8
+
+    if-eqz v1, :cond_16
+
+    .line 1288
+    :try_start_b
+    const-string v2, "AIza[0-9A-Za-z_-]{35}"
+
+    invoke-static {v2}, Ljava/util/regex/Pattern;->compile(Ljava/lang/String;)Ljava/util/regex/Pattern;
+
+    move-result-object v2
+
+    invoke-virtual {v2, v1}, Ljava/util/regex/Pattern;->matcher(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;
+
+    move-result-object v1
+
+    .line 1289
+    invoke-virtual {v1}, Ljava/util/regex/Matcher;->find()Z
+
+    move-result v2
+
+    if-eqz v2, :cond_16
+
+    .line 1290
+    invoke-virtual {v1}, Ljava/util/regex/Matcher;->group()Ljava/lang/String;
+
+    move-result-object v2
+    :try_end_b
+    .catchall {:try_start_b .. :try_end_b} :catchall_9
+
+    .line 1291
+    :try_start_c
+    invoke-interface {v4}, Ljava/util/List;->isEmpty()Z
+
+    move-result v1
+    :try_end_c
+    .catchall {:try_start_c .. :try_end_c} :catchall_6
+
+    if-eqz v1, :cond_11
+
+    :try_start_d
+    const-string v1, "bluejay"
+    :try_end_d
+    .catchall {:try_start_d .. :try_end_d} :catchall_3
+
+    goto :goto_c
+
+    :catchall_3
+    move-exception v0
+
+    move-object v1, v2
+
+    goto :goto_a
+
+    :cond_11
+    const/4 v1, 0x0
+
+    :try_start_e
+    invoke-interface {v4, v1}, Ljava/util/List;->get(I)Ljava/lang/Object;
+
+    move-result-object v3
+
+    check-cast v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+    iget-object v1, v3, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->codename:Ljava/lang/String;
+
+    .line 1292
+    :goto_c
+    new-instance v3, Ljava/lang/StringBuilder;
+
+    invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string v5, "https://content-flashstation-pa.googleapis.com/v1/builds?product="
+
+    invoke-virtual {v3, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v1, "_beta&key="
+
+    invoke-virtual {v3, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    const-string v3, "https://flash.android.com/"
+    :try_end_e
+    .catchall {:try_start_e .. :try_end_e} :catchall_6
+
+    const/4 v5, 0x0
+
+    :try_start_f
+    invoke-static {v1, v5, v3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->httpGetText(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    if-eqz v1, :cond_15
+
+    .line 1296
+    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v3
+
+    if-nez v3, :cond_15
+
+    .line 1297
+    new-instance v3, Lorg/json/JSONObject;
+
+    invoke-direct {v3, v1}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+
+    .line 1298
+    const-string v1, "flashstationBuild"
+
+    invoke-virtual {v3, v1}, Lorg/json/JSONObject;->optJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
+
+    move-result-object v1
+
+    if-eqz v1, :cond_15
+
+    .line 1300
+    invoke-virtual {v1}, Lorg/json/JSONArray;->length()I
+
+    move-result v3
+
+    add-int/lit8 v3, v3, -0x1
+
+    :goto_d
+    if-ltz v3, :cond_15
+
+    .line 1301
+    invoke-virtual {v1, v3}, Lorg/json/JSONArray;->optJSONObject(I)Lorg/json/JSONObject;
+
+    move-result-object v6
+
+    if-nez v6, :cond_13
+
+    :cond_12
+    const/4 v10, 0x0
+
+    goto :goto_e
+
+    .line 1303
+    :cond_13
+    const-string v7, "previewMetadata"
+
+    invoke-virtual {v6, v7}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
+
+    move-result-object v7
+
+    if-eqz v7, :cond_12
+
+    .line 1304
+    const-string v9, "canary"
+
+    const/4 v10, 0x0
+
+    invoke-virtual {v7, v9, v10}, Lorg/json/JSONObject;->optBoolean(Ljava/lang/String;Z)Z
+
+    move-result v9
+
+    if-eqz v9, :cond_14
+
+    .line 1305
+    const-string v1, "releaseCandidateName"
+
+    invoke-virtual {v6, v1, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+    :try_end_f
+    .catchall {:try_start_f .. :try_end_f} :catchall_5
+
+    .line 1306
+    :try_start_10
+    const-string v3, "id"
+
+    invoke-virtual {v7, v3, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-static {v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->parseCanaryPatchFromMetaId(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+    :try_end_10
+    .catchall {:try_start_10 .. :try_end_10} :catchall_4
+
+    move-object v3, v0
+
+    goto :goto_10
+
+    :catchall_4
+    move-exception v0
+
+    move-object/from16 v18, v5
+
+    move-object v5, v1
+
+    move-object v1, v2
+
+    goto :goto_14
+
+    :cond_14
+    :goto_e
+    add-int/lit8 v3, v3, -0x1
+
+    goto :goto_d
+
+    :cond_15
+    move-object v1, v5
+
+    move-object v3, v1
+
+    goto :goto_10
+
+    :catchall_5
+    move-exception v0
+
+    goto :goto_f
+
+    :catchall_6
+    move-exception v0
+
+    const/4 v5, 0x0
+
+    :goto_f
+    move-object v1, v2
+
+    move-object/from16 v18, v5
+
+    goto :goto_14
+
+    :cond_16
+    const/4 v5, 0x0
+
+    move-object v1, v5
+
+    move-object v2, v1
+
+    move-object v3, v2
+
+    .line 1315
+    :goto_10
+    :try_start_11
+    invoke-interface {v4}, Ljava/util/List;->isEmpty()Z
+
+    move-result v0
+
+    if-nez v0, :cond_17
+
+    move-object v7, v1
+
+    move-object v6, v2
+
+    move-object v9, v8
+
+    move-object v8, v3
+
+    move-object v3, v5
+
+    goto :goto_16
+
+    .line 1316
+    :cond_17
+    new-instance v0, Ljava/lang/Exception;
+
+    const-string v5, "No Pixel devices found on developer.android.com"
+
+    invoke-direct {v0, v5}, Ljava/lang/Exception;-><init>(Ljava/lang/String;)V
+
+    throw v0
+    :try_end_11
+    .catchall {:try_start_11 .. :try_end_11} :catchall_7
+
+    :catchall_7
+    move-exception v0
+
+    move-object v5, v1
+
+    move-object v1, v2
+
+    move-object/from16 v18, v3
+
+    goto :goto_14
+
+    :catchall_8
+    move-exception v0
+
+    move-object v5, v2
+
+    goto :goto_11
+
+    :catchall_9
+    move-exception v0
+
+    const/4 v5, 0x0
+
+    :goto_11
+    move-object v1, v5
+
+    goto :goto_12
+
+    :catchall_a
+    move-exception v0
+
+    move-object v5, v1
+
+    :goto_12
+    move-object/from16 v18, v1
+
+    goto :goto_14
+
+    :catchall_b
+    move-exception v0
+
+    move-object v5, v1
+
+    move-object v8, v1
+
+    :goto_13
+    move-object/from16 v18, v8
+
+    .line 1319
+    :goto_14
+    invoke-virtual {v0}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
+
+    move-result-object v2
+
+    if-eqz v2, :cond_18
+
+    invoke-virtual {v0}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
+
+    move-result-object v0
+
+    goto :goto_15
+
+    :cond_18
+    invoke-virtual {v0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
+
+    move-result-object v0
+
+    :goto_15
+    move-object v3, v0
+
+    move-object v6, v1
+
+    move-object v7, v5
+
+    move-object v9, v8
+
+    move-object/from16 v8, v18
+
+    .line 1329
+    :goto_16
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$11;
+
+    move-object/from16 v2, p0
+
+    move-object/from16 v10, p1
+
+    move-object/from16 v5, p2
+
+    invoke-direct/range {v1 .. v10}, Lcom/android/settings/spoof/SpoofSettingsFragment$11;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/lang/String;Ljava/util/List;Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Landroid/os/Handler;)V
+
+    invoke-virtual {v10, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+
+    return-void
+.end method
+
+.method synthetic lambda$onCreate$0$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    .locals 2
+
+    .line 188
+    check-cast p3, Ljava/lang/Boolean;
+
+    invoke-virtual {p3}, Ljava/lang/Boolean;->booleanValue()Z
+
+    move-result p2
+
+    .line 189
+    const-string p3, "true"
+
+    if-eqz p2, :cond_0
+
+    move-object v0, p3
+
+    goto :goto_0
+
+    :cond_0
+    const-string v0, "false"
+
+    :goto_0
+    const-string v1, "persist.sys.spoof.master"
+
+    invoke-static {v1, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    if-eqz p2, :cond_1
+
+    .line 190
+    const-string v0, "Enabled"
+
+    goto :goto_1
+
+    :cond_1
+    const-string v0, "Disabled"
+
+    :goto_1
+    const-string v1, "Master spoof switch: "
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    const/4 v1, 0x0
+
+    invoke-static {p1, v0, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
+
+    if-eqz p2, :cond_5
+
+    .line 192
+    const-string p1, "persist.sys.spoof.pif_gms"
+
+    const-string p2, ""
+
+    invoke-static {p1, p2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_2
+
+    .line 193
+    invoke-static {p1, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 195
+    :cond_2
+    const-string p1, "persist.sys.spoof.pif_vending"
+
+    invoke-static {p1, p2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_3
+
+    .line 196
+    invoke-static {p1, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 198
+    :cond_3
+    const-string p1, "persist.sys.spoof.photos"
+
+    invoke-static {p1, p2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_4
+
+    .line 199
+    invoke-static {p1, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 201
+    :cond_4
+    const-string p1, "persist.sys.spoof.disable_secure_window"
+
+    invoke-static {p1, p2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/String;->isEmpty()Z
+
+    move-result p2
+
+    if-eqz p2, :cond_5
+
+    .line 202
+    invoke-static {p1, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 205
+    :cond_5
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->triggerTeesimSync()V
+
+    .line 206
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartConfiguredProcesses()V
+
+    .line 207
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$1$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    .locals 0
+
+    .line 217
+    check-cast p2, Ljava/lang/Boolean;
+
+    invoke-virtual {p2}, Ljava/lang/Boolean;->booleanValue()Z
+
+    move-result p1
+
+    if-eqz p1, :cond_0
+
+    .line 218
+    const-string p1, "true"
+
+    goto :goto_0
+
+    :cond_0
+    const-string p1, "false"
+
+    :goto_0
+    const-string p2, "persist.sys.spoof.pif_gms"
+
+    invoke-static {p2, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 219
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartGmsProcesses()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$10$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
+    .locals 0
+
+    .line 311
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->removeKeyboxFile()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$11$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    .locals 1
+
+    .line 320
+    check-cast p3, Ljava/lang/Boolean;
+
+    invoke-virtual {p3}, Ljava/lang/Boolean;->booleanValue()Z
+
+    move-result p2
+
+    if-eqz p2, :cond_0
+
+    .line 321
+    const-string p3, "true"
+
+    goto :goto_0
+
+    :cond_0
+    const-string p3, "false"
+
+    :goto_0
+    const-string v0, "persist.sys.spoof.tee_all_apps"
+
+    invoke-static {v0, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 322
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->triggerTeesimSync()V
+
+    if-eqz p2, :cond_1
+
+    .line 323
+    const-string p0, "All installed user apps + core"
+
+    goto :goto_1
+
+    :cond_1
+    const-string p0, "Core Google + configured apps only"
+
+    :goto_1
+    const-string p2, "TEE targets: "
+
+    invoke-virtual {p2, p0}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p0
+
+    const/4 p2, 0x0
+
+    invoke-static {p1, p0, p2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$12$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
+    .locals 0
+
+    .line 332
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showAppManagerDialog()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$13$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
+    .locals 0
+
+    .line 340
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfilesManagerDialog()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$14$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/Context;Landroidx/preference/Preference;)Z
+    .locals 0
+
+    .line 349
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartConfiguredProcesses()V
+
+    .line 350
+    const-string p0, "Restarted configured applications"
+
+    const/4 p2, 0x0
+
+    invoke-static {p1, p0, p2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$2$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    .locals 0
+
+    .line 228
+    check-cast p2, Ljava/lang/Boolean;
+
+    invoke-virtual {p2}, Ljava/lang/Boolean;->booleanValue()Z
+
+    move-result p1
+
+    if-eqz p1, :cond_0
+
+    .line 229
+    const-string p1, "true"
+
+    goto :goto_0
+
+    :cond_0
+    const-string p1, "false"
+
+    :goto_0
+    const-string p2, "persist.sys.spoof.pif_vending"
+
+    invoke-static {p2, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 230
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartGmsProcesses()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$5$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
+    .locals 0
+
+    .line 265
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->fetchLatestPixelBetaPif()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$6$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
+    .locals 0
+
+    .line 0
+    const/16 p1, 0x3e9
+
+    .line 273
+    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->launchFilePicker(I)V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$7$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
+    .locals 0
+
+    .line 281
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->clearCustomPifProfile()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$8$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    .locals 1
+
+    .line 290
+    check-cast p3, Ljava/lang/Boolean;
+
+    invoke-virtual {p3}, Ljava/lang/Boolean;->booleanValue()Z
+
+    move-result p2
+
+    if-eqz p2, :cond_0
+
+    .line 291
+    const-string p3, "true"
+
+    goto :goto_0
+
+    :cond_0
+    const-string p3, "false"
+
+    :goto_0
+    const-string v0, "persist.sys.spoof.spoof_sdk"
+
+    invoke-static {v0, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->setPropSafe(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 292
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->triggerTeesimSync()V
+
+    .line 293
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartGmsProcesses()V
+
+    if-eqz p2, :cond_1
+
+    .line 294
+    const-string p0, "Enabled (board <= 32, PIFork mode)"
+
+    goto :goto_1
+
+    :cond_1
+    const-string p0, "Disabled (Real device SDK)"
+
+    :goto_1
+    const-string p2, "Initial SDK spoof: "
+
+    invoke-virtual {p2, p0}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p0
+
+    const/4 p2, 0x0
+
+    invoke-static {p1, p0, p2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$onCreate$9$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
+    .locals 0
+
+    .line 0
+    const/16 p1, 0x3ea
+
+    .line 303
+    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->launchFilePicker(I)V
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method synthetic lambda$showAppManagerDialog$18$com-android-settings-spoof-SpoofSettingsFragment(Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;Landroid/widget/AdapterView;Landroid/view/View;IJ)V
+    .locals 0
+
+    .line 935
+    invoke-interface {p1, p6}, Ljava/util/List;->get(I)Ljava/lang/Object;
+
+    move-result-object p1
+
+    check-cast p1, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
+
+    .line 936
+    new-instance p4, Lcom/android/settings/spoof/SpoofSettingsFragment$12;
+
+    invoke-direct {p4, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment$12;-><init>(Landroid/widget/BaseAdapter;)V
+
+    invoke-direct {p0, p1, p2, p4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showProfileChooserDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Ljava/util/List;Ljava/lang/Runnable;)V
+
+    return-void
+.end method
+
+.method synthetic lambda$showAppManagerDialog$19$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/DialogInterface;I)V
+    .locals 0
+
+    .line 945
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->restartConfiguredProcesses()V
+
+    .line 946
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
+
+    return-void
+.end method
+
+.method synthetic lambda$showCustomProfileActionsDialog$27$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;Landroid/content/DialogInterface;I)V
+    .locals 0
+
+    .line 0
+    if-nez p4, :cond_0
+
+    .line 1050
+    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showEditCustomProfileDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+
+    return-void
+
+    :cond_0
+    const/4 p3, 0x1
+
+    if-ne p4, p3, :cond_1
+
+    .line 1052
+    iget-object p3, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
+
+    invoke-direct {p0, p3}, Lcom/android/settings/spoof/SpoofSettingsFragment;->deleteCustomProfile(Ljava/lang/String;)V
+
+    .line 1053
+    iget-object p1, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
+
+    new-instance p3, Ljava/lang/StringBuilder;
+
+    const-string p4, "Deleted profile "
+
+    invoke-direct {p3, p4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p3, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    const/4 p3, 0x0
+
+    invoke-static {p2, p1, p3}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
+
+    .line 1054
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfilesManagerDialog()V
+
+    return-void
+
+    :cond_1
+    const/4 p1, 0x2
+
+    if-ne p4, p1, :cond_2
+
+    const/4 p1, 0x0
+
+    .line 1056
+    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showEditCustomProfileDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+
+    :cond_2
+    return-void
+.end method
+
+.method synthetic lambda$showCustomProfileActionsDialog$28$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/DialogInterface;I)V
+    .locals 0
+
+    .line 1060
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfilesManagerDialog()V
+
+    return-void
+.end method
+
+.method synthetic lambda$showCustomProfilesManagerDialog$24$com-android-settings-spoof-SpoofSettingsFragment()V
+    .locals 1
+
+    .line 0
+    const/4 v0, 0x0
+
+    .line 1018
+    invoke-direct {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showEditCustomProfileDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+
+    return-void
+.end method
+
+.method synthetic lambda$showCustomProfilesManagerDialog$25$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+    .locals 0
+
+    .line 1024
+    invoke-direct {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfileActionsDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+
+    return-void
+.end method
+
+.method synthetic lambda$showEditCustomProfileDialog$29$com-android-settings-spoof-SpoofSettingsFragment(Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/DialogInterface;I)V
+    .locals 9
+
+    .line 0
+    move-object/from16 v0, p7
+
+    move-object/from16 v1, p8
+
+    .line 1085
+    invoke-virtual {p1}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/Object;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object p1
+
+    .line 1086
+    invoke-virtual {p2}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/Object;->toString()Ljava/lang/String;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v4
+
+    .line 1087
+    invoke-virtual {p3}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/Object;->toString()Ljava/lang/String;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v5
+
+    .line 1088
+    invoke-virtual {p4}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/Object;->toString()Ljava/lang/String;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v6
+
+    .line 1089
+    invoke-virtual {p5}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/Object;->toString()Ljava/lang/String;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v7
+
+    .line 1090
+    invoke-virtual {p6}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/Object;->toString()Ljava/lang/String;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v8
+
+    .line 1092
+    invoke-static {p1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+
+    move-result p2
+
+    if-eqz p2, :cond_0
+
+    move-object v3, v5
+
+    goto :goto_0
+
+    :cond_0
+    move-object v3, p1
+
+    .line 1093
+    :goto_0
+    invoke-static {v3}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+
+    move-result p1
+
+    const/4 p2, 0x0
+
+    if-eqz p1, :cond_1
+
+    .line 1094
+    const-string p0, "Model or profile name cannot be empty"
+
+    invoke-static {v0, p0, p2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
+
+    return-void
+
+    :cond_1
+    if-eqz v1, :cond_2
+
+    .line 1098
+    iget-object p1, v1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
+
+    goto :goto_1
+
+    :cond_2
+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+
+    move-result-wide v1
+
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    const-string p3, "custom_"
+
+    invoke-direct {p1, p3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p1, v1, v2}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    :goto_1
+    move-object v2, p1
+
+    .line 1099
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+
+    invoke-direct/range {v1 .. v8}, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 1100
+    invoke-direct {p0, v1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveCustomProfile(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+
+    .line 1101
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    const-string p3, "Saved profile: "
+
+    invoke-direct {p1, p3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p1, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {v0, p1, p2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
+
+    .line 1102
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfilesManagerDialog()V
+
+    return-void
+.end method
+
+.method synthetic lambda$showEditCustomProfileDialog$30$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/DialogInterface;I)V
+    .locals 0
+
+    .line 1105
+    invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showCustomProfilesManagerDialog()V
+
+    return-void
+.end method
+
+.method synthetic lambda$showFetchedPixelDevicePicker$34$com-android-settings-spoof-SpoofSettingsFragment(Ljava/util/List;Landroid/content/Context;Landroid/os/Handler;ZLjava/lang/String;Landroid/content/DialogInterface;I)V
+    .locals 0
+
+    .line 0
+    if-ltz p7, :cond_0
+
+    .line 1377
+    invoke-interface {p1}, Ljava/util/List;->size()I
+
+    move-result p6
+
+    if-ge p7, p6, :cond_0
+
+    .line 1378
+    invoke-interface {p1, p7}, Ljava/util/List;->get(I)Ljava/lang/Object;
+
+    move-result-object p1
+
+    check-cast p1, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+    move p6, p4
+
+    move-object p7, p5
+
+    move-object p5, p1
+
+    move-object p4, p3
+
+    move-object p3, p2
+
+    move-object p2, p0
+
+    invoke-direct/range {p2 .. p7}, Lcom/android/settings/spoof/SpoofSettingsFragment;->applySelectedFetchedDevice(Landroid/content/Context;Landroid/os/Handler;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;ZLjava/lang/String;)V
+
+    :cond_0
+    return-void
+.end method
+
+.method synthetic lambda$showProfileChooserDialog$20$com-android-settings-spoof-SpoofSettingsFragment(Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;[Ljava/lang/String;)V
+    .locals 3
+
+    .line 962
+    const-string v0, "none"
+
+    invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    const/4 v2, 0x0
+
+    if-eqz v1, :cond_0
+
+    .line 963
+    iget-object p1, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->packageName:Ljava/lang/String;
+
+    invoke-direct {p0, p1, v0, v2, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveAppConfig(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+
+    .line 964
+    const-string p0, "Default (No Spoof)"
+
+    iput-object p0, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
+
+    return-void
+
+    .line 965
+    :cond_0
+    const-string v0, "pif"
+
+    invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_1
+
+    .line 966
+    iget-object p1, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->packageName:Ljava/lang/String;
+
+    invoke-direct {p0, p1, v0, v2, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveAppConfig(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+
+    .line 967
+    const-string p0, "Play Integrity (Active PIF)"
+
+    iput-object p0, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
+
+    return-void
+
+    .line 969
+    :cond_1
+    iget-object v0, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->packageName:Ljava/lang/String;
+
+    const-string v1, "preset"
+
+    invoke-direct {p0, v0, v1, p1, v2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveAppConfig(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+
+    const/4 p0, 0x1
+
+    .line 970
+    aget-object p0, p3, p0
+
+    iput-object p0, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
+
+    return-void
+.end method
+
+.method synthetic lambda$showProfileChooserDialog$21$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+    .locals 3
+
+    .line 979
+    iget-object v0, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->packageName:Ljava/lang/String;
+
+    const-string v1, "custom"
+
+    iget-object v2, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
+
+    invoke-direct {p0, v0, v1, v2, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveAppConfig(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+
+    .line 980
+    iget-object p0, p2, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
+
+    new-instance p2, Ljava/lang/StringBuilder;
+
+    const-string v0, "Custom: "
+
+    invoke-direct {p2, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p2, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    iput-object p0, p1, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
+
+    return-void
+.end method
+
+.method synthetic lambda$showProfileChooserDialog$22$com-android-settings-spoof-SpoofSettingsFragment()V
+    .locals 1
+
+    .line 0
+    const/4 v0, 0x0
+
+    .line 986
+    invoke-direct {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->showEditCustomProfileDialog(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+
+    return-void
 .end method
 
 .method public onActivityResult(IILandroid/content/Intent;)V
     .locals 3
 
-    .line 1065
+    .line 1597
     invoke-super {p0, p1, p2, p3}, Lcom/android/settings/MiuiSettingsPreferenceFragment;->onActivityResult(IILandroid/content/Intent;)V
 
-    .line 1066
     const/4 v0, -0x1
 
     if-ne p2, v0, :cond_9
 
     if-eqz p3, :cond_9
 
+    .line 1598
     invoke-virtual {p3}, Landroid/content/Intent;->getData()Landroid/net/Uri;
 
     move-result-object p2
 
     if-nez p2, :cond_0
 
-    goto/16 :goto_4
+    goto/16 :goto_2
 
-    .line 1070
+    .line 1602
     :cond_0
     invoke-virtual {p3}, Landroid/content/Intent;->getData()Landroid/net/Uri;
 
     move-result-object p2
 
-    .line 1071
+    .line 1603
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object p3
 
-    .line 1072
     if-nez p3, :cond_1
 
-    return-void
+    goto :goto_2
 
-    .line 1075
     :cond_1
     const/4 v0, 0x1
 
+    .line 1607
     :try_start_0
     invoke-direct {p0, p3, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->readUriToString(Landroid/content/Context;Landroid/net/Uri;)Ljava/lang/String;
 
     move-result-object p2
 
-    .line 1076
     const/4 v1, 0x0
 
     if-eqz p2, :cond_8
 
+    .line 1608
     invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object v2
@@ -7765,9 +10758,9 @@
 
     if-eqz v2, :cond_2
 
-    goto :goto_2
+    goto :goto_1
 
-    .line 1081
+    .line 1613
     :cond_2
     const-string v2, "<AndroidAttestation"
 
@@ -7786,9 +10779,8 @@
     if-eqz v2, :cond_4
 
     :cond_3
-    const/4 v1, 0x1
+    move v1, v0
 
-    .line 1082
     :cond_4
     if-nez v1, :cond_6
 
@@ -7798,112 +10790,95 @@
 
     goto :goto_0
 
-    .line 1089
+    .line 1621
     :cond_5
     invoke-direct {p0, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->savePifContent(Ljava/lang/String;)V
 
-    goto :goto_1
+    return-void
 
-    .line 1083
     :cond_6
     :goto_0
     if-eqz v1, :cond_7
 
-    .line 1084
+    .line 1616
     invoke-direct {p0, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->saveKeyboxContent(Ljava/lang/String;)V
 
-    goto :goto_1
+    return-void
 
-    .line 1086
+    .line 1618
     :cond_7
-    const-string p1, "File does not contain valid Keybox XML"
+    const-string p0, "File does not contain valid Keybox XML"
 
-    invoke-static {p3, p1, v0}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    invoke-static {p3, p0, v0}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
 
-    move-result-object p1
+    move-result-object p0
 
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
 
-    .line 1094
-    :goto_1
-    goto :goto_3
+    return-void
 
-    .line 1077
+    .line 1609
     :cond_8
-    :goto_2
-    const-string p1, "Selected file is empty"
+    :goto_1
+    const-string p0, "Selected file is empty"
 
-    invoke-static {p3, p1, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    invoke-static {p3, p0, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
 
-    move-result-object p1
+    move-result-object p0
 
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 1078
     return-void
 
-    .line 1092
     :catchall_0
-    move-exception p1
+    move-exception p0
 
-    .line 1093
-    invoke-virtual {p1}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
+    .line 1625
+    invoke-virtual {p0}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
 
-    move-result-object p1
+    move-result-object p0
 
-    new-instance p2, Ljava/lang/StringBuilder;
+    new-instance p1, Ljava/lang/StringBuilder;
 
-    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
+    const-string p2, "Error importing file: "
 
-    const-string v1, "Error importing file: "
+    invoke-direct {p1, p2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    invoke-virtual {p2, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p2
-
-    invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object p1
+    move-result-object p0
 
-    invoke-static {p3, p1, v0}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+    invoke-static {p3, p0, v0}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
 
-    move-result-object p1
+    move-result-object p0
 
-    invoke-virtual {p1}, Landroid/widget/Toast;->show()V
+    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
 
-    .line 1095
-    :goto_3
-    return-void
-
-    .line 1067
     :cond_9
-    :goto_4
+    :goto_2
     return-void
 .end method
 
 .method public onCreate(Landroid/os/Bundle;)V
     .locals 4
 
-    .line 157
+    .line 173
     invoke-super {p0, p1}, Lcom/android/settings/MiuiSettingsPreferenceFragment;->onCreate(Landroid/os/Bundle;)V
 
-    .line 159
+    .line 175
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getContext()Landroid/content/Context;
 
     move-result-object p1
 
-    .line 160
     if-nez p1, :cond_0
 
     return-void
 
-    .line 162
+    .line 178
     :cond_0
     invoke-virtual {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getResources()Landroid/content/res/Resources;
 
@@ -7921,13 +10896,12 @@
 
     move-result v0
 
-    .line 163
     if-eqz v0, :cond_1
 
-    .line 164
+    .line 180
     invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->addPreferencesFromResource(I)V
 
-    .line 168
+    .line 184
     :cond_1
     const-string v0, "persist.sys.spoof.master"
 
@@ -7939,32 +10913,27 @@
 
     iput-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mMasterPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
-    .line 169
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mMasterPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
     const/4 v2, 0x1
 
     if-eqz v1, :cond_2
 
-    .line 170
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mMasterPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
+    .line 186
     invoke-static {v0, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
 
     move-result v0
 
     invoke-virtual {v1, v0}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
 
-    .line 171
+    .line 187
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mMasterPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$18;
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$23;
 
-    invoke-direct {v1, p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$18;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;)V
+    invoke-direct {v1, p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$23;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;)V
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setOnPreferenceChangeListener(Landroidx/preference/Preference$OnPreferenceChangeListener;)V
 
-    .line 196
+    .line 213
     :cond_2
     const-string v0, "persist.sys.spoof.pif_gms"
 
@@ -7976,30 +10945,25 @@
 
     iput-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mGmsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
-    .line 197
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mGmsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
     if-eqz v1, :cond_3
 
-    .line 198
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mGmsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
+    .line 215
     invoke-static {v0, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
 
     move-result v0
 
     invoke-virtual {v1, v0}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
 
-    .line 199
+    .line 216
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mGmsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$21;
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$29;
 
-    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$21;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$29;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setOnPreferenceChangeListener(Landroidx/preference/Preference$OnPreferenceChangeListener;)V
 
-    .line 207
+    .line 224
     :cond_3
     const-string v0, "persist.sys.spoof.pif_vending"
 
@@ -8011,30 +10975,25 @@
 
     iput-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mVendingPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
-    .line 208
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mVendingPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
     if-eqz v1, :cond_4
 
-    .line 209
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mVendingPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
+    .line 226
     invoke-static {v0, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
 
     move-result v0
 
     invoke-virtual {v1, v0}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
 
-    .line 210
+    .line 227
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mVendingPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$22;
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$30;
 
-    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$22;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$30;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setOnPreferenceChangeListener(Landroidx/preference/Preference$OnPreferenceChangeListener;)V
 
-    .line 218
+    .line 235
     :cond_4
     const-string v0, "persist.sys.spoof.photos"
 
@@ -8046,30 +11005,25 @@
 
     iput-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mPhotosPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
-    .line 219
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mPhotosPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
     if-eqz v1, :cond_5
 
-    .line 220
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mPhotosPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
+    .line 237
     invoke-static {v0, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
 
     move-result v0
 
     invoke-virtual {v1, v0}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
 
-    .line 221
+    .line 238
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mPhotosPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$23;
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$31;
 
-    invoke-direct {v1, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$23;-><init>(Landroid/content/Context;)V
+    invoke-direct {v1, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$31;-><init>(Landroid/content/Context;)V
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setOnPreferenceChangeListener(Landroidx/preference/Preference$OnPreferenceChangeListener;)V
 
-    .line 233
+    .line 250
     :cond_5
     const-string v0, "persist.sys.spoof.disable_secure_window"
 
@@ -8081,31 +11035,45 @@
 
     iput-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSecureWindowPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
-    .line 234
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSecureWindowPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
     if-eqz v1, :cond_6
 
-    .line 235
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSecureWindowPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
-
+    .line 252
     invoke-static {v0, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
 
     move-result v0
 
     invoke-virtual {v1, v0}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
 
-    .line 236
+    .line 253
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSecureWindowPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
 
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$24;
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$32;
 
-    invoke-direct {v1, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$24;-><init>(Landroid/content/Context;)V
+    invoke-direct {v1, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$32;-><init>(Landroid/content/Context;)V
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setOnPreferenceChangeListener(Landroidx/preference/Preference$OnPreferenceChangeListener;)V
 
-    .line 245
+    .line 262
     :cond_6
+    const-string v0, "fetch_pif_profile"
+
+    invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+
+    move-result-object v0
+
+    iput-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mFetchPifPref:Landroidx/preference/Preference;
+
+    if-eqz v0, :cond_7
+
+    .line 264
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$33;
+
+    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$33;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+
+    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setOnPreferenceClickListener(Landroidx/preference/Preference$OnPreferenceClickListener;)V
+
+    .line 270
+    :cond_7
     const-string v0, "select_pif_file"
 
     invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
@@ -8116,40 +11084,64 @@
 
     iput-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSelectPifPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
-    .line 246
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSelectPifPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
+    if-eqz v0, :cond_8
 
-    if-eqz v0, :cond_7
+    .line 272
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$34;
 
-    .line 247
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSelectPifPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
-
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$25;
-
-    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$25;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$34;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/ValuePreference;->setOnPreferenceClickListener(Landroidx/preference/Preference$OnPreferenceClickListener;)V
 
-    .line 253
-    :cond_7
+    .line 278
+    :cond_8
     const-string v0, "clear_pif_file"
 
     invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
 
     move-result-object v0
 
-    .line 254
-    if-eqz v0, :cond_8
+    if-eqz v0, :cond_9
 
-    .line 255
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$26;
+    .line 280
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$35;
 
-    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$26;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$35;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setOnPreferenceClickListener(Landroidx/preference/Preference$OnPreferenceClickListener;)V
 
-    .line 262
-    :cond_8
+    .line 286
+    :cond_9
+    const-string v0, "persist.sys.spoof.spoof_sdk"
+
+    invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+
+    move-result-object v1
+
+    check-cast v1, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
+    iput-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSpoofSdkPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
+    if-eqz v1, :cond_a
+
+    .line 288
+    invoke-static {v0, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
+
+    move-result v0
+
+    invoke-virtual {v1, v0}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
+
+    .line 289
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSpoofSdkPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$36;
+
+    invoke-direct {v1, p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$36;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;)V
+
+    invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setOnPreferenceChangeListener(Landroidx/preference/Preference$OnPreferenceChangeListener;)V
+
+    .line 300
+    :cond_a
     const-string v0, "select_keybox_file"
 
     invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
@@ -8160,40 +11152,64 @@
 
     iput-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSelectKeyboxPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
-    .line 263
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSelectKeyboxPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
+    if-eqz v0, :cond_b
 
-    if-eqz v0, :cond_9
+    .line 302
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$37;
 
-    .line 264
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSelectKeyboxPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
-
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$27;
-
-    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$27;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$37;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/ValuePreference;->setOnPreferenceClickListener(Landroidx/preference/Preference$OnPreferenceClickListener;)V
 
-    .line 270
-    :cond_9
+    .line 308
+    :cond_b
     const-string v0, "clear_keybox_file"
 
     invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
 
     move-result-object v0
 
-    .line 271
-    if-eqz v0, :cond_a
+    if-eqz v0, :cond_c
 
-    .line 272
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$28;
+    .line 310
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$24;
 
-    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$28;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$24;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setOnPreferenceClickListener(Landroidx/preference/Preference$OnPreferenceClickListener;)V
 
-    .line 279
-    :cond_a
+    .line 316
+    :cond_c
+    const-string v0, "persist.sys.spoof.tee_all_apps"
+
+    invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+
+    move-result-object v1
+
+    check-cast v1, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
+    iput-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mTeeAllAppsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
+    if-eqz v1, :cond_d
+
+    .line 318
+    invoke-static {v0, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
+
+    move-result v0
+
+    invoke-virtual {v1, v0}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setChecked(Z)V
+
+    .line 319
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mTeeAllAppsPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$25;
+
+    invoke-direct {v1, p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$25;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;)V
+
+    invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;->setOnPreferenceChangeListener(Landroidx/preference/Preference$OnPreferenceChangeListener;)V
+
+    .line 329
+    :cond_d
     const-string v0, "manage_app_spoof"
 
     invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
@@ -8204,22 +11220,17 @@
 
     iput-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageAppsPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
-    .line 280
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageAppsPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
+    if-eqz v0, :cond_e
 
-    if-eqz v0, :cond_b
+    .line 331
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$26;
 
-    .line 281
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageAppsPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
-
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$29;
-
-    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$29;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$26;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/ValuePreference;->setOnPreferenceClickListener(Landroidx/preference/Preference$OnPreferenceClickListener;)V
 
-    .line 287
-    :cond_b
+    .line 337
+    :cond_e
     const-string v0, "manage_custom_profiles"
 
     invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
@@ -8230,61 +11241,53 @@
 
     iput-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageProfilesPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
 
-    .line 288
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageProfilesPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
+    if-eqz v0, :cond_f
 
-    if-eqz v0, :cond_c
+    .line 339
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$27;
 
-    .line 289
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mManageProfilesPref:Lcom/android/settingslib/miuisettings/preference/ValuePreference;
-
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$19;
-
-    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$19;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+    invoke-direct {v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment$27;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
 
     invoke-virtual {v0, v1}, Lcom/android/settingslib/miuisettings/preference/ValuePreference;->setOnPreferenceClickListener(Landroidx/preference/Preference$OnPreferenceClickListener;)V
 
-    .line 296
-    :cond_c
+    .line 346
+    :cond_f
     const-string v0, "kill_spoofed_apps"
 
     invoke-virtual {p0, v0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
 
     move-result-object v0
 
-    .line 297
-    if-eqz v0, :cond_d
+    if-eqz v0, :cond_10
 
-    .line 298
-    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$20;
+    .line 348
+    new-instance v1, Lcom/android/settings/spoof/SpoofSettingsFragment$28;
 
-    invoke-direct {v1, p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$20;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;)V
+    invoke-direct {v1, p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment$28;-><init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;)V
 
     invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setOnPreferenceClickListener(Landroidx/preference/Preference$OnPreferenceClickListener;)V
 
-    .line 305
-    :cond_d
+    .line 355
+    :cond_10
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->syncPreferenceStates()V
 
-    .line 306
+    .line 356
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
 
-    .line 307
     return-void
 .end method
 
 .method public onResume()V
     .locals 0
 
-    .line 329
+    .line 385
     invoke-super {p0}, Lcom/android/settings/MiuiSettingsPreferenceFragment;->onResume()V
 
-    .line 330
+    .line 386
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->syncPreferenceStates()V
 
-    .line 331
+    .line 387
     invoke-direct {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->updateSummaries()V
 
-    .line 332
     return-void
 .end method

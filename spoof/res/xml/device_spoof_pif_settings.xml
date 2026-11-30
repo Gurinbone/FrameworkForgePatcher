@@ -31,7 +31,7 @@
         <com.android.settingslib.miuisettings.preference.CheckBoxPreference
             android:key="persist.sys.spoof.pif_vending"
             android:title="Google Play Store"
-            android:summary="Spoof Store identity (Pixel 6a Beta profile)"
+            android:summary="Spoof Store identity using active PIF profile"
             android:defaultValue="true" />
 
         <com.android.settingslib.miuisettings.preference.CheckBoxPreference
@@ -53,6 +53,11 @@
         android:title="Device profile"
         android:key="pif_profile_category">
 
+        <com.android.settingslib.miuisettings.preference.Preference
+            android:key="fetch_pif_profile"
+            android:title="Fetch official Pixel profile"
+            android:summary="Browse and choose latest Google Pixel Canary or Beta fingerprint" />
+
         <com.android.settingslib.miuisettings.preference.ValuePreference
             android:key="select_pif_file"
             android:title="Active profile"
@@ -62,7 +67,13 @@
         <com.android.settingslib.miuisettings.preference.Preference
             android:key="clear_pif_file"
             android:title="Clear custom profile"
-            android:summary="Revert to default hardcoded profile" />
+            android:summary="Revert to default profile and live ROM security patch" />
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.spoof.spoof_sdk"
+            android:title="Spoof initial SDK (&lt;= 32)"
+            android:summary="Cap first API level to 32; off uses real devices SDK"
+            android:defaultValue="true" />
 
     </com.android.settingslib.miuisettings.preference.PreferenceCategory>
 
@@ -81,6 +92,12 @@
             android:key="clear_keybox_file"
             android:title="Clear custom keybox"
             android:summary="Revert to device physical hardware TEE" />
+
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.spoof.tee_all_apps"
+            android:title="Auto-target all user apps (TEE)"
+            android:summary="Automatically include installed third-party apps in TEESimulator target list"
+            android:defaultValue="true" />
 
     </com.android.settingslib.miuisettings.preference.PreferenceCategory>
 

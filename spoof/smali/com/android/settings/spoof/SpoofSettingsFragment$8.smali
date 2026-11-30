@@ -6,14 +6,6 @@
 .implements Landroid/widget/AdapterView$OnItemClickListener;
 
 
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$showAppManagerDialog$15"
-    proto = "(Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;Landroid/widget/AdapterView;Landroid/view/View;IJ)V"
-.end annotation
-
-
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
@@ -64,7 +56,7 @@
 
     move-wide v7, p4
 
-    invoke-static/range {v0 .. v8}, Lcom/android/settings/spoof/SpoofSettingsFragment;->$r8$lambda$CPRuY5M0WbeUOw3lsWYKOCjxnoA(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;Landroid/widget/AdapterView;Landroid/view/View;IJ)V
+    invoke-virtual/range {v0 .. v8}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showAppManagerDialog$18$com-android-settings-spoof-SpoofSettingsFragment(Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;Landroid/widget/AdapterView;Landroid/view/View;IJ)V
 
     return-void
 .end method

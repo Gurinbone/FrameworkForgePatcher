@@ -3,25 +3,23 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroidx/preference/Preference$OnPreferenceChangeListener;
-
-
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$onCreate$0"
-    proto = "(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z"
-.end annotation
+.implements Ljava/lang/Runnable;
 
 
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-.field public final synthetic f$1:Landroid/content/Context;
+.field public final synthetic f$1:Lorg/json/JSONObject;
+
+.field public final synthetic f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+.field public final synthetic f$3:Landroid/content/Context;
+
+.field public final synthetic f$4:Ljava/lang/String;
 
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lorg/json/JSONObject;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;Landroid/content/Context;Ljava/lang/String;)V
     .locals 0
 
     .line 0
@@ -29,24 +27,34 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$1:Landroid/content/Context;
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$1:Lorg/json/JSONObject;
+
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+    iput-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$3:Landroid/content/Context;
+
+    iput-object p5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$4:Ljava/lang/String;
 
     return-void
 .end method
 
 
 # virtual methods
-.method public final onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
-    .locals 2
+.method public final run()V
+    .locals 4
 
     .line 0
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$1:Landroid/content/Context;
+    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$1:Lorg/json/JSONObject;
 
-    invoke-static {v0, v1, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->$r8$lambda$Xazfzv7_dNXpXMGTPxY4uw9nwTY(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
 
-    move-result p1
+    iget-object v3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$3:Landroid/content/Context;
 
-    return p1
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$18;->f$4:Ljava/lang/String;
+
+    invoke-virtual {v0, v1, v2, v3, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$applySelectedFetchedDevice$35$com-android-settings-spoof-SpoofSettingsFragment(Lorg/json/JSONObject;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;Landroid/content/Context;Ljava/lang/String;)V
+
+    return-void
 .end method

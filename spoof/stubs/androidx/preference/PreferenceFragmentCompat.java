@@ -10,7 +10,8 @@ import androidx.recyclerview.widget.RecyclerView;
 
 public abstract class PreferenceFragmentCompat {
     public Context getContext() { return null; }
-    public android.app.Activity getActivity() { return null; }
+    // NOTE: AndroidX Fragment.getActivity() returns androidx.fragment.app.FragmentActivity, NOT android.app.Activity.
+    // Do NOT declare Activity getActivity() here; use Handler(Looper.getMainLooper()) for UI-thread dispatch.
     public Resources getResources() { return null; }
     public View getView() { return null; }
     public PreferenceManager getPreferenceManager() { return new PreferenceManager(); }

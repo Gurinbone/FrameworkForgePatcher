@@ -6,14 +6,6 @@
 .implements Ljava/util/Comparator;
 
 
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$showAppManagerDialog$13"
-    proto = "(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;)I"
-.end annotation
-
-
 # direct methods
 .method public synthetic constructor <init>()V
     .locals 0
@@ -34,9 +26,9 @@
 
     check-cast p2, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
 
-    invoke-static {p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showAppManagerDialog$13(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;)I
+    invoke-static {p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showAppManagerDialog$16(Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;)I
 
-    move-result p1
+    move-result p0
 
-    return p1
+    return p0
 .end method

@@ -12,6 +12,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemProperties;
 import android.provider.Settings;
 import android.text.Editable;
@@ -41,6 +43,7 @@ import com.android.settingslib.miuisettings.preference.ValuePreference;
 
 import miuix.appcompat.app.AlertDialog;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -55,6 +58,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.lang.reflect.Method;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -65,6 +70,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -87,6 +94,10 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
     private static final String PROP_PIF_VENDING = "persist.sys.spoof.pif_vending";
     private static final String PROP_PHOTOS_SWITCH = "persist.sys.spoof.photos";
     private static final String PROP_DISABLE_SECURE_WINDOW = "persist.sys.spoof.disable_secure_window";
+    private static final String PROP_SPOOF_SDK_SWITCH = "persist.sys.spoof.spoof_sdk";
+    private static final String PROP_TEE_ALL_APPS = "persist.sys.spoof.tee_all_apps";
+    private static final String PROP_SYNC_SEQ = "persist.sys.spoof.sync_seq";
+    private static final String PROP_KEYBOX_CLEARED = "persist.sys.spoof.keybox_cleared";
     private static final String PROP_APP_PREFIX = "persist.sys.spoof.app.";
 
     private static final String PROP_SPOOF_FP = "persist.sys.spoof.fingerprint";
@@ -110,6 +121,8 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
     private static final String PIF_TMP_PATH = "/data/local/tmp/pif.json";
     private static final String KEYBOX_XML_PATH = "/data/system/keybox.xml";
     private static final String KEYBOX_TMP_PATH = "/data/local/tmp/keybox.xml";
+    private static final String APP_SPOOF_FILE_PATH = "/data/system/app_spoof.json";
+    private static final String TEESIM_SYNC_TRIGGER = "/data/system/.spoof_sync";
 
     private static final String DEFAULT_FP = "google/bluejay_beta/bluejay:CANARY/ZP11.261016.008/16754936:user/release-keys";
     private static final String DEFAULT_MODEL = "Pixel 6a";
@@ -119,7 +132,7 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
 
     private static final String[][] PRESETS = {
         {"none", "Default (No Spoof)"},
-        {"pif", "Play Integrity (Pixel 6a)"},
+        {"pif", "Play Integrity (Active PIF)"},
         {"rog8", "ASUS ROG Phone 8 Pro (120 FPS)"},
         {"mi14pro", "Xiaomi 14 Pro (120 FPS)"},
         {"s24u", "Samsung Galaxy S24 Ultra (Max Graphics)"},
@@ -133,7 +146,10 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
     private CheckBoxPreference mVendingPref;
     private CheckBoxPreference mPhotosPref;
     private CheckBoxPreference mSecureWindowPref;
+    private CheckBoxPreference mSpoofSdkPref;
+    private CheckBoxPreference mTeeAllAppsPref;
 
+    private Preference mFetchPifPref;
     private ValuePreference mSelectPifPref;
     private ValuePreference mSelectKeyboxPref;
     private ValuePreference mManageAppsPref;
@@ -186,6 +202,7 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                         setPropSafe(PROP_DISABLE_SECURE_WINDOW, "true");
                     }
                 }
+                triggerTeesimSync();
                 restartConfiguredProcesses();
                 updateSummaries();
                 return true;
@@ -242,6 +259,14 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         }
 
         // PIF Profile
+        mFetchPifPref = findPreference("fetch_pif_profile");
+        if (mFetchPifPref != null) {
+            mFetchPifPref.setOnPreferenceClickListener(preference -> {
+                fetchLatestPixelBetaPif();
+                return true;
+            });
+        }
+
         mSelectPifPref = findPreference("select_pif_file");
         if (mSelectPifPref != null) {
             mSelectPifPref.setOnPreferenceClickListener(preference -> {
@@ -258,7 +283,20 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
             });
         }
 
-        // Hardware Keybox
+        mSpoofSdkPref = findPreference(PROP_SPOOF_SDK_SWITCH);
+        if (mSpoofSdkPref != null) {
+            mSpoofSdkPref.setChecked(SystemProperties.getBoolean(PROP_SPOOF_SDK_SWITCH, true));
+            mSpoofSdkPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                boolean enabled = (Boolean) newValue;
+                setPropSafe(PROP_SPOOF_SDK_SWITCH, enabled ? "true" : "false");
+                triggerTeesimSync();
+                restartGmsProcesses();
+                Toast.makeText(context, "Initial SDK spoof: " + (enabled ? "Enabled (board <= 32, PIFork mode)" : "Disabled (Real device SDK)"), Toast.LENGTH_SHORT).show();
+                return true;
+            });
+        }
+
+        // Hardware Keybox & TEESimulator Target Policy
         mSelectKeyboxPref = findPreference("select_keybox_file");
         if (mSelectKeyboxPref != null) {
             mSelectKeyboxPref.setOnPreferenceClickListener(preference -> {
@@ -271,6 +309,18 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         if (clearKeyboxPref != null) {
             clearKeyboxPref.setOnPreferenceClickListener(preference -> {
                 removeKeyboxFile();
+                return true;
+            });
+        }
+
+        mTeeAllAppsPref = findPreference(PROP_TEE_ALL_APPS);
+        if (mTeeAllAppsPref != null) {
+            mTeeAllAppsPref.setChecked(SystemProperties.getBoolean(PROP_TEE_ALL_APPS, true));
+            mTeeAllAppsPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                boolean enabled = (Boolean) newValue;
+                setPropSafe(PROP_TEE_ALL_APPS, enabled ? "true" : "false");
+                triggerTeesimSync();
+                Toast.makeText(context, "TEE targets: " + (enabled ? "All installed user apps + core" : "Core Google + configured apps only"), Toast.LENGTH_SHORT).show();
                 return true;
             });
         }
@@ -322,6 +372,12 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         if (mSecureWindowPref != null) {
             mSecureWindowPref.setChecked(SystemProperties.getBoolean(PROP_DISABLE_SECURE_WINDOW, true));
         }
+        if (mSpoofSdkPref != null) {
+            mSpoofSdkPref.setChecked(SystemProperties.getBoolean(PROP_SPOOF_SDK_SWITCH, true));
+        }
+        if (mTeeAllAppsPref != null) {
+            mTeeAllAppsPref.setChecked(SystemProperties.getBoolean(PROP_TEE_ALL_APPS, true));
+        }
     }
 
     @Override
@@ -372,9 +428,10 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                 return (m.isEmpty() ? DEFAULT_MODEL : m) + " (Custom)";
             }
 
+            File fApp = getSettingsDataFile("pif.json");
             File fTmp = new File(PIF_TMP_PATH);
             File fSys = new File(PIF_JSON_PATH);
-            File f = fTmp.exists() ? fTmp : (fSys.exists() ? fSys : null);
+            File f = (fApp != null && fApp.exists()) ? fApp : (fTmp.exists() ? fTmp : (fSys.exists() ? fSys : null));
             if (f != null && f.canRead()) {
                 String c = readFileToString(f);
                 JSONObject obj = parseJsonOrProp(c);
@@ -389,7 +446,11 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
 
     private String loadKeyboxValueString() {
         try {
-            File f = new File(KEYBOX_TMP_PATH);
+            if ("1".equals(SystemProperties.get(PROP_KEYBOX_CLEARED, "0"))) {
+                return "Device Hardware TEE";
+            }
+            File f = getSettingsDataFile("keybox.xml");
+            if (f == null || !f.exists() || !f.canRead()) f = new File(KEYBOX_TMP_PATH);
             if (!f.exists() || !f.canRead()) f = new File(KEYBOX_XML_PATH);
             if (f.exists() && f.canRead()) {
                 DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
@@ -418,6 +479,8 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
 
     private void clearCustomPifProfile() {
         Context context = getContext();
+        File fApp = getSettingsDataFile("pif.json");
+        if (fApp != null) fApp.delete();
         new File(PIF_JSON_PATH).delete();
         new File(PIF_TMP_PATH).delete();
 
@@ -435,9 +498,10 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         setPropSafe(PROP_SPOOF_TYPE, "");
         setPropSafe(PROP_SPOOF_TAGS, "");
 
+        triggerTeesimSync();
         restartGmsProcesses();
         updateSummaries();
-        Toast.makeText(context, "Reverted to default Pixel 6a profile", Toast.LENGTH_SHORT).show();
+        Toast.makeText(context, "Reverted to default profile & ROM security patch", Toast.LENGTH_SHORT).show();
     }
 
     // ==========================================
@@ -542,6 +606,31 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
             }
             all.put(profile.id, profile.toJson());
             Settings.Global.putString(context.getContentResolver(), SETTINGS_GLOBAL_CUSTOM_PROFILES_KEY, all.toString());
+
+            // Propagate edits to apps already assigned to this custom profile
+            String appsJson = Settings.Global.getString(context.getContentResolver(), SETTINGS_GLOBAL_APPS_KEY);
+            if (appsJson != null && !appsJson.trim().isEmpty()) {
+                JSONObject allApps = new JSONObject(appsJson);
+                boolean changed = false;
+                Iterator<String> it = allApps.keys();
+                while (it.hasNext()) {
+                    String pkg = it.next();
+                    JSONObject appObj = allApps.optJSONObject(pkg);
+                    if (appObj != null && profile.id.equals(appObj.optString("profile_id", ""))) {
+                        JSONObject updated = profile.toJson();
+                        updated.put("mode", "custom");
+                        updated.put("profile_id", profile.id);
+                        allApps.put(pkg, updated);
+                        setPropSafe(PROP_APP_PREFIX + pkg, profile.manufacturer + "|" + profile.model + "|" + profile.device + "|" + profile.brand + "|" + profile.product);
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    Settings.Global.putString(context.getContentResolver(), SETTINGS_GLOBAL_APPS_KEY, allApps.toString());
+                    writeAppSpoofFile(allApps);
+                    triggerTeesimSync();
+                }
+            }
             updateSummaries();
         } catch (Throwable ignored) {}
     }
@@ -557,7 +646,7 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                 Settings.Global.putString(context.getContentResolver(), SETTINGS_GLOBAL_CUSTOM_PROFILES_KEY, all.toString());
             }
 
-            // Remove assignments from apps
+            // Remove assignments from apps AND clear persist.sys.spoof.app.<pkg>
             String appsJson = Settings.Global.getString(context.getContentResolver(), SETTINGS_GLOBAL_APPS_KEY);
             if (appsJson != null && !appsJson.trim().isEmpty()) {
                 JSONObject allApps = new JSONObject(appsJson);
@@ -568,11 +657,14 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                     JSONObject appObj = allApps.optJSONObject(pkg);
                     if (appObj != null && profileId.equals(appObj.optString("profile_id", ""))) {
                         it.remove();
+                        setPropSafe(PROP_APP_PREFIX + pkg, "");
                         changed = true;
                     }
                 }
                 if (changed) {
                     Settings.Global.putString(context.getContentResolver(), SETTINGS_GLOBAL_APPS_KEY, allApps.toString());
+                    writeAppSpoofFile(allApps);
+                    triggerTeesimSync();
                 }
             }
             updateSummaries();
@@ -619,6 +711,8 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                 setPropSafe(PROP_APP_PREFIX + pkg, custom.manufacturer + "|" + custom.model + "|" + custom.device + "|" + custom.brand + "|" + custom.product);
             }
             Settings.Global.putString(context.getContentResolver(), SETTINGS_GLOBAL_APPS_KEY, all.toString());
+            writeAppSpoofFile(all);
+            triggerTeesimSync();
             updateSummaries();
         } catch (Throwable ignored) {}
     }
@@ -627,7 +721,7 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         if (appObj == null) return "Default (No Spoof)";
         String mode = appObj.optString("mode", "");
         if ("pif".equalsIgnoreCase(mode)) {
-            return "Play Integrity (Pixel 6a)";
+            return "Play Integrity (Active PIF)";
         }
         if ("preset".equalsIgnoreCase(mode)) {
             String pr = appObj.optString("preset", "");
@@ -870,7 +964,7 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                     app.assignedProfileName = "Default (No Spoof)";
                 } else if ("pif".equals(key)) {
                     saveAppConfig(app.packageName, "pif", null, null);
-                    app.assignedProfileName = "Play Integrity (Pixel 6a)";
+                    app.assignedProfileName = "Play Integrity (Active PIF)";
                 } else {
                     saveAppConfig(app.packageName, "preset", key, null);
                     app.assignedProfileName = preset[1];
@@ -1032,13 +1126,451 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
     // KEYBOX & FILE PICKERS
     // ==========================================
 
+    private File getSettingsDataFile(String name) {
+        Context context = getContext();
+        if (context == null) return null;
+        try {
+            File dir = context.getFilesDir();
+            if (dir != null) {
+                if (!dir.exists()) dir.mkdirs();
+                return new File(dir, name);
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
     private void removeKeyboxFile() {
         Context context = getContext();
+        File fApp = getSettingsDataFile("keybox.xml");
+        if (fApp != null) fApp.delete();
         new File(KEYBOX_XML_PATH).delete();
         new File(KEYBOX_TMP_PATH).delete();
+        setPropSafe(PROP_KEYBOX_CLEARED, "1");
+        triggerTeesimSync();
         restartGmsProcesses();
         updateSummaries();
-        Toast.makeText(context, "Custom keybox removed. Using device hardware TEE.", Toast.LENGTH_SHORT).show();
+        if (context != null) {
+            Toast.makeText(context, "Custom keybox removed. Using device hardware TEE.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void triggerTeesimSync() {
+        String ts = String.valueOf(System.currentTimeMillis());
+        setPropSafe(PROP_SYNC_SEQ, ts);
+        try {
+            File fApp = getSettingsDataFile(".spoof_sync");
+            if (fApp != null) writeStringToFile(fApp, ts);
+        } catch (Throwable ignored) {}
+        try {
+            writeStringToFile(new File(TEESIM_SYNC_TRIGGER), ts);
+        } catch (Throwable ignored) {}
+    }
+
+    private void writeAppSpoofFile(JSONObject allApps) {
+        try {
+            File appFile = getSettingsDataFile("app_spoof.json");
+            File sysFile = new File(APP_SPOOF_FILE_PATH);
+            if (allApps == null || allApps.length() == 0) {
+                if (appFile != null) appFile.delete();
+                sysFile.delete();
+            } else {
+                String data = allApps.toString(2);
+                if (appFile != null) writeStringToFile(appFile, data);
+                writeStringToFile(sysFile, data);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    // ==========================================
+    // AUTO-FETCH OFFICIAL PIXEL CANARY / BETA PIF PROFILE (WITH PICKER)
+    // ==========================================
+
+    private static final class FetchedPixelDevice {
+        final String model;
+        final String codename;
+        final String betaOtaUrl;
+
+        FetchedPixelDevice(String model, String codename, String betaOtaUrl) {
+            this.model = model;
+            this.codename = codename;
+            this.betaOtaUrl = betaOtaUrl;
+        }
+    }
+
+    private void fetchLatestPixelBetaPif() {
+        final Context context = getContext();
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+        if (mFetchPifPref != null) {
+            mFetchPifPref.setEnabled(false);
+        }
+        Toast.makeText(appCtx, "Fetching official Google Pixel profiles...", Toast.LENGTH_SHORT).show();
+
+        new Thread(() -> {
+            String errorMsg = null;
+            List<FetchedPixelDevice> devices = new ArrayList<>();
+            String flashApiKey = null;
+            String canaryName = null;
+            String canaryPatch = null;
+            String betaLabel = null;
+
+            try {
+                // 1. Discover latest Android version & all official Pixel devices from developer.android.com
+                String versionsHtml = httpGetText("https://developer.android.com/about/versions", null, null);
+                int maxVer = 17;
+                if (versionsHtml != null) {
+                    Matcher vm = Pattern.compile("/about/versions/(\\d+)").matcher(versionsHtml);
+                    int best = 0;
+                    while (vm.find()) {
+                        try {
+                            int v = Integer.parseInt(vm.group(1));
+                            if (v > best && v < 50) best = v;
+                        } catch (Throwable ignored) {}
+                    }
+                    if (best >= 15) maxVer = best;
+                }
+
+                List<String> candidates = new ArrayList<>();
+                for (int v = maxVer; v >= maxVer - 1 && v >= 15; v--) {
+                    for (int q = 4; q >= 1; q--) {
+                        candidates.add("https://developer.android.com/about/versions/" + v + "/qpr" + q + "/download-ota.md.txt");
+                    }
+                    candidates.add("https://developer.android.com/about/versions/" + v + "/download-ota.md.txt");
+                    for (int q = 3; q >= 1; q--) {
+                        candidates.add("https://developer.android.com/about/versions/" + v + "/qpr" + q + "/download-ota");
+                    }
+                    candidates.add("https://developer.android.com/about/versions/" + v + "/download-ota");
+                }
+
+                Pattern zipPat = Pattern.compile("https://dl\\.google\\.com/developers/android/[^\\s\"'<>()]+/([a-z0-9_]+)_beta-ota-([a-z0-9.]+)-[0-9a-f]+\\.zip");
+                Set<String> seenCode = new HashSet<>();
+
+                for (String pageUrl : candidates) {
+                    String page = httpGetText(pageUrl, null, null);
+                    if (page == null || page.isEmpty()) continue;
+
+                    String[] lines = page.split("\\r?\\n");
+                    for (String line : lines) {
+                        Matcher zm = zipPat.matcher(line);
+                        if (zm.find()) {
+                            String url = zm.group(0);
+                            String code = zm.group(1);
+                            String buildIdLower = zm.group(2);
+                            if (seenCode.add(code)) {
+                                String modelName = null;
+                                if (line.trim().startsWith("|")) {
+                                    String[] cols = line.trim().split("\\|");
+                                    if (cols.length >= 2) {
+                                        String cand = cols[1].trim();
+                                        if (!cand.isEmpty() && cand.length() <= 40 && !cand.contains("<")) {
+                                            modelName = cand;
+                                        }
+                                    }
+                                }
+                                if (modelName == null || modelName.isEmpty()) {
+                                    modelName = codenameToFriendlyModel(code);
+                                }
+                                if (betaLabel == null && buildIdLower != null) {
+                                    betaLabel = buildIdLower.toUpperCase(Locale.US);
+                                }
+                                devices.add(new FetchedPixelDevice(modelName, code, url));
+                            }
+                        }
+                    }
+                    if (!devices.isEmpty()) break;
+                }
+
+                // 2. Discover Google official Flashstation API key & latest Android Canary build (recommended for Play Integrity)
+                String flashHtml = httpGetText("https://flash.android.com", null, null);
+                if (flashHtml != null) {
+                    Matcher km = Pattern.compile("AIza[0-9A-Za-z_-]{35}").matcher(flashHtml);
+                    if (km.find()) {
+                        flashApiKey = km.group();
+                        String probeCode = devices.isEmpty() ? "bluejay" : devices.get(0).codename;
+                        String buildsJson = httpGetText(
+                                "https://content-flashstation-pa.googleapis.com/v1/builds?product=" + probeCode + "_beta&key=" + flashApiKey,
+                                null,
+                                "https://flash.android.com/");
+                        if (buildsJson != null && !buildsJson.isEmpty()) {
+                            JSONObject root = new JSONObject(buildsJson);
+                            JSONArray arr = root.optJSONArray("flashstationBuild");
+                            if (arr != null) {
+                                for (int i = arr.length() - 1; i >= 0; i--) {
+                                    JSONObject b = arr.optJSONObject(i);
+                                    if (b == null) continue;
+                                    JSONObject pm = b.optJSONObject("previewMetadata");
+                                    if (pm != null && pm.optBoolean("canary", false)) {
+                                        canaryName = b.optString("releaseCandidateName", "");
+                                        canaryPatch = parseCanaryPatchFromMetaId(pm.optString("id", ""));
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (devices.isEmpty()) {
+                    throw new Exception("No Pixel devices found on developer.android.com");
+                }
+            } catch (Throwable t) {
+                errorMsg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            }
+
+            final List<FetchedPixelDevice> finalDevices = devices;
+            final String finalApiKey = flashApiKey;
+            final String finalCanaryName = canaryName;
+            final String finalCanaryPatch = canaryPatch;
+            final String finalBetaLabel = betaLabel;
+            final String finalErr = errorMsg;
+
+            mainHandler.post(() -> {
+                if (mFetchPifPref != null) {
+                    mFetchPifPref.setEnabled(true);
+                }
+                if (finalErr != null || finalDevices.isEmpty()) {
+                    Toast.makeText(appCtx, "Fetch failed: " + (finalErr != null ? finalErr : "No devices"), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Context uiCtx = getContext();
+                if (uiCtx == null) return;
+
+                if (finalApiKey != null && finalCanaryName != null && !finalCanaryName.isEmpty()) {
+                    String canaryTitle = "Android Canary (Recommended)\n" + finalCanaryName
+                            + (finalCanaryPatch != null ? (" • Patch " + finalCanaryPatch) : "");
+                    String betaTitle = "Android Beta (QPR)\n" + (finalBetaLabel != null ? finalBetaLabel : "Latest Beta OTA");
+                    CharSequence[] chItems = new CharSequence[] { canaryTitle, betaTitle };
+                    new AlertDialog.Builder(uiCtx)
+                        .setTitle("Select Release Channel")
+                        .setItems(chItems, (dialog, which) -> {
+                            boolean useCanary = (which == 0);
+                            showFetchedPixelDevicePicker(uiCtx, appCtx, mainHandler, finalDevices, useCanary, finalApiKey);
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+                } else {
+                    showFetchedPixelDevicePicker(uiCtx, appCtx, mainHandler, finalDevices, false, null);
+                }
+            });
+        }).start();
+    }
+
+    private void showFetchedPixelDevicePicker(
+            Context uiCtx,
+            Context appCtx,
+            Handler mainHandler,
+            List<FetchedPixelDevice> devices,
+            boolean useCanary,
+            String flashApiKey) {
+        CharSequence[] items = new CharSequence[devices.size()];
+        for (int i = 0; i < devices.size(); i++) {
+            FetchedPixelDevice d = devices.get(i);
+            items[i] = d.model + " (" + d.codename + ")";
+        }
+
+        String title = useCanary ? "Select Pixel Device (Canary)" : "Select Pixel Device (Beta)";
+        new AlertDialog.Builder(uiCtx)
+            .setTitle(title)
+            .setItems(items, (dialog, which) -> {
+                if (which >= 0 && which < devices.size()) {
+                    applySelectedFetchedDevice(appCtx, mainHandler, devices.get(which), useCanary, flashApiKey);
+                }
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void applySelectedFetchedDevice(
+            Context appCtx,
+            Handler mainHandler,
+            FetchedPixelDevice device,
+            boolean useCanary,
+            String flashApiKey) {
+        if (mFetchPifPref != null) {
+            mFetchPifPref.setEnabled(false);
+        }
+        Toast.makeText(appCtx, "Downloading " + device.model + (useCanary ? " (Canary)" : " (Beta)") + " metadata...", Toast.LENGTH_SHORT).show();
+
+        new Thread(() -> {
+            String errorMsg = null;
+            JSONObject fetchedObj = null;
+            try {
+                if (useCanary && flashApiKey != null) {
+                    String buildsJson = httpGetText(
+                            "https://content-flashstation-pa.googleapis.com/v1/builds?product=" + device.codename + "_beta&key=" + flashApiKey,
+                            null,
+                            "https://flash.android.com/");
+                    if (buildsJson == null || buildsJson.isEmpty()) {
+                        throw new Exception("Unable to query Canary build for " + device.codename);
+                    }
+                    JSONObject root = new JSONObject(buildsJson);
+                    JSONArray arr = root.optJSONArray("flashstationBuild");
+                    JSONObject chosen = null;
+                    if (arr != null) {
+                        for (int i = arr.length() - 1; i >= 0; i--) {
+                            JSONObject b = arr.optJSONObject(i);
+                            if (b == null) continue;
+                            JSONObject pm = b.optJSONObject("previewMetadata");
+                            if (pm != null && pm.optBoolean("canary", false)) {
+                                chosen = b;
+                                break;
+                            }
+                        }
+                    }
+                    if (chosen == null) {
+                        throw new Exception("No Canary build available for " + device.model);
+                    }
+                    String rcName = chosen.optString("releaseCandidateName", "");
+                    String buildId = chosen.optString("buildId", "");
+                    JSONObject pm = chosen.optJSONObject("previewMetadata");
+                    String patchLevel = parseCanaryPatchFromMetaId(pm != null ? pm.optString("id", "") : "");
+                    if (rcName.isEmpty() || buildId.isEmpty()) {
+                        throw new Exception("Incomplete Canary build metadata");
+                    }
+
+                    String fp = "google/" + device.codename + "_beta/" + device.codename
+                            + ":CANARY/" + rcName + "/" + buildId + ":user/release-keys";
+                    JSONObject obj = new JSONObject();
+                    obj.put("FINGERPRINT", fp);
+                    obj.put("MODEL", device.model);
+                    obj.put("DEVICE", device.codename);
+                    obj.put("PRODUCT", device.codename + "_beta");
+                    if (patchLevel != null && !patchLevel.isEmpty()) {
+                        obj.put("SECURITY_PATCH", patchLevel);
+                    }
+                    fetchedObj = enrichPifJson(obj);
+                } else {
+                    String otaHeader = httpGetText(device.betaOtaUrl, "bytes=0-16383", null);
+                    if (otaHeader == null || !otaHeader.contains("post-build=")) {
+                        throw new Exception("Unable to read OTA metadata header for " + device.model);
+                    }
+                    String postBuild = extractOtaField(otaHeader, "post-build");
+                    String patchLevel = extractOtaField(otaHeader, "post-security-patch-level");
+                    String preDevice = extractOtaField(otaHeader, "pre-device");
+                    if (postBuild == null || postBuild.isEmpty()) {
+                        throw new Exception("Missing post-build fingerprint in OTA metadata");
+                    }
+
+                    JSONObject obj = new JSONObject();
+                    obj.put("FINGERPRINT", postBuild);
+                    obj.put("MODEL", device.model);
+                    if (patchLevel != null && !patchLevel.isEmpty()) {
+                        obj.put("SECURITY_PATCH", patchLevel);
+                    }
+                    if (preDevice != null && !preDevice.isEmpty()) {
+                        obj.put("DEVICE", preDevice);
+                    }
+                    fetchedObj = enrichPifJson(obj);
+                }
+            } catch (Throwable t) {
+                errorMsg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            }
+
+            final JSONObject finalObj = fetchedObj;
+            final String finalErr = errorMsg;
+            mainHandler.post(() -> {
+                if (mFetchPifPref != null) {
+                    mFetchPifPref.setEnabled(true);
+                }
+                if (finalObj != null) {
+                    try {
+                        savePifContent(finalObj.toString(2));
+                        String id = finalObj.optString("ID", "");
+                        String patch = finalObj.optString("SECURITY_PATCH", "");
+                        String model = finalObj.optString("MODEL", device.model);
+                        Toast.makeText(appCtx, "Applied " + model + " (" + id + " / " + patch + ")", Toast.LENGTH_LONG).show();
+                    } catch (Throwable e) {
+                        Toast.makeText(appCtx, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                } else {
+                    Toast.makeText(appCtx, "Fetch failed: " + finalErr, Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private static String parseCanaryPatchFromMetaId(String metaId) {
+        if (metaId == null) return null;
+        Matcher m = Pattern.compile("(20\\d{2})(0[1-9]|1[0-2])").matcher(metaId);
+        if (m.find()) {
+            return m.group(1) + "-" + m.group(2) + "-05";
+        }
+        return null;
+    }
+
+    private static String codenameToFriendlyModel(String dev) {
+        if ("bluejay".equals(dev)) return "Pixel 6a";
+        if ("panther".equals(dev)) return "Pixel 7";
+        if ("cheetah".equals(dev)) return "Pixel 7 Pro";
+        if ("lynx".equals(dev)) return "Pixel 7a";
+        if ("felix".equals(dev)) return "Pixel Fold";
+        if ("tangorpro".equals(dev)) return "Pixel Tablet";
+        if ("shiba".equals(dev)) return "Pixel 8";
+        if ("husky".equals(dev)) return "Pixel 8 Pro";
+        if ("akita".equals(dev)) return "Pixel 8a";
+        if ("tokay".equals(dev)) return "Pixel 9";
+        if ("caiman".equals(dev)) return "Pixel 9 Pro";
+        if ("komodo".equals(dev)) return "Pixel 9 Pro XL";
+        if ("comet".equals(dev)) return "Pixel 9 Pro Fold";
+        if ("tegu".equals(dev)) return "Pixel 9a";
+        if ("frankel".equals(dev)) return "Pixel 10";
+        if ("blazer".equals(dev)) return "Pixel 10 Pro";
+        if ("mustang".equals(dev)) return "Pixel 10 Pro XL";
+        if ("rango".equals(dev)) return "Pixel 10 Pro Fold";
+        if ("stallion".equals(dev)) return "Pixel 10a";
+        if ("cubs".equals(dev)) return "Pixel 11";
+        if ("grizzly".equals(dev)) return "Pixel 11 Pro";
+        if ("kodiak".equals(dev)) return "Pixel 11 Pro XL";
+        if ("yogi".equals(dev)) return "Pixel 11 Pro Fold";
+        return "Pixel (" + dev + ")";
+    }
+
+    private static String extractOtaField(String text, String key) {
+        if (text == null || key == null) return null;
+        Matcher m = Pattern.compile("(?:^|[\\r\\n])" + Pattern.quote(key) + "=([^\\r\\n\\x00]+)").matcher(text);
+        return m.find() ? m.group(1).trim() : null;
+    }
+
+    private static String httpGetText(String urlStr, String rangeHeader, String refererHeader) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(12000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 17) AppleWebKit/537.36");
+            if (refererHeader != null && !refererHeader.isEmpty()) {
+                conn.setRequestProperty("Referer", refererHeader);
+            }
+            if (rangeHeader != null && !rangeHeader.isEmpty()) {
+                conn.setRequestProperty("Range", rangeHeader);
+            }
+            int code = conn.getResponseCode();
+            if (code != 200 && code != 206) {
+                return null;
+            }
+            StringBuilder sb = new StringBuilder();
+            try (InputStream is = conn.getInputStream()) {
+                byte[] buf = new byte[4096];
+                int total = 0;
+                int maxBytes = (rangeHeader != null) ? 24576 : 1048576;
+                int n;
+                while ((n = is.read(buf)) != -1) {
+                    sb.append(new String(buf, 0, n, StandardCharsets.ISO_8859_1));
+                    total += n;
+                    if (total >= maxBytes) break;
+                }
+            }
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     private void launchFilePicker(int requestCode) {
@@ -1143,6 +1675,16 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                     else if ("caiman".equals(dev)) obj.put("MODEL", "Pixel 9 Pro");
                     else if ("komodo".equals(dev)) obj.put("MODEL", "Pixel 9 Pro XL");
                     else if ("comet".equals(dev)) obj.put("MODEL", "Pixel 9 Pro Fold");
+                    else if ("tegu".equals(dev)) obj.put("MODEL", "Pixel 9a");
+                    else if ("frankel".equals(dev)) obj.put("MODEL", "Pixel 10");
+                    else if ("blazer".equals(dev)) obj.put("MODEL", "Pixel 10 Pro");
+                    else if ("mustang".equals(dev)) obj.put("MODEL", "Pixel 10 Pro XL");
+                    else if ("rango".equals(dev)) obj.put("MODEL", "Pixel 10 Pro Fold");
+                    else if ("stallion".equals(dev)) obj.put("MODEL", "Pixel 10a");
+                    else if ("cubs".equals(dev)) obj.put("MODEL", "Pixel 11");
+                    else if ("grizzly".equals(dev)) obj.put("MODEL", "Pixel 11 Pro");
+                    else if ("kodiak".equals(dev)) obj.put("MODEL", "Pixel 11 Pro XL");
+                    else if ("yogi".equals(dev)) obj.put("MODEL", "Pixel 11 Pro Fold");
                 }
                 if (!obj.has("DEVICE_INITIAL_SDK_INT") || obj.optString("DEVICE_INITIAL_SDK_INT").isEmpty()) {
                     if ("bluejay".equals(dev)) obj.put("DEVICE_INITIAL_SDK_INT", "32");
@@ -1150,6 +1692,7 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                     else if ("shiba".equals(dev) || "husky".equals(dev) || "akita".equals(dev) || "tokay".equals(dev) || "caiman".equals(dev) || "komodo".equals(dev) || "comet".equals(dev)) obj.put("DEVICE_INITIAL_SDK_INT", "34");
                     else if ("tegu".equals(dev) || "stallion".equals(dev)) obj.put("DEVICE_INITIAL_SDK_INT", "35");
                     else if ("frankel".equals(dev) || "blazer".equals(dev) || "mustang".equals(dev) || "rango".equals(dev)) obj.put("DEVICE_INITIAL_SDK_INT", "36");
+                    else if ("cubs".equals(dev) || "grizzly".equals(dev) || "kodiak".equals(dev) || "yogi".equals(dev)) obj.put("DEVICE_INITIAL_SDK_INT", "37");
                     else obj.put("DEVICE_INITIAL_SDK_INT", "32");
                 }
             } else {
@@ -1240,7 +1783,13 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
             String brand = obj.optString("BRAND", "google");
             String device = obj.optString("DEVICE", "bluejay");
             String product = obj.optString("PRODUCT", "bluejay_beta");
-            String patch = obj.optString("SECURITY_PATCH", DEFAULT_PATCH);
+            String romPatch = SystemProperties.get("ro.build.version.security_patch", DEFAULT_PATCH);
+            if (romPatch == null || romPatch.isEmpty()) romPatch = DEFAULT_PATCH;
+            String patch = obj.optString("SECURITY_PATCH", romPatch);
+            if (patch.isEmpty()) patch = romPatch;
+            if (!obj.has("SECURITY_PATCH") || obj.optString("SECURITY_PATCH").isEmpty()) {
+                obj.put("SECURITY_PATCH", patch);
+            }
             String sdk = obj.optString("DEVICE_INITIAL_SDK_INT", DEFAULT_SDK);
             String release = obj.optString("RELEASE", "");
             String id = obj.optString("ID", "");
@@ -1262,21 +1811,30 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
             setPropSafe(PROP_SPOOF_TYPE, type);
             setPropSafe(PROP_SPOOF_TAGS, tags);
 
+            String jsonData = obj.toString(2);
+            File targetApp = getSettingsDataFile("pif.json");
+            if (targetApp != null) writeStringToFile(targetApp, jsonData);
+
             File targetSystem = new File(PIF_JSON_PATH);
-            writeStringToFile(targetSystem, obj.toString(2));
+            writeStringToFile(targetSystem, jsonData);
             targetSystem.setReadable(true, false);
 
             File targetTmp = new File(PIF_TMP_PATH);
-            writeStringToFile(targetTmp, obj.toString(2));
+            writeStringToFile(targetTmp, jsonData);
             targetTmp.setReadable(true, false);
 
+            triggerTeesimSync();
             restartGmsProcesses();
             updateSummaries();
 
-            Toast.makeText(context, "Profile loaded: " + model, Toast.LENGTH_SHORT).show();
+            if (context != null) {
+                Toast.makeText(context, "Profile loaded: " + model, Toast.LENGTH_SHORT).show();
+            }
 
         } catch (Throwable t) {
-            Toast.makeText(context, "Failed saving profile: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+            if (context != null) {
+                Toast.makeText(context, "Failed saving profile: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -1290,9 +1848,15 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
 
             NodeList certs = doc.getElementsByTagName("Certificate");
             if (certs.getLength() == 0) {
-                Toast.makeText(context, "No <Certificate> elements found in XML", Toast.LENGTH_LONG).show();
+                if (context != null) {
+                    Toast.makeText(context, "No <Certificate> elements found in XML", Toast.LENGTH_LONG).show();
+                }
                 return;
             }
+
+            setPropSafe(PROP_KEYBOX_CLEARED, "0");
+            File targetApp = getSettingsDataFile("keybox.xml");
+            if (targetApp != null) writeStringToFile(targetApp, xmlContent);
 
             File targetSystem = new File(KEYBOX_XML_PATH);
             writeStringToFile(targetSystem, xmlContent);
@@ -1302,9 +1866,12 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
             writeStringToFile(targetTmp, xmlContent);
             targetTmp.setReadable(true, false);
 
+            triggerTeesimSync();
             restartGmsProcesses();
             updateSummaries();
-            Toast.makeText(context, "Keybox imported (" + certs.getLength() + " certs)", Toast.LENGTH_SHORT).show();
+            if (context != null) {
+                Toast.makeText(context, "Keybox imported (" + certs.getLength() + " certs)", Toast.LENGTH_SHORT).show();
+            }
 
         } catch (Throwable t) {
             Toast.makeText(context, "Failed parsing keybox XML: " + t.getMessage(), Toast.LENGTH_LONG).show();

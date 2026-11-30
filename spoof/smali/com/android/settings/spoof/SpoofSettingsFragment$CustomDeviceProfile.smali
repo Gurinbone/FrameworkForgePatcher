@@ -34,45 +34,43 @@
 .method public constructor <init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 0
 
-    .line 470
+    .line 534
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 471
+    .line 535
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
 
-    .line 472
+    .line 536
     iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
 
-    .line 473
+    .line 537
     iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->manufacturer:Ljava/lang/String;
 
-    .line 474
+    .line 538
     iput-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->model:Ljava/lang/String;
 
-    .line 475
+    .line 539
     iput-object p5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->brand:Ljava/lang/String;
 
-    .line 476
+    .line 540
     iput-object p6, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->device:Ljava/lang/String;
 
-    .line 477
+    .line 541
     iput-object p7, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->product:Ljava/lang/String;
 
-    .line 478
     return-void
 .end method
 
 .method public static fromJson(Lorg/json/JSONObject;)Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
     .locals 10
 
-    .line 497
     if-nez p0, :cond_0
 
     const/4 p0, 0x0
 
     return-object p0
 
-    .line 498
+    .line 562
     :cond_0
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
@@ -88,7 +86,7 @@
 
     move-result-object v3
 
-    .line 499
+    .line 563
     const-string v0, "name"
 
     const-string v1, "Custom Profile"
@@ -97,7 +95,7 @@
 
     move-result-object v4
 
-    .line 500
+    .line 564
     const-string v0, "MANUFACTURER"
 
     const-string v1, "asus"
@@ -106,7 +104,7 @@
 
     move-result-object v5
 
-    .line 501
+    .line 565
     const-string v0, "MODEL"
 
     const-string v1, "ASUS_AI2401_A"
@@ -115,14 +113,14 @@
 
     move-result-object v6
 
-    .line 502
+    .line 566
     const-string v0, "BRAND"
 
     invoke-virtual {p0, v0, v5}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v7
 
-    .line 503
+    .line 567
     const-string v0, "DEVICE"
 
     const-string v1, "AI2401_A"
@@ -131,7 +129,7 @@
 
     move-result-object v8
 
-    .line 504
+    .line 568
     const-string v0, "PRODUCT"
 
     const-string v1, "WW_AI2401_A"
@@ -140,7 +138,7 @@
 
     move-result-object v9
 
-    .line 505
+    .line 569
     new-instance v2, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
     invoke-direct/range {v2 .. v9}, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
@@ -153,74 +151,70 @@
 .method public toJson()Lorg/json/JSONObject;
     .locals 3
 
-    .line 482
+    .line 546
     :try_start_0
     new-instance v0, Lorg/json/JSONObject;
 
     invoke-direct {v0}, Lorg/json/JSONObject;-><init>()V
 
-    .line 483
+    .line 547
     const-string v1, "id"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 484
+    .line 548
     const-string v1, "name"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 485
+    .line 549
     const-string v1, "MANUFACTURER"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->manufacturer:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 486
+    .line 550
     const-string v1, "MODEL"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->model:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 487
+    .line 551
     const-string v1, "BRAND"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->brand:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 488
+    .line 552
     const-string v1, "DEVICE"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->device:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 489
+    .line 553
     const-string v1, "PRODUCT"
 
-    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->product:Ljava/lang/String;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->product:Ljava/lang/String;
 
-    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v1, p0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 490
     return-object v0
 
-    .line 491
+    .line 556
     :catchall_0
-    move-exception v0
+    new-instance p0, Lorg/json/JSONObject;
 
-    .line 492
-    new-instance v0, Lorg/json/JSONObject;
+    invoke-direct {p0}, Lorg/json/JSONObject;-><init>()V
 
-    invoke-direct {v0}, Lorg/json/JSONObject;-><init>()V
-
-    return-object v0
+    return-object p0
 .end method

@@ -6,14 +6,6 @@
 .implements Landroidx/preference/Preference$OnPreferenceClickListener;
 
 
-# annotations
-.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;
-    holder = "Lcom/android/settings/spoof/SpoofSettingsFragment;"
-    method = "lambda$onCreate$7"
-    proto = "(Landroidx/preference/Preference;)Z"
-.end annotation
-
-
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
@@ -33,14 +25,14 @@
 
 # virtual methods
 .method public final onPreferenceClick(Landroidx/preference/Preference;)Z
-    .locals 1
+    .locals 0
 
     .line 0
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$27;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$27;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-static {v0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->$r8$lambda$puR4VQ52iyX1CJKSAox3EclKqYk(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroidx/preference/Preference;)Z
+    invoke-virtual {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$13$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
 
-    move-result p1
+    move-result p0
 
-    return p1
+    return p0
 .end method
