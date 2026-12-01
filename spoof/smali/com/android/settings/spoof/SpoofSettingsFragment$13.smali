@@ -3,19 +3,15 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Ljava/lang/Runnable;
+.implements Landroid/content/DialogInterface$OnClickListener;
 
 
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-.field public final synthetic f$1:Landroid/os/Handler;
-
-.field public final synthetic f$2:Landroid/content/Context;
-
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/os/Handler;Landroid/content/Context;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
     .locals 0
 
     .line 0
@@ -23,26 +19,18 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$13;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$13;->f$1:Landroid/os/Handler;
-
-    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$13;->f$2:Landroid/content/Context;
-
     return-void
 .end method
 
 
 # virtual methods
-.method public final run()V
-    .locals 2
+.method public final onClick(Landroid/content/DialogInterface;I)V
+    .locals 0
 
     .line 0
-    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$13;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$13;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$13;->f$1:Landroid/os/Handler;
-
-    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$13;->f$2:Landroid/content/Context;
-
-    invoke-virtual {v0, v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$fetchAlwaysStrongKeybox$42$com-android-settings-spoof-SpoofSettingsFragment(Landroid/os/Handler;Landroid/content/Context;)V
+    invoke-virtual {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showAppManagerDialog$22$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/DialogInterface;I)V
 
     return-void
 .end method

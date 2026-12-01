@@ -3,15 +3,17 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroidx/preference/Preference$OnPreferenceClickListener;
+.implements Ljava/lang/Runnable;
 
 
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
+.field public final synthetic f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
     .locals 0
 
     .line 0
@@ -19,20 +21,22 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$26;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$26;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+
     return-void
 .end method
 
 
 # virtual methods
-.method public final onPreferenceClick(Landroidx/preference/Preference;)Z
-    .locals 0
+.method public final run()V
+    .locals 1
 
     .line 0
-    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$26;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$26;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-virtual {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$10$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$26;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    move-result p0
+    invoke-virtual {v0, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfilesManagerDialog$28$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
 
-    return p0
+    return-void
 .end method

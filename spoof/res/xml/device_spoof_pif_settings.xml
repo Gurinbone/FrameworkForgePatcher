@@ -107,7 +107,7 @@
         <com.android.settingslib.miuisettings.preference.CheckBoxPreference
             android:key="persist.sys.spoof.tee_all_apps"
             android:title="Auto-target all user apps (TEE)"
-            android:summary="Automatically include installed third-party apps in TEESimulator target list"
+            android:summary="Automatically include installed third-party apps in hardware attestation"
             android:defaultValue="true" />
 
     </com.android.settingslib.miuisettings.preference.PreferenceCategory>

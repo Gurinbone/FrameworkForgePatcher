@@ -13,7 +13,10 @@ import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
+import android.os.Parcel;
+import android.os.ServiceManager;
 import android.os.SystemProperties;
 import android.provider.Settings;
 import android.text.Editable;
@@ -119,6 +122,15 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
     private static final String KEYBOX_MIRROR_HTTPS = "https://evoker.qzz.io";
     private static final String GOOGLE_CRL_URL = "https://android.googleapis.com/attestation/status";
     private static final String KEYBOX_UA = "AlwaysStrong/1.0";
+
+    // KeyboxVault Binder IPC constants (hosted in system_server ActivityManagerService)
+    private static final int KBV_TRANSACT_CODE = 0x5f4b4256; // '_KBV'
+    private static final String KBV_DESCRIPTOR = "android.security.spoof.IKeyboxVault";
+    private static final int KBV_OP_SET_KEYBOX = 3;
+    private static final int KBV_OP_CLEAR_KEYBOX = 4;
+    private static final int KBV_OP_GET_KEYBOX_INFO = 5;
+    private static final int KBV_OP_TRIGGER_KEYBOX_FETCH = 6;
+    private static final int KBV_OP_VERIFY_CURRENT_KEYBOX = 7;
 
     private static final String PROP_SPOOF_FP = "persist.sys.spoof.fingerprint";
     private static final String PROP_SPOOF_MODEL = "persist.sys.spoof.model";
@@ -331,6 +343,13 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                     setPropSafe(PROP_KEYBOX_CLEARED, "0");
                     setPropSafe(PROP_KEYBOX_CHECK_REQ, String.valueOf(System.currentTimeMillis()));
                     triggerTeesimSync();
+                    final Handler mh = new Handler(Looper.getMainLooper());
+                    new Thread(() -> {
+                        JSONObject rep = vaultTriggerFetch(false);
+                        if (rep != null) {
+                            mh.post(this::updateSummaries);
+                        }
+                    }).start();
                     Toast.makeText(context, "Auto-fetch keybox: Enabled (Boot & daily check)", Toast.LENGTH_SHORT).show();
                 } else {
                     Toast.makeText(context, "Auto-fetch keybox: Disabled", Toast.LENGTH_SHORT).show();
@@ -502,6 +521,23 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
             if ("1".equals(SystemProperties.get(PROP_KEYBOX_CLEARED, "0"))) {
                 return "Device Hardware TEE";
             }
+            // Primary: query system_server KeyboxVault (no direct file read needed; keybox stays 0600)
+            JSONObject vaultInfo = vaultGetKeyboxInfo();
+            if (vaultInfo != null) {
+                if (!vaultInfo.optBoolean("present", false)) {
+                    return "Device Hardware TEE";
+                }
+                int certs = vaultInfo.optInt("certs", 0);
+                String label = vaultInfo.optString("name", "Custom").trim();
+                if (label.isEmpty()) label = "Custom";
+                String st = vaultInfo.optString("status", "").trim().toLowerCase(Locale.US);
+                if (certs > 0) {
+                    return label + " (" + certs + " certs" + formatKeyboxStatusBadge(st) + ")";
+                }
+                return "Device Hardware TEE";
+            }
+
+            // Legacy fallback (when running without services.jar KeyboxVault)
             File f = getSettingsDataFile("keybox.xml");
             if (f == null || !f.exists() || !f.canRead()) f = new File(KEYBOX_TMP_PATH);
             if (!f.exists() || !f.canRead()) f = new File(KEYBOX_XML_PATH);
@@ -527,16 +563,19 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
 
                 if (certCount > 0) {
                     String st = SystemProperties.get(PROP_KEYBOX_STATUS, "").trim().toLowerCase(Locale.US);
-                    String badge = "";
-                    if ("valid".equals(st)) badge = " \u2022 Valid";
-                    else if ("revoked".equals(st)) badge = " \u2022 Revoked";
-                    else if ("expired".equals(st)) badge = " \u2022 Expired";
-                    else if ("invalid".equals(st)) badge = " \u2022 Invalid";
-                    return label + " (" + certCount + " certs" + badge + ")";
+                    return label + " (" + certCount + " certs" + formatKeyboxStatusBadge(st) + ")";
                 }
             }
         } catch (Throwable ignored) {}
         return "Device Hardware TEE";
+    }
+
+    private static String formatKeyboxStatusBadge(String st) {
+        if ("valid".equals(st)) return " \u2022 Valid";
+        if ("revoked".equals(st)) return " \u2022 Revoked";
+        if ("expired".equals(st)) return " \u2022 Expired";
+        if ("invalid".equals(st)) return " \u2022 Invalid";
+        return "";
     }
 
     private void clearCustomPifProfile() {
@@ -1203,14 +1242,17 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
 
     private void removeKeyboxFile() {
         Context context = getContext();
+        boolean clearedInVault = vaultClearKeybox();
         File fApp = getSettingsDataFile("keybox.xml");
         if (fApp != null) fApp.delete();
-        new File(KEYBOX_XML_PATH).delete();
-        new File(KEYBOX_TMP_PATH).delete();
-        setPropSafe(PROP_KEYBOX_CLEARED, "1");
-        setPropSafe(PROP_KEYBOX_NAME, "");
-        setPropSafe(PROP_KEYBOX_SOURCE, "");
-        setPropSafe(PROP_KEYBOX_STATUS, "none");
+        if (!clearedInVault) {
+            new File(KEYBOX_XML_PATH).delete();
+            new File(KEYBOX_TMP_PATH).delete();
+            setPropSafe(PROP_KEYBOX_CLEARED, "1");
+            setPropSafe(PROP_KEYBOX_NAME, "");
+            setPropSafe(PROP_KEYBOX_SOURCE, "");
+            setPropSafe(PROP_KEYBOX_STATUS, "none");
+        }
         triggerTeesimSync();
         restartGmsProcesses();
         updateSummaries();
@@ -1911,6 +1953,41 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                                       String preVerifiedStatus, boolean runAsyncCrlCheck) {
         Context context = getContext();
         try {
+            // Primary: persist directly into system_server KeyboxVault (0600 system:system, rootless!)
+            JSONObject vaultResp = vaultSetKeybox(xmlContent, source, displayName, preVerifiedStatus);
+            if (vaultResp != null) {
+                if (vaultResp.has("vaultError")) {
+                    if (context != null) {
+                        Toast.makeText(context, vaultResp.optString("vaultError"), Toast.LENGTH_LONG).show();
+                    }
+                    return false;
+                }
+                // Remove any redundant copy in app files dir so private key only lives in 0600 vault
+                File fApp = getSettingsDataFile("keybox.xml");
+                if (fApp != null) fApp.delete();
+
+                restartGmsProcesses();
+                updateSummaries();
+
+                int certs = vaultResp.optInt("certs", 0);
+                boolean expired = vaultResp.optBoolean("expired", false);
+                String expiry = vaultResp.optString("expiry", "");
+                String kbName = vaultResp.optString("name", "Custom");
+
+                if (runAsyncCrlCheck && context != null) {
+                    if (expired) {
+                        Toast.makeText(context, "Keybox imported (" + certs
+                                + " certs) — WARNING: Certificate expired (" + expiry + ")", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(context, "Keybox imported (" + certs
+                                + " certs). Checking Google CRL...", Toast.LENGTH_SHORT).show();
+                        verifyKeyboxVaultCrlAsync(kbName);
+                    }
+                }
+                return true;
+            }
+
+            // Legacy fallback (without services.jar KeyboxVault)
             byte[] xmlBytes = xmlContent.getBytes(StandardCharsets.UTF_8);
             KeyboxValidation localVal = validateKeyboxXml(xmlBytes, null);
             if (!localVal.structureOk || localVal.certCount == 0) {
@@ -2024,6 +2101,150 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         }).start();
     }
 
+    // ==========================================
+    // KEYBOX VAULT BINDER CLIENT (system_server services.jar)
+    // ==========================================
+
+    private static JSONObject vaultGetKeyboxInfo() {
+        IBinder ams = ServiceManager.getService("activity");
+        if (ams == null) return null;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(KBV_DESCRIPTOR);
+            data.writeInt(KBV_OP_GET_KEYBOX_INFO);
+            if (!ams.transact(KBV_TRANSACT_CODE, data, reply, 0)) return null;
+            reply.readException();
+            if (reply.readInt() == 0) {
+                String json = reply.readString();
+                if (json != null && !json.isEmpty()) return new JSONObject(json);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+        return null;
+    }
+
+    private static JSONObject vaultSetKeybox(String xmlContent, String source, String displayName, String preStatus) {
+        IBinder ams = ServiceManager.getService("activity");
+        if (ams == null) return null;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(KBV_DESCRIPTOR);
+            data.writeInt(KBV_OP_SET_KEYBOX);
+            data.writeString(xmlContent);
+            data.writeString(source != null ? source : "custom");
+            data.writeString(displayName != null ? displayName : "");
+            data.writeString(preStatus != null ? preStatus : "");
+            if (!ams.transact(KBV_TRANSACT_CODE, data, reply, 0)) return null;
+            reply.readException();
+            int rc = reply.readInt();
+            String payload = reply.readString();
+            if (rc == 0 && payload != null && !payload.isEmpty()) {
+                return new JSONObject(payload);
+            }
+            JSONObject err = new JSONObject();
+            err.put("vaultError", payload != null ? payload : "Invalid keybox XML");
+            return err;
+        } catch (Throwable ignored) {
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+        return null;
+    }
+
+    private static boolean vaultClearKeybox() {
+        IBinder ams = ServiceManager.getService("activity");
+        if (ams == null) return false;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(KBV_DESCRIPTOR);
+            data.writeInt(KBV_OP_CLEAR_KEYBOX);
+            if (!ams.transact(KBV_TRANSACT_CODE, data, reply, 0)) return false;
+            reply.readException();
+            return reply.readInt() == 0;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    private static JSONObject vaultTriggerFetch(boolean manualForce) {
+        IBinder ams = ServiceManager.getService("activity");
+        if (ams == null) return null;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(KBV_DESCRIPTOR);
+            data.writeInt(KBV_OP_TRIGGER_KEYBOX_FETCH);
+            data.writeInt(manualForce ? 1 : 0);
+            if (!ams.transact(KBV_TRANSACT_CODE, data, reply, 0)) return null;
+            reply.readException();
+            if (reply.readInt() == 0) {
+                String json = reply.readString();
+                if (json != null && !json.isEmpty()) return new JSONObject(json);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+        return null;
+    }
+
+    private static JSONObject vaultVerifyCurrent() {
+        IBinder ams = ServiceManager.getService("activity");
+        if (ams == null) return null;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(KBV_DESCRIPTOR);
+            data.writeInt(KBV_OP_VERIFY_CURRENT_KEYBOX);
+            if (!ams.transact(KBV_TRANSACT_CODE, data, reply, 0)) return null;
+            reply.readException();
+            if (reply.readInt() == 0) {
+                String json = reply.readString();
+                if (json != null && !json.isEmpty()) return new JSONObject(json);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+        return null;
+    }
+
+    private void verifyKeyboxVaultCrlAsync(final String kbName) {
+        final Context context = getContext();
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        final Handler mainHandler = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            final JSONObject rep = vaultVerifyCurrent();
+            if (rep == null) return;
+            mainHandler.post(() -> {
+                updateSummaries();
+                boolean revoked = rep.optBoolean("revoked", false);
+                String status = rep.optString("status", "");
+                String expiry = rep.optString("expiry", "");
+                if (revoked) {
+                    Toast.makeText(appCtx, "WARNING: " + kbName + " is REVOKED in Google CRL (" + rep.optString("revokedDetail") + ")", Toast.LENGTH_LONG).show();
+                } else if ("expired".equals(status)) {
+                    Toast.makeText(appCtx, "WARNING: " + kbName + " expired (" + expiry + ")", Toast.LENGTH_LONG).show();
+                } else if (rep.optBoolean("valid", false)) {
+                    Toast.makeText(appCtx, kbName + " verified VALID (Google CRL: 0 revoked, exp " + expiry + ")", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }).start();
+    }
+
     private void fetchAlwaysStrongKeybox() {
         final Context context = getContext();
         if (context == null) return;
@@ -2035,6 +2256,77 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         }
         Toast.makeText(appCtx, "Fetching & verifying keybox (AlwaysStrong + Google CRL)...", Toast.LENGTH_SHORT).show();
 
+        new Thread(() -> {
+            // Primary: delegate single-source-of-truth fetch + X.509/CRL validation to system_server KeyboxVault
+            final JSONObject vaultReport = vaultTriggerFetch(true);
+            if (vaultReport != null) {
+                mainHandler.post(() -> {
+                    if (mFetchKeyboxPref != null) mFetchKeyboxPref.setEnabled(true);
+                    updateSummaries();
+                    String result = vaultReport.optString("result", "error");
+                    if ("offline".equals(result) || "error".equals(result)) {
+                        String err = vaultReport.optString("error", "Network or validation error");
+                        Toast.makeText(appCtx, "Fetch keybox failed: " + err, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    String fName = vaultReport.optString("name", "keybox");
+                    String fUpdated = vaultReport.optString("updatedAt", "");
+                    String fSrv = vaultReport.optString("serverStatus", "");
+                    int certs = vaultReport.optInt("certs", 0);
+                    boolean hasEc = vaultReport.optBoolean("hasEc", true);
+                    String expiry = vaultReport.optString("expiry", "");
+                    boolean crlChecked = vaultReport.optBoolean("crlChecked", false);
+                    boolean revoked = vaultReport.optBoolean("revoked", false);
+                    String revokedDetail = vaultReport.optString("revokedDetail", "");
+                    String status = vaultReport.optString("status", "");
+
+                    StringBuilder report = new StringBuilder();
+                    report.append("Keybox: ").append(fName);
+                    if (!fUpdated.isEmpty()) report.append(" (").append(fUpdated).append(")");
+                    if (!fSrv.isEmpty()) report.append("\nMirror status: ").append(fSrv);
+                    report.append("\nCertificates: ").append(certs).append(" X.509 certs (ECDSA ")
+                            .append(hasEc ? "OK" : "MISSING").append(")");
+                    if (!expiry.isEmpty()) report.append("\nValid until: ").append(expiry).append(" (UTC)");
+                    if (crlChecked) {
+                        report.append("\nGoogle CRL: ").append(revoked ? ("REVOKED — " + revokedDetail) : "0 revoked (Clean)");
+                    } else {
+                        report.append("\nGoogle CRL: Offline (local X.509 check only)");
+                    }
+
+                    String title;
+                    if ("rejected".equals(result)) {
+                        title = "Keybox Rejected (" + status.toUpperCase(Locale.US) + ")";
+                        String err = vaultReport.optString("error", "");
+                        if (!err.isEmpty()) report.append("\nError: ").append(err);
+                        report.append("\n\nExisting keybox was preserved and NOT overwritten.");
+                    } else if ("up_to_date".equals(result)) {
+                        title = "Keybox Up to Date & Valid";
+                        report.append("\n\nActive keybox already matches the latest verified mirror keybox.");
+                    } else {
+                        title = "Keybox Updated & Verified";
+                        report.append("\n\nStored securely in SystemServer KeyboxVault (0600) and restarted GMS/Play Store.");
+                    }
+
+                    Context uiCtx = getContext();
+                    if (uiCtx != null) {
+                        new AlertDialog.Builder(uiCtx)
+                                .setTitle(title)
+                                .setMessage(report.toString())
+                                .setPositiveButton("OK", null)
+                                .show();
+                    } else {
+                        Toast.makeText(appCtx, title + ": " + fName, Toast.LENGTH_LONG).show();
+                    }
+                });
+                return;
+            }
+
+            // Legacy fallback when services.jar KeyboxVault is not installed
+            fetchAlwaysStrongKeyboxLegacy(appCtx, mainHandler);
+        }).start();
+    }
+
+    private void fetchAlwaysStrongKeyboxLegacy(final Context appCtx, final Handler mainHandler) {
         new Thread(() -> {
             String errorMsg = null;
             String remoteName = "";

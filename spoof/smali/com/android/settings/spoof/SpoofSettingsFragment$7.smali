@@ -9,25 +9,13 @@
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-.field public final synthetic f$1:Ljava/lang/String;
+.field public final synthetic f$1:Lorg/json/JSONObject;
 
-.field public final synthetic f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;
-
-.field public final synthetic f$3:Ljava/lang/String;
-
-.field public final synthetic f$4:Landroid/content/Context;
-
-.field public final synthetic f$5:Ljava/lang/String;
-
-.field public final synthetic f$6:Ljava/lang/String;
-
-.field public final synthetic f$7:Ljava/lang/String;
-
-.field public final synthetic f$8:Z
+.field public final synthetic f$2:Landroid/content/Context;
 
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;Ljava/lang/String;Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lorg/json/JSONObject;Landroid/content/Context;)V
     .locals 0
 
     .line 0
@@ -35,21 +23,9 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$1:Ljava/lang/String;
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$1:Lorg/json/JSONObject;
 
-    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;
-
-    iput-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$3:Ljava/lang/String;
-
-    iput-object p5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$4:Landroid/content/Context;
-
-    iput-object p6, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$5:Ljava/lang/String;
-
-    iput-object p7, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$6:Ljava/lang/String;
-
-    iput-object p8, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$7:Ljava/lang/String;
-
-    iput-boolean p9, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$8:Z
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$2:Landroid/content/Context;
 
     return-void
 .end method
@@ -57,28 +33,16 @@
 
 # virtual methods
 .method public final run()V
-    .locals 9
+    .locals 2
 
     .line 0
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$1:Ljava/lang/String;
+    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$1:Lorg/json/JSONObject;
 
-    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$2:Landroid/content/Context;
 
-    iget-object v3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$3:Ljava/lang/String;
-
-    iget-object v4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$4:Landroid/content/Context;
-
-    iget-object v5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$5:Ljava/lang/String;
-
-    iget-object v6, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$6:Ljava/lang/String;
-
-    iget-object v7, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$7:Ljava/lang/String;
-
-    iget-boolean v8, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$7;->f$8:Z
-
-    invoke-virtual/range {v0 .. v8}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$fetchAlwaysStrongKeybox$41$com-android-settings-spoof-SpoofSettingsFragment(Ljava/lang/String;Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;Ljava/lang/String;Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+    invoke-virtual {v0, v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$fetchAlwaysStrongKeybox$44$com-android-settings-spoof-SpoofSettingsFragment(Lorg/json/JSONObject;Landroid/content/Context;)V
 
     return-void
 .end method

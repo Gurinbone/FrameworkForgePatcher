@@ -42,7 +42,7 @@
 
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$2:Landroid/content/Context;
 
-    invoke-virtual {v0, v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$fetchLatestPixelBetaPif$35$com-android-settings-spoof-SpoofSettingsFragment(Landroid/os/Handler;Landroid/content/Context;)V
+    invoke-virtual {v0, v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$fetchLatestPixelBetaPif$36$com-android-settings-spoof-SpoofSettingsFragment(Landroid/os/Handler;Landroid/content/Context;)V
 
     return-void
 .end method

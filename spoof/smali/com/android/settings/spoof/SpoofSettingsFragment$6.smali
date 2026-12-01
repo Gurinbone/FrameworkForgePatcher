@@ -64,7 +64,7 @@
 
     move v7, p2
 
-    invoke-virtual/range {v0 .. v7}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showFetchedPixelDevicePicker$36$com-android-settings-spoof-SpoofSettingsFragment(Ljava/util/List;Landroid/content/Context;Landroid/os/Handler;ZLjava/lang/String;Landroid/content/DialogInterface;I)V
+    invoke-virtual/range {v0 .. v7}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showFetchedPixelDevicePicker$37$com-android-settings-spoof-SpoofSettingsFragment(Ljava/util/List;Landroid/content/Context;Landroid/os/Handler;ZLjava/lang/String;Landroid/content/DialogInterface;I)V
 
     return-void
 .end method

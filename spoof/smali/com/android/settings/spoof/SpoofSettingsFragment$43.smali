@@ -3,15 +3,17 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroid/content/DialogInterface$OnClickListener;
+.implements Landroidx/preference/Preference$OnPreferenceChangeListener;
 
 
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
+.field public final synthetic f$1:Landroid/content/Context;
+
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;)V
     .locals 0
 
     .line 0
@@ -19,18 +21,24 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$43;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$43;->f$1:Landroid/content/Context;
+
     return-void
 .end method
 
 
 # virtual methods
-.method public final onClick(Landroid/content/DialogInterface;I)V
-    .locals 0
+.method public final onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    .locals 1
 
     .line 0
-    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$43;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$43;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-virtual {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showEditCustomProfileDialog$32$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/DialogInterface;I)V
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$43;->f$1:Landroid/content/Context;
 
-    return-void
+    invoke-virtual {v0, p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$8$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
+
+    move-result p0
+
+    return p0
 .end method

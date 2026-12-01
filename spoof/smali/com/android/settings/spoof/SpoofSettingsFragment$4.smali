@@ -42,7 +42,7 @@
 
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$4;->f$2:Landroid/content/Context;
 
-    invoke-virtual {v0, v1, p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfileActionsDialog$29$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;Landroid/content/DialogInterface;I)V
+    invoke-virtual {v0, v1, p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfileActionsDialog$30$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;Landroid/content/DialogInterface;I)V
 
     return-void
 .end method

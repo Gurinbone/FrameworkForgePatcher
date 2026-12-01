@@ -3,34 +3,86 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Ljava/lang/Runnable;
+.implements Landroid/content/DialogInterface$OnClickListener;
 
 
 # instance fields
-.field public final synthetic f$0:Landroid/widget/BaseAdapter;
+.field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+
+.field public final synthetic f$1:Landroid/widget/EditText;
+
+.field public final synthetic f$2:Landroid/widget/EditText;
+
+.field public final synthetic f$3:Landroid/widget/EditText;
+
+.field public final synthetic f$4:Landroid/widget/EditText;
+
+.field public final synthetic f$5:Landroid/widget/EditText;
+
+.field public final synthetic f$6:Landroid/widget/EditText;
+
+.field public final synthetic f$7:Landroid/content/Context;
+
+.field public final synthetic f$8:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
 
 # direct methods
-.method public synthetic constructor <init>(Landroid/widget/BaseAdapter;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
     .locals 0
 
     .line 0
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$0:Landroid/widget/BaseAdapter;
+    iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$1:Landroid/widget/EditText;
+
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$2:Landroid/widget/EditText;
+
+    iput-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$3:Landroid/widget/EditText;
+
+    iput-object p5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$4:Landroid/widget/EditText;
+
+    iput-object p6, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$5:Landroid/widget/EditText;
+
+    iput-object p7, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$6:Landroid/widget/EditText;
+
+    iput-object p8, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$7:Landroid/content/Context;
+
+    iput-object p9, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$8:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
     return-void
 .end method
 
 
 # virtual methods
-.method public final run()V
-    .locals 0
+.method public final onClick(Landroid/content/DialogInterface;I)V
+    .locals 11
 
     .line 0
-    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$0:Landroid/widget/BaseAdapter;
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-static {p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showAppManagerDialog$19(Landroid/widget/BaseAdapter;)V
+    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$1:Landroid/widget/EditText;
+
+    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$2:Landroid/widget/EditText;
+
+    iget-object v3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$3:Landroid/widget/EditText;
+
+    iget-object v4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$4:Landroid/widget/EditText;
+
+    iget-object v5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$5:Landroid/widget/EditText;
+
+    iget-object v6, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$6:Landroid/widget/EditText;
+
+    iget-object v7, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$7:Landroid/content/Context;
+
+    iget-object v8, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$45;->f$8:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+
+    move-object v9, p1
+
+    move v10, p2
+
+    invoke-virtual/range {v0 .. v10}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showEditCustomProfileDialog$32$com-android-settings-spoof-SpoofSettingsFragment(Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/content/Context;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/DialogInterface;I)V
 
     return-void
 .end method

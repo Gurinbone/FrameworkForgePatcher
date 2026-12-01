@@ -30,7 +30,7 @@
     .line 0
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$5;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-virtual {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfileActionsDialog$30$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/DialogInterface;I)V
+    invoke-virtual {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfileActionsDialog$31$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/DialogInterface;I)V
 
     return-void
 .end method

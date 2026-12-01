@@ -3,7 +3,7 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroidx/preference/Preference$OnPreferenceChangeListener;
+.implements Landroidx/preference/Preference$OnPreferenceClickListener;
 
 
 # instance fields
@@ -24,13 +24,13 @@
 
 
 # virtual methods
-.method public final onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
+.method public final onPreferenceClick(Landroidx/preference/Preference;)Z
     .locals 0
 
     .line 0
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$33;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-virtual {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$1$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    invoke-virtual {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$15$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
 
     move-result p0
 
