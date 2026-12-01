@@ -15,8 +15,8 @@ from pathlib import Path
 
 DEFAULT_MODULE_ID = "frameworkforge_patcher"
 DEFAULT_MODULE_NAME = "FrameworkForge HyperOS Patcher"
-DEFAULT_MODULE_VERSION = "v1.2.5"
-DEFAULT_MODULE_VERSION_CODE = "125"
+DEFAULT_MODULE_VERSION = "v1.3.0"
+DEFAULT_MODULE_VERSION_CODE = "130"
 DEFAULT_MODULE_AUTHOR = "jefino9488"
 
 
@@ -295,6 +295,9 @@ echo "  TEESimulator PID : $(pidof TEESimulator 2>/dev/null || echo 'not running
 echo "  teesim_sync PID  : $(pidof teesim_sync 2>/dev/null || echo 'not running')"
 echo "  Settings keybox  : $([ -s /data/system/keybox.xml ] && echo 'present (/data/system/keybox.xml)' || echo 'not imported')"
 echo "  Active keybox    : $([ -s /data/system/teesim/keybox.xml ] && echo 'synced (/data/system/teesim/keybox.xml)' || echo 'none / paused')"
+echo "  Auto-fetch KB    : $(getprop persist.sys.spoof.auto_keybox | sed 's/^$/true (default)/')"
+echo "  Keybox meta      : name=$(getprop persist.sys.spoof.keybox_name | sed 's/^$/unset/') src=$(getprop persist.sys.spoof.keybox_source | sed 's/^$/unset/') status=$(getprop persist.sys.spoof.keybox_status | sed 's/^$/unchecked/')"
+[ -x "$MODDIR/teesim/teesim_sync" ] && "$MODDIR/teesim/teesim_sync" --check-keybox 2>/dev/null | sed 's/^/  CRL check        : /' || true
 echo "  Auto-target apps : $(getprop persist.sys.spoof.tee_all_apps | sed 's/^$/true (default)/')"
 echo "  Active targets   : $(wc -l < /data/system/teesim/target.txt 2>/dev/null || echo 0) packages"
 echo "  Security patch   : $(tr '\n' ' ' < /data/system/teesim/security_patch.txt 2>/dev/null || echo 'none')"
@@ -425,6 +428,7 @@ def export_root_module(
             (sext_dir / "etc/teesim/inject", teesim_fallback_dir / "prebuilt/inject" if teesim_fallback_dir else None, "teesim/inject", True),
             (sext_dir / "etc/teesim/libTEESimulator.so", teesim_fallback_dir / "prebuilt/libTEESimulator.so" if teesim_fallback_dir else None, "teesim/libTEESimulator.so", False),
             (sext_dir / "etc/teesim/tee_classes.dex", teesim_fallback_dir / "prebuilt/tee_classes.dex" if teesim_fallback_dir else None, "teesim/tee_classes.dex", False),
+            (sext_dir / "etc/teesim/keybox_fetch.dex", teesim_fallback_dir / "prebuilt/keybox_fetch.dex" if teesim_fallback_dir else None, "teesim/keybox_fetch.dex", False),
             (sext_dir / "lib64/libcertgen.so", teesim_fallback_dir / "prebuilt/libcertgen.so" if teesim_fallback_dir else None, "system/system_ext/lib64/libcertgen.so", False),
             (sext_dir / "etc/teesim/default_target.txt", teesim_fallback_dir / "config/default_target.txt" if teesim_fallback_dir else None, "system/system_ext/etc/teesim/default_target.txt", False),
             (sext_dir / "etc/teesim/default_security_patch.txt", teesim_fallback_dir / "config/default_security_patch.txt" if teesim_fallback_dir else None, "system/system_ext/etc/teesim/default_security_patch.txt", False),

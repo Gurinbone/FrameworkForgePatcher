@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11,6 +12,8 @@
 #include <sys/stat.h>
 #include <sys/system_properties.h>
 #include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define SETTINGS_DIR            "/data/system"
@@ -40,8 +43,15 @@
 #define TEESIM_TARGET_TMP       "/data/system/teesim/.target.txt.tmp"
 #define DEFAULT_TARGET          "/system_ext/etc/teesim/default_target.txt"
 #define DEFAULT_PATCH           "/system_ext/etc/teesim/default_security_patch.txt"
+#define KEYBOX_DEX_FALLBACK     "/system_ext/etc/teesim/keybox_fetch.dex"
 
 #define SYNC_SEQ_PROP           "persist.sys.spoof.sync_seq"
+#define AUTO_KEYBOX_PROP        "persist.sys.spoof.auto_keybox"
+#define KEYBOX_CHECK_REQ_PROP   "persist.sys.spoof.keybox_check_req"
+
+#define KEYBOX_DAILY_SEC        (24 * 60 * 60)
+#define KEYBOX_OFFLINE_RETRY_SEC (5 * 60)
+#define KEYBOX_MAX_BOOT_RETRIES 3
 
 #define UID_SYSTEM 1000
 #define GID_SYSTEM 1000
@@ -55,6 +65,11 @@ typedef struct {
 } TargetEntry;
 
 static pthread_mutex_t g_sync_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_kb_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  g_kb_cond;
+static int             g_kb_cond_ready = 0;
+static int             g_kb_wake_now = 0;
+static char            g_last_kb_req[PROP_VALUE_MAX + 1] = "";
 
 static int get_prop_str(const char *key, char *out, size_t out_sz) {
     char buf[PROP_VALUE_MAX + 1];
@@ -84,6 +99,10 @@ static int is_master_enabled(void) {
 
 static int is_tee_all_apps_enabled(void) {
     return prop_bool_default("persist.sys.spoof.tee_all_apps", 1);
+}
+
+static int is_auto_keybox_enabled(void) {
+    return prop_bool_default(AUTO_KEYBOX_PROP, 1);
 }
 
 static int is_valid_date(const char *s) {
@@ -541,6 +560,141 @@ static void sync_all_locked(int do_kb, int do_patch, int do_tgt) {
     pthread_mutex_unlock(&g_sync_lock);
 }
 
+static int resolve_keybox_dex(char *out, size_t out_sz) {
+    char exe[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (n > 0) {
+        exe[n] = '\0';
+        char *slash = strrchr(exe, '/');
+        if (slash) {
+            *slash = '\0';
+            int w = snprintf(out, out_sz, "%s/keybox_fetch.dex", exe);
+            if (w > 0 && (size_t)w < out_sz && access(out, R_OK) == 0) {
+                return 0;
+            }
+        }
+    }
+    if (access(KEYBOX_DEX_FALLBACK, R_OK) == 0) {
+        snprintf(out, out_sz, "%s", KEYBOX_DEX_FALLBACK);
+        return 0;
+    }
+    return -1;
+}
+
+static void force_stop_pkg(const char *pkg) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            dup2(devnull, STDIN_FILENO);
+            dup2(devnull, STDOUT_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            if (devnull > STDERR_FILENO) close(devnull);
+        }
+        alarm(15);
+        execl("/system/bin/am", "am", "force-stop", pkg, (char *)NULL);
+        _exit(127);
+    }
+    if (pid > 0) {
+        int st = 0;
+        while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    }
+}
+
+static int run_keybox_fetch_tool(const char *mode, int quiet) {
+    char dex_path[PATH_MAX];
+    if (resolve_keybox_dex(dex_path, sizeof(dex_path)) != 0) {
+        return 1;
+    }
+    pid_t pid = fork();
+    if (pid < 0) return 1;
+    if (pid == 0) {
+        if (quiet) {
+            int devnull = open("/dev/null", O_RDWR);
+            if (devnull >= 0) {
+                dup2(devnull, STDIN_FILENO);
+                dup2(devnull, STDOUT_FILENO);
+                dup2(devnull, STDERR_FILENO);
+                if (devnull > STDERR_FILENO) close(devnull);
+            }
+        }
+        setenv("CLASSPATH", dex_path, 1);
+        alarm(180);
+        execl("/system/bin/app_process64", "app_process64", "/system/bin",
+              "--nice-name=KeyboxAutoFetch", "KeyboxAutoFetch", mode, (char *)NULL);
+        _exit(127);
+    }
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    if (WIFEXITED(st)) return WEXITSTATUS(st);
+    return 1;
+}
+
+static void maybe_signal_keybox_check(void) {
+    char req[PROP_VALUE_MAX + 1];
+    get_prop_str(KEYBOX_CHECK_REQ_PROP, req, sizeof(req));
+    if (req[0] == '\0' || strcmp(req, g_last_kb_req) == 0) {
+        return;
+    }
+    snprintf(g_last_kb_req, sizeof(g_last_kb_req), "%s", req);
+    if (!g_kb_cond_ready) return;
+    pthread_mutex_lock(&g_kb_lock);
+    g_kb_wake_now = 1;
+    pthread_cond_signal(&g_kb_cond);
+    pthread_mutex_unlock(&g_kb_lock);
+}
+
+/* Boot + Daily (24h) keybox validation & auto-fetch thread (0.0% idle CPU via CLOCK_MONOTONIC condwait) */
+static void *auto_keybox_thread(void *arg) {
+    (void)arg;
+
+    /* Wait until Android finishes booting before attempting network/CRL check */
+    char boot[PROP_VALUE_MAX + 1];
+    for (int i = 0; i < 90; ++i) {
+        if (get_prop_str("sys.boot_completed", boot, sizeof(boot)) > 0 && strcmp(boot, "1") == 0) {
+            break;
+        }
+        sleep(2);
+    }
+    /* Brief settle delay for Wi-Fi / cellular DNS stack on boot */
+    sleep(15);
+
+    int boot_offline_retries = 0;
+    for (;;) {
+        int wait_sec = KEYBOX_DAILY_SEC;
+
+        if (is_master_enabled() && is_auto_keybox_enabled()) {
+            int rc = run_keybox_fetch_tool("--auto", 1);
+            if (rc == 0) {
+                /* New valid keybox installed -> ensure permissions/mirror synced & restart GMS/Vending */
+                sync_all_locked(1, 0, 0);
+                force_stop_pkg("com.google.android.gms");
+                force_stop_pkg("com.android.vending");
+                boot_offline_retries = KEYBOX_MAX_BOOT_RETRIES;
+            } else if (rc == 3 && boot_offline_retries < KEYBOX_MAX_BOOT_RETRIES) {
+                /* Offline right after boot: retry after 5 min (up to 3 times), then normal 24h cycle */
+                boot_offline_retries++;
+                wait_sec = KEYBOX_OFFLINE_RETRY_SEC;
+            } else {
+                boot_offline_retries = KEYBOX_MAX_BOOT_RETRIES;
+            }
+        }
+
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        ts.tv_sec += wait_sec;
+
+        pthread_mutex_lock(&g_kb_lock);
+        while (!g_kb_wake_now) {
+            int wrc = pthread_cond_timedwait(&g_kb_cond, &g_kb_lock, &ts);
+            if (wrc == ETIMEDOUT) break;
+        }
+        g_kb_wake_now = 0;
+        pthread_mutex_unlock(&g_kb_lock);
+    }
+    return NULL;
+}
+
 /* Event-driven kernel futex watcher on persist.sys.spoof.sync_seq (0.0% idle CPU, 0 SELinux issues) */
 static void *prop_watcher_thread(void *arg) {
     (void)arg;
@@ -555,6 +709,7 @@ static void *prop_watcher_thread(void *arg) {
         if (pi) {
             usleep(80000);
             sync_all_locked(1, 1, 1);
+            maybe_signal_keybox_check();
             break;
         }
     }
@@ -566,6 +721,7 @@ static void *prop_watcher_thread(void *arg) {
             serial = new_serial;
             usleep(100000);
             sync_all_locked(1, 1, 1);
+            maybe_signal_keybox_check();
         } else {
             usleep(200000);
         }
@@ -575,8 +731,8 @@ static void *prop_watcher_thread(void *arg) {
 
 int main(int argc, char **argv) {
     if (argc > 1 && (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0)) {
-        printf("teesim_sync: dynamic bridge (futex prop + inotify) -> /data/system/teesim/\n");
-        printf("usage: teesim_sync [--once]\n");
+        printf("teesim_sync: dynamic bridge (futex prop + inotify + daily auto-keybox) -> /data/system/teesim/\n");
+        printf("usage: teesim_sync [--once | --check-keybox | --fetch-keybox]\n");
         return 0;
     }
 
@@ -586,11 +742,37 @@ int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--once") == 0) {
         return 0;
     }
+    if (argc > 1 && strcmp(argv[1], "--check-keybox") == 0) {
+        return run_keybox_fetch_tool("--check", 0);
+    }
+    if (argc > 1 && strcmp(argv[1], "--fetch-keybox") == 0) {
+        int rc = run_keybox_fetch_tool("--fetch", 0);
+        if (rc == 0) sync_all_locked(1, 0, 0);
+        return rc;
+    }
+
+    get_prop_str(KEYBOX_CHECK_REQ_PROP, g_last_kb_req, sizeof(g_last_kb_req));
+    pthread_condattr_t cattr;
+    if (pthread_condattr_init(&cattr) == 0) {
+        pthread_condattr_setclock(&cattr, CLOCK_MONOTONIC);
+        if (pthread_cond_init(&g_kb_cond, &cattr) == 0) {
+            g_kb_cond_ready = 1;
+        }
+        pthread_condattr_destroy(&cattr);
+    }
 
     /* Start zero-CPU futex property watcher thread for instant Settings -> TEESimulator sync */
     pthread_t pt;
     if (pthread_create(&pt, NULL, prop_watcher_thread, NULL) == 0) {
         pthread_detach(pt);
+    }
+
+    /* Start zero-CPU boot + daily (24h) keybox validator & auto-fetch thread */
+    if (g_kb_cond_ready) {
+        pthread_t kt;
+        if (pthread_create(&kt, NULL, auto_keybox_thread, NULL) == 0) {
+            pthread_detach(kt);
+        }
     }
 
     int ifd = inotify_init1(IN_CLOEXEC);
