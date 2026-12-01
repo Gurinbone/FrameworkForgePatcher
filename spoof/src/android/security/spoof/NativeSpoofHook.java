@@ -1,9 +1,21 @@
 package android.security.spoof;
 
 import android.app.ActivityThread;
+import android.hardware.security.keymint.KeyParameter;
+import android.hardware.security.keymint.KeyParameterValue;
+import android.hardware.security.keymint.Tag;
 import android.os.Build;
+import android.os.IBinder;
+import android.os.Parcel;
 import android.os.Process;
+import android.os.ServiceManager;
 import android.os.SystemProperties;
+import android.security.KeyStore2;
+import android.security.KeyStoreException;
+import android.security.KeyStoreSecurityLevel;
+import android.system.keystore2.KeyDescriptor;
+import android.system.keystore2.KeyEntryResponse;
+import android.system.keystore2.KeyMetadata;
 import android.util.Log;
 
 import org.json.JSONObject;
@@ -19,10 +31,14 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -45,6 +61,13 @@ public final class NativeSpoofHook {
     private static final String PROP_PIF_VENDING = "persist.sys.spoof.pif_vending";
     private static final String PROP_PHOTOS_SWITCH = "persist.sys.spoof.photos";
     private static final String PROP_SPOOF_SDK_SWITCH = "persist.sys.spoof.spoof_sdk";
+    private static final String PROP_SYNC_SEQ = "persist.sys.spoof.sync_seq";
+
+    // KeyboxVault Binder IPC constants (hosted in system_server ActivityManagerService)
+    private static final int KBV_TRANSACT_CODE = 0x5f4b4256; // '_KBV'
+    private static final String KBV_DESCRIPTOR = "android.security.spoof.IKeyboxVault";
+    private static final int KBV_OP_SIGN_ATTESTATION = 1;
+    private static final int KBV_OP_GET_CACHED_CHAIN = 2;
 
     // Granular PIF System Properties (SELinux-safe, works across all app domains)
     private static final String PROP_SPOOF_FP = "persist.sys.spoof.fingerprint";
@@ -87,17 +110,24 @@ public final class NativeSpoofHook {
     private static final String DEFAULT_PATCH = "2026-11-05";
     private static final String DEFAULT_SDK = "32";
 
-    // Track current process package name & process name
+    // Track current process package name, process name, and user-app fast-path flag
     private static volatile String sCurrentPackageName = null;
     private static volatile String sCurrentProcessName = null;
+    private static volatile boolean sGlobalBootPropsActive = false;
+
+    // Process-local set of aliases attested via KeyboxVault (avoids Binder overhead on normal keys)
+    private static final Set<String> sAttestedAliases = ConcurrentHashMap.newKeySet();
 
     // Cached keybox certificates and timestamp
     private static volatile Certificate[] sCachedKeyboxCerts = null;
     private static volatile long sKeyboxLastModified = 0;
 
-    // Cached PIF and timestamp
+    // Cached PIF (file-based & property-based O(1) cache)
     private static volatile JSONObject sCachedPifJson = null;
     private static volatile long sPifLastModified = 0;
+    private static volatile JSONObject sCachedPropPifJson = null;
+    private static volatile String sCachedPropSyncSeq = null;
+    private static volatile String sCachedPropFp = null;
 
     // ThreadLocal guard to prevent recursive property lookups
     private static final ThreadLocal<Boolean> sInPropLookup = new ThreadLocal<Boolean>() {
@@ -215,6 +245,11 @@ public final class NativeSpoofHook {
                 return;
             }
 
+            // Enable O(1) rootless Java bootloader-prop spoofing for all regular user apps
+            if (Process.myUid() >= Process.FIRST_APPLICATION_UID) {
+                sGlobalBootPropsActive = true;
+            }
+
             // Guard Play Store: Google Play Store (com.android.vending)
             // In PlayIntegrityFix INJECT, spoofVendingBuild=true spoofs Build fields ONLY (not props).
             if ("com.android.vending".equals(packageName) || packageName.startsWith("com.android.vending")) {
@@ -319,15 +354,86 @@ public final class NativeSpoofHook {
      * Returns null when normal property access should continue.
      */
     public static String onGetProperty(String key) {
-        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE) {
+        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE && !sGlobalBootPropsActive) {
             return null;
         }
         return onGetProperty(key, null);
     }
 
+    /**
+     * Ultra-fast O(1) rootless bootloader & Verified Boot property spoof for Java apps.
+     * Exits in 2 checks for >99.9% of non-matching keys without touching JNI or allocating.
+     */
+    private static String matchGlobalBootProp(String key) {
+        if (key == null || key.length() < 9) return null;
+        char c0 = key.charAt(0);
+        if (c0 != 'r' && c0 != 'v' && c0 != 's' && c0 != 'i') return null;
+
+        if ("ro.boot.verifiedbootstate".equals(key) || "vendor.boot.verifiedbootstate".equals(key)
+                || "ro.boot.realmebootstate".equals(key)) {
+            return "green";
+        }
+        if ("ro.boot.vbmeta.device_state".equals(key) || "vendor.boot.vbmeta.device_state".equals(key)
+                || "ro.secureboot.lockstate".equals(key)) {
+            return "locked";
+        }
+        if ("ro.boot.flash.locked".equals(key) || "ro.boot.realme.lockstate".equals(key)
+                || "ro.secure".equals(key) || "ro.adb.secure".equals(key)) {
+            return "1";
+        }
+        if ("ro.boot.veritymode".equals(key) || "vendor.boot.veritymode".equals(key)
+                || "ro.boot.selinux".equals(key)) {
+            return "enforcing";
+        }
+        if ("ro.boot.veritymode.managed".equals(key) || "ro.boot.vbmeta.invalidate_on_error".equals(key)) {
+            return "yes";
+        }
+        if ("ro.boot.vbmeta.hash_alg".equals(key)) {
+            return "sha256";
+        }
+        if ("ro.boot.vbmeta.avb_version".equals(key)) {
+            return "1.0";
+        }
+        if ("ro.crypto.state".equals(key)) {
+            return "encrypted";
+        }
+        if ("ro.debuggable".equals(key) || "ro.force.debuggable".equals(key)
+                || "sys.oem_unlock_allowed".equals(key) || "service.adb.root".equals(key)
+                || "ro.is_ever_orange".equals(key) || "ro.boot.warranty_bit".equals(key)
+                || "ro.vendor.boot.warranty_bit".equals(key) || "ro.vendor.warranty_bit".equals(key)
+                || "ro.warranty_bit".equals(key)) {
+            return "0";
+        }
+        if ("ro.build.tags".equals(key)) {
+            return "release-keys";
+        }
+        if ("ro.build.type".equals(key)) {
+            return "user";
+        }
+        if ("init.svc.adbd".equals(key)) {
+            return "stopped";
+        }
+        if ("sys.usb.state".equals(key)) {
+            return "mtp";
+        }
+        return null;
+    }
+
     public static String onGetProperty(String key, String def) {
-        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE) {
-            return null;
+        int mode = sCurrentAppSpoofMode;
+        if (mode == SPOOF_MODE_NONE) {
+            if (!sGlobalBootPropsActive) return null;
+            String bootVal = matchGlobalBootProp(key);
+            if (bootVal == null) return null;
+            if (Boolean.TRUE.equals(sInPropLookup.get())) return null;
+            try {
+                sInPropLookup.set(Boolean.TRUE);
+                return isMasterEnabled() ? bootVal : null;
+            } catch (Throwable ignored) {
+                return null;
+            } finally {
+                sInPropLookup.set(Boolean.FALSE);
+            }
         }
         if (key == null || key.startsWith("persist.sys.spoof.")) {
             return null;
@@ -344,7 +450,7 @@ public final class NativeSpoofHook {
             }
 
             // 1. Per-App Custom Device Interception (Games / High-FPS Profiles)
-            if (sCurrentAppSpoofMode == SPOOF_MODE_CUSTOM && sCurrentAppCustomJson != null) {
+            if (mode == SPOOF_MODE_CUSTOM && sCurrentAppCustomJson != null) {
                 if (sCurrentAppCustomJson.has("MODEL") && ("ro.product.model".equals(key) || "ro.product.vendor.model".equals(key)
                         || "ro.product.system.model".equals(key) || "ro.product.product.model".equals(key)
                         || "ro.product.system_ext.model".equals(key) || "ro.product.odm.model".equals(key))) {
@@ -373,17 +479,17 @@ public final class NativeSpoofHook {
                         || "ro.system.build.fingerprint".equals(key) || "ro.vendor.build.fingerprint".equals(key))) {
                     return sCurrentAppCustomJson.optString("FINGERPRINT", def);
                 }
-                return null;
+                return matchGlobalBootProp(key);
             }
 
             // 2. PIF Profile Interception (for GMS or apps configured for PIF)
             if (!isTargetProcessForSpoof()) {
-                return null;
+                return matchGlobalBootProp(key);
             }
 
             JSONObject pifJson = loadPifJson();
             if (pifJson == null || pifJson.length() == 0) {
-                return null;
+                return matchGlobalBootProp(key);
             }
 
             // 1. Fingerprint (matches PlayIntegrityFix [PROP-VIRT] exact target set)
@@ -435,37 +541,7 @@ public final class NativeSpoofHook {
             }
 
             // 10. Boot State & Integrity
-            if ("ro.boot.veritymode".equals(key)) {
-                return "enforcing";
-            }
-            if ("ro.boot.verifiedbootstate".equals(key) || "vendor.boot.verifiedbootstate".equals(key)
-                    || "ro.boot.realmebootstate".equals(key)) {
-                return "green";
-            }
-            if ("ro.boot.flash.locked".equals(key) || "ro.boot.realme.lockstate".equals(key)) {
-                return "1";
-            }
-            if ("ro.secureboot.lockstate".equals(key) || "ro.boot.vbmeta.device_state".equals(key)
-                    || "vendor.boot.vbmeta.device_state".equals(key)) {
-                return "locked";
-            }
-            if ("sys.oem_unlock_allowed".equals(key) || "ro.is_ever_orange".equals(key)
-                    || "ro.boot.warranty_bit".equals(key) || "ro.vendor.boot.warranty_bit".equals(key)
-                    || "ro.vendor.warranty_bit".equals(key) || "ro.warranty_bit".equals(key)) {
-                return "0";
-            }
-            if ("init.svc.adbd".equals(key)) {
-                return "stopped";
-            }
-            if ("sys.usb.state".equals(key)) {
-                return "mtp";
-            }
-            if ("ro.debuggable".equals(key) || "ro.force.debuggable".equals(key)) {
-                return "0";
-            }
-            if ("ro.secure".equals(key) || "ro.adb.secure".equals(key)) {
-                return "1";
-            }
+            return matchGlobalBootProp(key);
 
         } catch (Throwable ignored) {
         } finally {
@@ -478,7 +554,7 @@ public final class NativeSpoofHook {
      * Intercepts SystemProperties.getInt(key, def).
      */
     public static Integer onGetIntProperty(String key, int def) {
-        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE) {
+        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE && !sGlobalBootPropsActive) {
             return null;
         }
         String val = onGetProperty(key, null);
@@ -494,7 +570,7 @@ public final class NativeSpoofHook {
      * Intercepts SystemProperties.getBoolean(key, def).
      */
     public static Boolean onGetBooleanProperty(String key, boolean def) {
-        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE) {
+        if (sCurrentAppSpoofMode == SPOOF_MODE_NONE && !sGlobalBootPropsActive) {
             return null;
         }
         String val = onGetProperty(key, null);
@@ -503,6 +579,264 @@ public final class NativeSpoofHook {
             if ("0".equals(val) || "false".equalsIgnoreCase(val)) return Boolean.FALSE;
         }
         return null;
+    }
+
+    // =========================================================================
+    // IN-FRAMEWORK KEYSTORE2 / KEYBOX VAULT ATTESTATION HOOKS (ROOTLESS!)
+    // =========================================================================
+
+    /**
+     * Hooked right before return in KeyStoreSecurityLevel.generateKey().
+     * Sends the TEE-generated leaf certificate to system_server's KeyboxVaultService over Binder
+     * (private keybox.xml NEVER leaves system_server!), receives the signed leaf + keybox CA chain,
+     * replaces metadata fields, and persists into keystore2 via updateSubcomponents().
+     */
+    public static KeyMetadata onAfterGenerateKey(
+            KeyStoreSecurityLevel level,
+            KeyDescriptor descriptor,
+            KeyDescriptor attestationKey,
+            Collection<KeyParameter> args,
+            KeyMetadata metadata) {
+        if (metadata == null || attestationKey != null || args == null) {
+            return metadata;
+        }
+        if (Process.myUid() < Process.FIRST_APPLICATION_UID) {
+            return metadata;
+        }
+        byte[] challenge = extractChallenge(args);
+        if (challenge == null || challenge.length == 0) {
+            return metadata;
+        }
+        try {
+            if (!isMasterEnabled()) return metadata;
+            String alias = (descriptor != null && descriptor.alias != null) ? descriptor.alias : "";
+            byte[] origLeaf = metadata.certificate;
+            byte[] fallbackPubKey = null;
+            if (origLeaf != null && origLeaf.length > 0) {
+                fallbackPubKey = extractSpkiFromCert(origLeaf);
+            }
+            byte[][] signed = callKeyboxVaultSign(alias, origLeaf, fallbackPubKey, challenge, args, metadata.keySecurityLevel);
+            if (signed != null && signed.length == 2 && signed[0] != null && signed[1] != null) {
+                metadata.certificate = signed[0];
+                metadata.certificateChain = signed[1];
+                if (!alias.isEmpty()) sAttestedAliases.add(alias);
+                try {
+                    if (metadata.key != null) {
+                        KeyStore2.getInstance().updateSubcomponents(metadata.key, signed[0], signed[1]);
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "updateSubcomponents fallback to Vault cache: " + t.getMessage());
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "onAfterGenerateKey error: " + t.getMessage());
+        }
+        return metadata;
+    }
+
+    /**
+     * Broken-TEE fallback hooked in catch(KeyStoreException) of KeyStoreSecurityLevel.generateKey().
+     * If hardware TEE refuses generateKey with ATTESTATION_CHALLENGE, retries without challenge to
+     * generate a hardware keypair, then asks KeyboxVaultService to build & sign a full KeyMint v300
+     * attestation leaf certificate for that keypair.
+     */
+    public static KeyMetadata onGenerateKeyFailed(
+            KeyStoreException origEx,
+            KeyStoreSecurityLevel level,
+            KeyDescriptor descriptor,
+            KeyDescriptor attestationKey,
+            Collection<KeyParameter> args,
+            int flags,
+            byte[] entropy) throws KeyStoreException {
+        if (origEx == null || level == null || attestationKey != null || args == null
+                || Process.myUid() < Process.FIRST_APPLICATION_UID) {
+            throw origEx;
+        }
+        byte[] challenge = extractChallenge(args);
+        if (challenge == null || challenge.length == 0) {
+            throw origEx;
+        }
+        try {
+            if (!isMasterEnabled()) throw origEx;
+            List<KeyParameter> stripped = new ArrayList<>();
+            for (KeyParameter kp : args) {
+                if (kp != null && kp.tag != Tag.ATTESTATION_CHALLENGE) {
+                    stripped.add(kp);
+                }
+            }
+            KeyMetadata fallbackMeta = level.generateKey(descriptor, null, stripped, flags, entropy);
+            if (fallbackMeta == null || fallbackMeta.certificate == null) {
+                throw origEx;
+            }
+            byte[] spki = extractSpkiFromCert(fallbackMeta.certificate);
+            if (spki == null) throw origEx;
+            String alias = (descriptor != null && descriptor.alias != null) ? descriptor.alias : "";
+            byte[][] signed = callKeyboxVaultSign(alias, null, spki, challenge, args, fallbackMeta.keySecurityLevel);
+            if (signed != null && signed.length == 2 && signed[0] != null && signed[1] != null) {
+                fallbackMeta.certificate = signed[0];
+                fallbackMeta.certificateChain = signed[1];
+                if (!alias.isEmpty()) sAttestedAliases.add(alias);
+                try {
+                    if (fallbackMeta.key != null) {
+                        KeyStore2.getInstance().updateSubcomponents(fallbackMeta.key, signed[0], signed[1]);
+                    }
+                } catch (Throwable ignored) {}
+                return fallbackMeta;
+            }
+        } catch (KeyStoreException kse) {
+            throw kse;
+        } catch (Throwable t) {
+            Log.w(TAG, "onGenerateKeyFailed fallback error: " + t.getMessage());
+        }
+        throw origEx;
+    }
+
+    /**
+     * Backup hook on KeyStore2.getKeyEntry() in case updateSubcomponents() could not persist.
+     * Zero Binder overhead for all non-attested keys (guarded by sAttestedAliases).
+     */
+    public static KeyEntryResponse onAfterGetKeyEntry(KeyDescriptor descriptor, KeyEntryResponse response) {
+        if (response == null || response.metadata == null || descriptor == null || descriptor.alias == null) {
+            return response;
+        }
+        if (Process.myUid() < Process.FIRST_APPLICATION_UID || !sAttestedAliases.contains(descriptor.alias)) {
+            return response;
+        }
+        try {
+            if (!isMasterEnabled()) return response;
+            byte[][] cached = callKeyboxVaultCachedChain(descriptor.alias);
+            if (cached != null && cached.length == 2 && cached[0] != null && cached[1] != null) {
+                response.metadata.certificate = cached[0];
+                response.metadata.certificateChain = cached[1];
+            }
+        } catch (Throwable ignored) {}
+        return response;
+    }
+
+    private static byte[] extractChallenge(Collection<KeyParameter> args) {
+        for (KeyParameter kp : args) {
+            if (kp != null && kp.tag == Tag.ATTESTATION_CHALLENGE && kp.value != null) {
+                try {
+                    return kp.value.getBlob();
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    private static byte[] extractSpkiFromCert(byte[] certDer) {
+        try {
+            CertificateFactory cf = CertificateFactory.getInstance("X.509");
+            X509Certificate cert = (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(certDer));
+            return (cert != null && cert.getPublicKey() != null) ? cert.getPublicKey().getEncoded() : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static byte[][] callKeyboxVaultSign(
+            String alias,
+            byte[] origLeafDer,
+            byte[] fallbackPubKeyDer,
+            byte[] challenge,
+            Collection<KeyParameter> args,
+            int secLevel) {
+        IBinder ams = ServiceManager.getService("activity");
+        if (ams == null) return null;
+
+        int algorithm = 3; // EC default
+        int keySize = 256;
+        int ecCurve = 1; // P-256
+        boolean noAuth = false;
+        List<Integer> purposes = new ArrayList<>();
+        List<Integer> digests = new ArrayList<>();
+        List<Integer> paddings = new ArrayList<>();
+        List<Integer> blockModes = new ArrayList<>();
+
+        for (KeyParameter kp : args) {
+            if (kp == null || kp.value == null) continue;
+            try {
+                if (kp.tag == Tag.ALGORITHM) algorithm = kp.value.getAlgorithm();
+                else if (kp.tag == Tag.KEY_SIZE) keySize = kp.value.getInteger();
+                else if (kp.tag == Tag.EC_CURVE) ecCurve = kp.value.getEcCurve();
+                else if (kp.tag == Tag.NO_AUTH_REQUIRED) noAuth = kp.value.getBoolValue();
+                else if (kp.tag == Tag.PURPOSE) purposes.add(kp.value.getKeyPurpose());
+                else if (kp.tag == Tag.DIGEST) digests.add(kp.value.getDigest());
+                else if (kp.tag == Tag.PADDING) paddings.add(kp.value.getPaddingMode());
+                else if (kp.tag == Tag.BLOCK_MODE) blockModes.add(kp.value.getBlockMode());
+            } catch (Throwable ignored) {}
+        }
+
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(KBV_DESCRIPTOR);
+            data.writeInt(KBV_OP_SIGN_ATTESTATION);
+            data.writeString(alias);
+            data.writeByteArray(origLeafDer);
+            data.writeByteArray(fallbackPubKeyDer);
+            data.writeByteArray(challenge);
+            data.writeInt(algorithm);
+            data.writeInt(keySize);
+            data.writeInt(ecCurve);
+            data.writeIntArray(toIntArray(purposes));
+            data.writeIntArray(toIntArray(digests));
+            data.writeIntArray(toIntArray(paddings));
+            data.writeIntArray(toIntArray(blockModes));
+            data.writeInt(noAuth ? 1 : 0);
+            data.writeInt(secLevel);
+
+            if (!ams.transact(KBV_TRANSACT_CODE, data, reply, 0)) {
+                return null;
+            }
+            reply.readException();
+            int status = reply.readInt();
+            if (status == 0) {
+                byte[] leaf = reply.createByteArray();
+                byte[] chain = reply.createByteArray();
+                if (leaf != null && chain != null) {
+                    return new byte[][] { leaf, chain };
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "callKeyboxVaultSign transact failed: " + t.getMessage());
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+        return null;
+    }
+
+    private static byte[][] callKeyboxVaultCachedChain(String alias) {
+        IBinder ams = ServiceManager.getService("activity");
+        if (ams == null) return null;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(KBV_DESCRIPTOR);
+            data.writeInt(KBV_OP_GET_CACHED_CHAIN);
+            data.writeString(alias);
+            if (!ams.transact(KBV_TRANSACT_CODE, data, reply, 0)) return null;
+            reply.readException();
+            if (reply.readInt() == 0) {
+                byte[] leaf = reply.createByteArray();
+                byte[] chain = reply.createByteArray();
+                if (leaf != null && chain != null) {
+                    return new byte[][] { leaf, chain };
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+        return null;
+    }
+
+    private static int[] toIntArray(List<Integer> list) {
+        int[] arr = new int[list.size()];
+        for (int i = 0; i < list.size(); i++) arr[i] = list.get(i);
+        return arr;
     }
 
     /**
@@ -929,16 +1263,26 @@ public final class NativeSpoofHook {
 
             if (includeBootSecurity) {
                 kList.add("ro.boot.veritymode"); vList.add("enforcing");
+                kList.add("vendor.boot.veritymode"); vList.add("enforcing");
                 kList.add("ro.boot.verifiedbootstate"); vList.add("green");
+                kList.add("vendor.boot.verifiedbootstate"); vList.add("green");
                 kList.add("ro.boot.flash.locked"); vList.add("1");
                 kList.add("ro.secureboot.lockstate"); vList.add("locked");
                 kList.add("ro.boot.vbmeta.device_state"); vList.add("locked");
+                kList.add("vendor.boot.vbmeta.device_state"); vList.add("locked");
+                kList.add("ro.boot.vbmeta.hash_alg"); vList.add("sha256");
+                kList.add("ro.boot.vbmeta.avb_version"); vList.add("1.0");
+                kList.add("ro.boot.selinux"); vList.add("enforcing");
+                kList.add("ro.crypto.state"); vList.add("encrypted");
+                kList.add("sys.oem_unlock_allowed"); vList.add("0");
                 kList.add("sys.usb.state"); vList.add("mtp");
                 kList.add("init.svc.adbd"); vList.add("stopped");
                 kList.add("ro.debuggable"); vList.add("0");
                 kList.add("ro.force.debuggable"); vList.add("0");
                 kList.add("ro.secure"); vList.add("1");
                 kList.add("ro.adb.secure"); vList.add("1");
+                kList.add("ro.build.tags"); vList.add("release-keys");
+                kList.add("ro.build.type"); vList.add("user");
             }
 
             if (!kList.isEmpty()) {
@@ -1109,12 +1453,17 @@ public final class NativeSpoofHook {
      */
     private static JSONObject loadPifJson() {
         try {
-            // Layer 1: Check granular system properties
+            // Layer 1: Check granular system properties (O(1) cached by sync_seq + fp)
             String propFp = SystemProperties.get(PROP_SPOOF_FP, "");
             if ("disabled".equalsIgnoreCase(propFp)) {
                 return null;
             }
             if (!propFp.isEmpty()) {
+                String seq = SystemProperties.get(PROP_SYNC_SEQ, "");
+                JSONObject cachedProp = sCachedPropPifJson;
+                if (cachedProp != null && propFp.equals(sCachedPropFp) && seq.equals(sCachedPropSyncSeq)) {
+                    return cachedProp;
+                }
                 JSONObject obj = new JSONObject();
                 obj.put("FINGERPRINT", propFp);
                 String model = SystemProperties.get(PROP_SPOOF_MODEL, "");
@@ -1141,7 +1490,11 @@ public final class NativeSpoofHook {
                 if (!type.isEmpty()) obj.put("TYPE", type);
                 String tags = SystemProperties.get(PROP_SPOOF_TAGS, "");
                 if (!tags.isEmpty()) obj.put("TAGS", tags);
-                return enrichPifJson(obj);
+                JSONObject enriched = enrichPifJson(obj);
+                sCachedPropPifJson = enriched;
+                sCachedPropFp = propFp;
+                sCachedPropSyncSeq = seq;
+                return enriched;
             }
 
             // Layer 2: /data/local/tmp/pif.json

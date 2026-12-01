@@ -26,7 +26,7 @@
 .method constructor <init>()V
     .locals 0
 
-    .line 103
+    .line 133
     invoke-direct {p0}, Ljava/lang/ThreadLocal;-><init>()V
 
     return-void
@@ -37,7 +37,7 @@
 .method protected initialValue()Ljava/lang/Boolean;
     .locals 0
 
-    .line 106
+    .line 136
     sget-object p0, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
 
     return-object p0
@@ -46,7 +46,7 @@
 .method protected bridge synthetic initialValue()Ljava/lang/Object;
     .locals 0
 
-    .line 103
+    .line 133
     invoke-virtual {p0}, Landroid/security/spoof/NativeSpoofHook$1;->initialValue()Ljava/lang/Boolean;
 
     move-result-object p0
