@@ -15,8 +15,8 @@ from pathlib import Path
 
 DEFAULT_MODULE_ID = "frameworkforge_patcher"
 DEFAULT_MODULE_NAME = "FrameworkForge HyperOS Patcher"
-DEFAULT_MODULE_VERSION = "v1.3.0"
-DEFAULT_MODULE_VERSION_CODE = "130"
+DEFAULT_MODULE_VERSION = "v2.0.0"
+DEFAULT_MODULE_VERSION_CODE = "200"
 DEFAULT_MODULE_AUTHOR = "jefino9488"
 
 
@@ -121,6 +121,24 @@ fi
 if [ -d /data/adb/modules/tricky_store ] && [ "$(basename "$MODPATH")" != "tricky_store" ]; then
   touch /data/adb/modules/tricky_store/disable 2>/dev/null
   ui_print "! Disabled conflicting tricky_store module to avoid double keystore2 injection."
+fi
+"""
+    else:
+        teesim_init_block = """
+if [ ! -s /data/system/keybox.xml ] && [ -s /data/adb/tricky_store/keybox.xml ]; then
+  cp -f /data/adb/tricky_store/keybox.xml /data/system/keybox.xml 2>/dev/null
+  chown 1000:1000 /data/system/keybox.xml 2>/dev/null
+  chmod 0600 /data/system/keybox.xml 2>/dev/null
+  rm -f /data/local/tmp/keybox.xml 2>/dev/null
+  ui_print "- Migrated existing keybox to /data/system/keybox.xml (In-SystemServer KeyboxVault)."
+elif [ -s /data/system/keybox.xml ]; then
+  chown 1000:1000 /data/system/keybox.xml 2>/dev/null
+  chmod 0600 /data/system/keybox.xml 2>/dev/null
+  rm -f /data/local/tmp/keybox.xml 2>/dev/null
+fi
+if [ -d /data/adb/modules/tricky_store ] && [ "$(basename "$MODPATH")" != "tricky_store" ]; then
+  touch /data/adb/modules/tricky_store/disable 2>/dev/null
+  ui_print "! Disabled conflicting tricky_store module (handled natively by KeyboxVault)."
 fi
 """
 
@@ -301,6 +319,15 @@ echo "  Keybox meta      : name=$(getprop persist.sys.spoof.keybox_name | sed 's
 echo "  Auto-target apps : $(getprop persist.sys.spoof.tee_all_apps | sed 's/^$/true (default)/')"
 echo "  Active targets   : $(wc -l < /data/system/teesim/target.txt 2>/dev/null || echo 0) packages"
 echo "  Security patch   : $(tr '\n' ' ' < /data/system/teesim/security_patch.txt 2>/dev/null || echo 'none')"
+"""
+    else:
+        extra += """
+echo ""
+echo "[Hardware Key Attestation — In-SystemServer KeyboxVault (Rootless / 0 Daemons)]"
+echo "  Keybox file      : $([ -s /data/system/keybox.xml ] && echo 'present (0600 system:system)' || echo 'not set')"
+echo "  Auto-fetch KB    : $(getprop persist.sys.spoof.auto_keybox | sed 's/^$/true (default)/')"
+echo "  Keybox meta      : name=$(getprop persist.sys.spoof.keybox_name | sed 's/^$/unset/') src=$(getprop persist.sys.spoof.keybox_source | sed 's/^$/unset/') status=$(getprop persist.sys.spoof.keybox_status | sed 's/^$/unchecked/')"
+echo "  Auto-target apps : $(getprop persist.sys.spoof.tee_all_apps | sed 's/^$/true (default)/')"
 """
     if has_boot_props:
         extra += """

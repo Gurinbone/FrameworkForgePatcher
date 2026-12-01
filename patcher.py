@@ -7,7 +7,7 @@ import argparse
 import shutil
 from pathlib import Path
 
-from patcher import ALL_FEATURES, NOTIF_FEATURES, SPOOF_FEATURES
+from patcher import ALL_FEATURES, DEFAULT_BOTH_FEATURES, NOTIF_FEATURES, SPOOF_FEATURES
 from patcher.common import register_native_lib_fs_configs, remove_stale_oat
 from patcher.module_exporter import (
     DEFAULT_MODULE_AUTHOR,
@@ -39,11 +39,12 @@ DEFAULT_KITCHENS = [
 ]
 
 FEATURE_DESCRIPTIONS = {
-    "pif": "Framework spoofing: Play Integrity (PIF), Google Photos unlimited, per-app device spoof, libnativespoof.so",
+    "pif": "Framework spoofing: Play Integrity (PIF), rootless Java/JNI boot props, KeyStore2 Vault client, Google Photos, per-app spoof, libnativespoof.so",
+    "keybox-vault": "Rootless in-SystemServer Keybox Vault in services.jar (0600 keybox, X.509 leaf signer, AlwaysStrong + Google CRL boot/daily auto-fetch; 0 daemons/init/SELinux)",
     "flag-secure": "Complete FLAG_SECURE & HyperOS capture bypass (SurfaceView, SurfaceControl, ScreenCapture, WMS, MiuiWMS)",
     "spoof-ui": "Settings.apk 'Spoofing & integrity' menu under Additional Settings",
-    "teesim": "Native Hardware Key Attestation (TEESimulator-RS + teesim_sync bridge from Settings /data/system/keybox.xml, zero /data/adb)",
-    "boot-props": "Native Bootloader / Verified Boot Props (standalone resetprop + bootprops_spoof.sh + init.bootprops.rc + init.secureboot.rc)",
+    "teesim": "[Optional legacy] Native Hardware Key Attestation daemon (TEESimulator-RS + teesim_sync; detached from defaults)",
+    "boot-props": "[Optional] Global resetprop Bootloader / Verified Boot Props daemon + init.bootprops.rc (detached from defaults)",
     "notif-core": "CN Notification Fix in miui-services.jar (Greeze/Aurogon, WakePath, Jobs, Broadcast/AutoStart, Swipe protect)",
     "powerkeeper": "PowerKeeper.apk GMS & Doze network limit bypass",
     "notif-ui": "Settings.apk 'CN notification fix' menu under Notifications & status bar",
@@ -90,8 +91,11 @@ def parse_args():
     )
     parser.add_argument("--list-features", action="store_true", help="List all selectable features and exit")
     parser.add_argument("--no-pif", action="store_true", help="Disable 'pif' feature")
+    parser.add_argument("--no-keybox-vault", action="store_true", help="Disable 'keybox-vault' in services.jar")
     parser.add_argument("--no-flag-secure", action="store_true", help="Disable 'flag-secure' feature")
     parser.add_argument("--no-spoof-ui", action="store_true", help="Disable 'spoof-ui' in Settings.apk")
+    parser.add_argument("--with-teesim", action="store_true", help="Opt-in legacy 'teesim' (TEESimulator-RS daemon)")
+    parser.add_argument("--with-boot-props", action="store_true", help="Opt-in global 'boot-props' (resetprop + init.bootprops.rc)")
     parser.add_argument("--no-teesim", action="store_true", help="Disable 'teesim' (TEESimulator-RS) integration")
     parser.add_argument("--no-boot-props", action="store_true", help="Disable 'boot-props' (Verified Boot / Bootloader props)")
     parser.add_argument("--no-notif-core", action="store_true", help="Disable 'notif-core' in miui-services.jar")
@@ -133,11 +137,16 @@ def resolve_selected_features(args, parser) -> set[str]:
         selected = set(raw)
     else:
         if args.mode == "both":
-            selected = set(ALL_FEATURES)
+            selected = set(DEFAULT_BOTH_FEATURES)
         elif args.mode == "spoof":
             selected = set(SPOOF_FEATURES)
         else:
             selected = set(NOTIF_FEATURES)
+
+    if args.with_teesim:
+        selected.add("teesim")
+    if args.with_boot_props:
+        selected.add("boot-props")
 
     skip_tokens = _parse_feature_tokens(args.skip)
     invalid_skip = [t for t in skip_tokens if t not in ALL_FEATURES]
@@ -147,6 +156,7 @@ def resolve_selected_features(args, parser) -> set[str]:
 
     flag_map = {
         "pif": args.no_pif,
+        "keybox-vault": args.no_keybox_vault,
         "flag-secure": args.no_flag_secure,
         "spoof-ui": args.no_spoof_ui,
         "teesim": args.no_teesim,
@@ -256,6 +266,7 @@ def main():
     print(f"[*] Output dir: {out_dir}")
 
     enable_pif = "pif" in selected
+    enable_keybox_vault = "keybox-vault" in selected
     enable_secure = "flag-secure" in selected
     enable_spoof_ui = "spoof-ui" in selected
     enable_teesim = "teesim" in selected
@@ -268,6 +279,7 @@ def main():
     if args.pack_only:
         feature_artifacts = {
             "pif": ("framework.jar", "libnativespoof.so"),
+            "keybox-vault": ("services.jar",),
             "flag-secure": ("framework.jar", "services.jar", "miui-services.jar"),
             "spoof-ui": ("Settings.apk",),
             "teesim": ("teesim",),
@@ -309,13 +321,16 @@ def main():
             built_artifacts.add("libnativespoof.so")
             print(f"[+] Staged libnativespoof.so -> {out_dir / 'libnativespoof.so'}")
 
-        # 2. services.jar (FLAG_SECURE bypass)
-        if enable_secure:
+        # 2. services.jar (In-SystemServer KeyboxVault and/or FLAG_SECURE bypass)
+        if enable_keybox_vault or enable_secure:
             patch_services(
                 srv_in=in_dir / "services.jar",
                 srv_out=out_dir / "services.jar",
                 patches_dir=patches_dir,
                 work_dir=work_dir,
+                enable_flag_secure=enable_secure,
+                enable_keybox_vault=enable_keybox_vault,
+                spoof_dir=SPOOF_DIR,
             )
             built_artifacts.add("services.jar")
 

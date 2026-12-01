@@ -226,6 +226,134 @@ def patch_keystore_spi(content: str) -> str:
     return content[:idx] + new_chunk + content[end_idx:]
 
 
+def patch_keystore_security_level(content: str) -> str:
+    """Hook KeyStoreSecurityLevel.generateKey() to sign hardware attestation leaf certs via KeyboxVault."""
+    sig = ".method public blacklist generateKey(Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyDescriptor;Ljava/util/Collection;I[B)Landroid/system/keystore2/KeyMetadata;"
+    m_start = content.find(sig)
+    if m_start == -1:
+        raise ValueError("generateKey() not found in KeyStoreSecurityLevel.smali")
+    m_end = content.find(".end method", m_start)
+    if m_end == -1:
+        raise ValueError(".end method not found for KeyStoreSecurityLevel.generateKey()")
+
+    body = content[m_start:m_end]
+    if "NativeSpoofHook;->onAfterGenerateKey" in body:
+        return content
+
+    retry_anchor = "    invoke-direct {p0, v0}, Landroid/security/KeyStoreSecurityLevel;->retryBusyException(Landroid/security/CheckedRemoteRequest;)Ljava/lang/Object;"
+    ret_anchor = "    return-object p1"
+    r_pos = body.find(retry_anchor)
+    ret_pos = body.rfind(ret_anchor)
+    if r_pos == -1 or ret_pos == -1 or ret_pos <= r_pos:
+        raise ValueError("Expected retryBusyException / return-object p1 anchors not found in KeyStoreSecurityLevel.generateKey()")
+
+    body = (
+        body[:r_pos]
+        + "    :try_start_kbv_gen\n"
+        + retry_anchor
+        + "\n    :try_end_kbv_gen\n"
+        + "    .catch Landroid/security/KeyStoreException; {:try_start_kbv_gen .. :try_end_kbv_gen} :catch_kbv_gen\n"
+        + body[r_pos + len(retry_anchor) : ret_pos]
+        + "\n    # --- In-Framework KeyboxVault Attestation Hook ---\n"
+        + "    move-object v0, p1\n"
+        + "    invoke-static {v1, v2, v3, v4, v0}, Landroid/security/spoof/NativeSpoofHook;->onAfterGenerateKey(Landroid/security/KeyStoreSecurityLevel;Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyDescriptor;Ljava/util/Collection;Landroid/system/keystore2/KeyMetadata;)Landroid/system/keystore2/KeyMetadata;\n"
+        + "    move-result-object p1\n"
+        + "    # -------------------------------------------------\n\n"
+        + ret_anchor
+        + "\n\n    :catch_kbv_gen\n"
+        + "    move-exception v0\n"
+        + "    invoke-static/range {v0 .. v6}, Landroid/security/spoof/NativeSpoofHook;->onGenerateKeyFailed(Landroid/security/KeyStoreException;Landroid/security/KeyStoreSecurityLevel;Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyDescriptor;Ljava/util/Collection;I[B)Landroid/system/keystore2/KeyMetadata;\n"
+        + "    move-result-object p1\n"
+        + "    return-object p1\n"
+        + body[ret_pos + len(ret_anchor) :]
+    )
+    return content[:m_start] + body + content[m_end:]
+
+
+def patch_keystore2(content: str) -> str:
+    """Hook KeyStore2.getKeyEntry() as Vault chain-cache backup."""
+    sig = ".method public blacklist getKeyEntry(Landroid/system/keystore2/KeyDescriptor;)Landroid/system/keystore2/KeyEntryResponse;"
+    m_start = content.find(sig)
+    if m_start == -1:
+        raise ValueError("getKeyEntry() not found in KeyStore2.smali")
+    m_end = content.find(".end method", m_start)
+    if m_end == -1:
+        raise ValueError(".end method not found for KeyStore2.getKeyEntry()")
+
+    body = content[m_start:m_end]
+    if "NativeSpoofHook;->onAfterGetKeyEntry" in body:
+        return content
+
+    ret_anchor = "    return-object v0"
+    ret_pos = body.rfind(ret_anchor)
+    if ret_pos == -1:
+        raise ValueError("return-object v0 not found in KeyStore2.getKeyEntry()")
+
+    hook = (
+        "\n    # --- In-Framework KeyboxVault Cache Hook ---\n"
+        "    invoke-static {p1, v0}, Landroid/security/spoof/NativeSpoofHook;->onAfterGetKeyEntry(Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyEntryResponse;)Landroid/system/keystore2/KeyEntryResponse;\n"
+        "    move-result-object v0\n"
+        "    # -------------------------------------------\n\n"
+    )
+    body = body[:ret_pos] + hook + body[ret_pos:]
+    return content[:m_start] + body + content[m_end:]
+
+
+def patch_ams_keybox_vault(content: str) -> str:
+    """Hook ActivityManagerService.onTransact() ('_KBV' = 0x5f4b4256) and finishBooting() for KeyboxVaultService."""
+    # 1. Hook onTransact(int, Parcel, Parcel, int)Z
+    ot_sig = ".method public onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z"
+    ot_start = content.find(ot_sig)
+    if ot_start == -1:
+        raise ValueError("onTransact() not found in ActivityManagerService.smali")
+    ot_end = content.find(".end method", ot_start)
+    ot_body = content[ot_start:ot_end]
+
+    if "KeyboxVaultService;->handleTransact" not in ot_body:
+        m_ins = re.search(r"(\.locals \d+[\s\S]*?(?:\.end annotation\s+)*)(\s*\.line \d+)", ot_body)
+        if not m_ins:
+            raise ValueError("Could not locate insertion point in ActivityManagerService.onTransact()")
+        ot_hook = (
+            "\n    # --- KeyboxVault Binder IPC Hook ('_KBV' = 0x5f4b4256) ---\n"
+            "    const v0, 0x5f4b4256\n"
+            "    if-ne p1, v0, :cond_skip_kbv\n"
+            "    move-object/from16 v0, p0\n"
+            "    move-object/from16 v1, p2\n"
+            "    move-object/from16 v2, p3\n"
+            "    invoke-static {v0, v1, v2}, Lcom/android/server/spoof/KeyboxVaultService;->handleTransact(Lcom/android/server/am/ActivityManagerService;Landroid/os/Parcel;Landroid/os/Parcel;)Z\n"
+            "    move-result v0\n"
+            "    return v0\n"
+            "    :cond_skip_kbv\n"
+            "    # ---------------------------------------------------------\n"
+        )
+        pos = m_ins.end(1)
+        ot_body = ot_body[:pos] + ot_hook + ot_body[pos:]
+        content = content[:ot_start] + ot_body + content[ot_end:]
+
+    # 2. Hook finishBooting()V right before final traceEnd() -> return-void
+    fb_sig = ".method final finishBooting()V"
+    fb_start = content.find(fb_sig)
+    if fb_start == -1:
+        raise ValueError("finishBooting() not found in ActivityManagerService.smali")
+    fb_end = content.find(".end method", fb_start)
+    fb_body = content[fb_start:fb_end]
+
+    if "KeyboxVaultService;->onBootCompleted" not in fb_body:
+        trace_anchor = "    invoke-virtual {v0}, Lcom/android/server/utils/TimingsTraceAndSlog;->traceEnd()V"
+        t_pos = fb_body.rfind(trace_anchor)
+        if t_pos == -1:
+            raise ValueError("traceEnd() anchor not found in ActivityManagerService.finishBooting()")
+        fb_hook = (
+            "\n    # --- KeyboxVault Boot & Daily Scheduler Hook ---\n"
+            "    invoke-static {p0}, Lcom/android/server/spoof/KeyboxVaultService;->onBootCompleted(Lcom/android/server/am/ActivityManagerService;)V\n"
+            "    # -----------------------------------------------\n\n"
+        )
+        fb_body = fb_body[:t_pos] + fb_hook + fb_body[t_pos:]
+        content = content[:fb_start] + fb_body + content[fb_end:]
+
+    return content
+
+
 # ==========================================
 # FLAG_SECURE & CAPTURE BYPASS HOOKS
 # ==========================================
@@ -395,6 +523,8 @@ def patch_framework(
             ("android/os/Build.smali", patch_build_fields),
             ("android/os/Build$VERSION.smali", patch_build_version_fields),
             ("android/security/keystore2/AndroidKeyStoreSpi.smali", patch_keystore_spi),
+            ("android/security/KeyStoreSecurityLevel.smali", patch_keystore_security_level),
+            ("android/security/KeyStore2.smali", patch_keystore2),
             ("android/os/SystemProperties.smali", patch_system_properties),
         ]:
             fp = smali_c3 / "smali" / rel
@@ -473,9 +603,17 @@ def patch_framework(
     print(f"[+] Saved framework diff to {diff_path}")
 
 
-def patch_services(srv_in: Path, srv_out: Path, patches_dir: Path, work_dir: Path):
+def patch_services(
+    srv_in: Path,
+    srv_out: Path,
+    patches_dir: Path,
+    work_dir: Path,
+    enable_flag_secure: bool = True,
+    enable_keybox_vault: bool = False,
+    spoof_dir: Path | None = None,
+):
     print("\n" + "=" * 65)
-    print(">>> PATCHING SERVICES.JAR (FLAG_SECURE BYPASS)")
+    print(f">>> PATCHING SERVICES.JAR (keybox_vault={enable_keybox_vault}, flag_secure={enable_flag_secure})")
     print("=" * 65)
 
     srv_work = work_dir / "services"
@@ -492,36 +630,76 @@ def patch_services(srv_in: Path, srv_out: Path, patches_dir: Path, work_dir: Pat
         stock_hashes[d.name] = sha256_file(d)
         print(f"[*] Stock services {d.name}: {stock_hashes[d.name]}")
 
-    smali_c4 = srv_work / "smali_classes4"
-    disassemble_dex(unpacked / "classes4.dex", smali_c4)
+    diffs: list[str] = []
+    untouched = ["classes2.dex", "classes3.dex"]
 
-    ws_file = smali_c4 / "smali/com/android/server/wm/WindowState.smali"
-    print("[*] Patching WindowState.smali (isSecureLocked, setSecureLocked)...")
-    orig_ws = ws_file.read_text(encoding="utf-8")
-    patched_ws = patch_window_state(orig_ws)
-    patched_ws = patch_disable_secure_param(
-        patched_ws, ".method setSecureLocked(Z)V", "p1", "0x0", "spoof_ws_set_sec", "WindowState.setSecureLocked"
-    )
-    ws_file.write_text(patched_ws, encoding="utf-8")
+    if enable_keybox_vault:
+        if spoof_dir is None:
+            raise RuntimeError("spoof_dir is required when enable_keybox_vault=True")
+        print("\n[*] Disassembling services classes.dex (ActivityManagerService KeyboxVault IPC & Boot Hook)...")
+        smali_c1 = srv_work / "smali_classes1"
+        disassemble_dex(unpacked / "classes.dex", smali_c1)
 
-    wms_file = smali_c4 / "smali/com/android/server/wm/WindowManagerService.smali"
-    print("[*] Patching WindowManagerService.smali (getDisableSecureWindows, getCaptureArgs)...")
-    orig_wms = wms_file.read_text(encoding="utf-8")
-    patched_wms = patch_window_manager_service(orig_wms)
-    patched_wms = patch_disable_secure_param(
-        patched_wms,
-        ".method getCaptureArgs(ILandroid/window/ScreenCaptureInternal$CaptureArgs;I)Landroid/window/ScreenCaptureInternal$LayerCaptureArgs;",
-        "p3",
-        "0x0",
-        "spoof_wms_cap_err",
-        "WindowManagerService.getCaptureArgs",
-    )
-    wms_file.write_text(patched_wms, encoding="utf-8")
+        ams_file = smali_c1 / "smali/com/android/server/am/ActivityManagerService.smali"
+        print("[*] Patching ActivityManagerService.smali (onTransact '_KBV', finishBooting)...")
+        orig_ams = ams_file.read_text(encoding="utf-8")
+        patched_ams = patch_ams_keybox_vault(orig_ams)
+        ams_file.write_text(patched_ams, encoding="utf-8")
+        diffs.append(make_diff("com/android/server/am/ActivityManagerService.smali", orig_ams, patched_ams))
 
-    assemble_smali(smali_c4, unpacked / "classes4.dex")
-    print(f"[+] Patched classes4.dex: {sha256_file(unpacked / 'classes4.dex')}")
+        assemble_smali(smali_c1, unpacked / "classes.dex")
+        print(f"[+] Patched services classes.dex: {sha256_file(unpacked / 'classes.dex')}")
 
-    for u in ("classes.dex", "classes2.dex", "classes3.dex"):
+        vault_dex = spoof_dir / "bin/services_keybox_vault.dex"
+        if not vault_dex.is_file():
+            raise RuntimeError(f"KeyboxVaultService DEX not found at {vault_dex}")
+        vault_bytes = vault_dex.read_bytes()
+        if b"Lcom/android/settings/" in vault_bytes:
+            raise RuntimeError(f"{vault_dex} must ONLY contain com/android/server/spoof/* classes!")
+        if b"Lcom/android/server/spoof/KeyboxVaultService;" not in vault_bytes:
+            raise RuntimeError(f"{vault_dex} is missing KeyboxVaultService!")
+        shutil.copyfile(vault_dex, unpacked / "classes5.dex")
+        print(f"[+] Injected services classes5.dex: {sha256_file(unpacked / 'classes5.dex')}")
+    else:
+        untouched.append("classes.dex")
+
+    if enable_flag_secure:
+        print("\n[*] Disassembling services classes4.dex (WindowState / WindowManagerService FLAG_SECURE)...")
+        smali_c4 = srv_work / "smali_classes4"
+        disassemble_dex(unpacked / "classes4.dex", smali_c4)
+
+        ws_file = smali_c4 / "smali/com/android/server/wm/WindowState.smali"
+        print("[*] Patching WindowState.smali (isSecureLocked, setSecureLocked)...")
+        orig_ws = ws_file.read_text(encoding="utf-8")
+        patched_ws = patch_window_state(orig_ws)
+        patched_ws = patch_disable_secure_param(
+            patched_ws, ".method setSecureLocked(Z)V", "p1", "0x0", "spoof_ws_set_sec", "WindowState.setSecureLocked"
+        )
+        ws_file.write_text(patched_ws, encoding="utf-8")
+        diffs.append(make_diff("com/android/server/wm/WindowState.smali", orig_ws, patched_ws))
+
+        wms_file = smali_c4 / "smali/com/android/server/wm/WindowManagerService.smali"
+        print("[*] Patching WindowManagerService.smali (getDisableSecureWindows, getCaptureArgs)...")
+        orig_wms = wms_file.read_text(encoding="utf-8")
+        patched_wms = patch_window_manager_service(orig_wms)
+        patched_wms = patch_disable_secure_param(
+            patched_wms,
+            ".method getCaptureArgs(ILandroid/window/ScreenCaptureInternal$CaptureArgs;I)Landroid/window/ScreenCaptureInternal$LayerCaptureArgs;",
+            "p3",
+            "0x0",
+            "spoof_wms_cap_err",
+            "WindowManagerService.getCaptureArgs",
+        )
+        wms_file.write_text(patched_wms, encoding="utf-8")
+        diffs.append(make_diff("com/android/server/wm/WindowManagerService.smali", orig_wms, patched_wms))
+
+        assemble_smali(smali_c4, unpacked / "classes4.dex")
+        print(f"[+] Patched services classes4.dex: {sha256_file(unpacked / 'classes4.dex')}")
+    else:
+        untouched.append("classes4.dex")
+
+    print("\n[*] Verifying untouched services DEX splits...")
+    for u in sorted(untouched):
         curr = sha256_file(unpacked / u)
         assert curr == stock_hashes[u], f"Hash mismatch on untouched {u} in services.jar!"
         print(f"    [OK] {u} untouched: {curr}")
@@ -530,11 +708,7 @@ def patch_services(srv_in: Path, srv_out: Path, patches_dir: Path, work_dir: Pat
     print(f"[+] Generated services.jar (SHA-256: {sha256_file(srv_out)})")
 
     diff_path = patches_dir / "services_hooks.diff"
-    diff_path.write_text(
-        make_diff("com/android/server/wm/WindowState.smali", orig_ws, patched_ws)
-        + make_diff("com/android/server/wm/WindowManagerService.smali", orig_wms, patched_wms),
-        encoding="utf-8",
-    )
+    diff_path.write_text("".join(diffs), encoding="utf-8")
     print(f"[+] Saved services diff to {diff_path}")
 
 

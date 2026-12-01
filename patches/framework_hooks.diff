@@ -190,6 +190,55 @@
      return-object v3
  
      .line 187
+--- a/android/security/KeyStoreSecurityLevel.smali
++++ b/android/security/KeyStoreSecurityLevel.smali
+@@ -756,13 +756,31 @@
+     .local v6, "entropy":[B
+     invoke-direct/range {v0 .. v6}, Landroid/security/KeyStoreSecurityLevel$$ExternalSyntheticLambda2;-><init>(Landroid/security/KeyStoreSecurityLevel;Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyDescriptor;Ljava/util/Collection;I[B)V
+ 
++    :try_start_kbv_gen
+     invoke-direct {p0, v0}, Landroid/security/KeyStoreSecurityLevel;->retryBusyException(Landroid/security/CheckedRemoteRequest;)Ljava/lang/Object;
++    :try_end_kbv_gen
++    .catch Landroid/security/KeyStoreException; {:try_start_kbv_gen .. :try_end_kbv_gen} :catch_kbv_gen
++
+ 
+     move-result-object p1
+ 
+     check-cast p1, Landroid/system/keystore2/KeyMetadata;
+ 
++
++    # --- In-Framework KeyboxVault Attestation Hook ---
++    move-object v0, p1
++    invoke-static {v1, v2, v3, v4, v0}, Landroid/security/spoof/NativeSpoofHook;->onAfterGenerateKey(Landroid/security/KeyStoreSecurityLevel;Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyDescriptor;Ljava/util/Collection;Landroid/system/keystore2/KeyMetadata;)Landroid/system/keystore2/KeyMetadata;
++    move-result-object p1
++    # -------------------------------------------------
++
+     return-object p1
++
++    :catch_kbv_gen
++    move-exception v0
++    invoke-static/range {v0 .. v6}, Landroid/security/spoof/NativeSpoofHook;->onGenerateKeyFailed(Landroid/security/KeyStoreException;Landroid/security/KeyStoreSecurityLevel;Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyDescriptor;Ljava/util/Collection;I[B)Landroid/system/keystore2/KeyMetadata;
++    move-result-object p1
++    return-object p1
++
+ .end method
+ 
+ .method public blacklist importKey(Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyDescriptor;Ljava/util/Collection;I[B)Landroid/system/keystore2/KeyMetadata;
+--- a/android/security/KeyStore2.smali
++++ b/android/security/KeyStore2.smali
+@@ -739,6 +739,12 @@
+ 
+     check-cast v0, Landroid/system/keystore2/KeyEntryResponse;
+ 
++
++    # --- In-Framework KeyboxVault Cache Hook ---
++    invoke-static {p1, v0}, Landroid/security/spoof/NativeSpoofHook;->onAfterGetKeyEntry(Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyEntryResponse;)Landroid/system/keystore2/KeyEntryResponse;
++    move-result-object v0
++    # -------------------------------------------
++
+     return-object v0
+ .end method
+ 
 --- a/android/os/SystemProperties.smali
 +++ b/android/os/SystemProperties.smali
 @@ -468,6 +468,14 @@
