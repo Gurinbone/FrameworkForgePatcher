@@ -229,38 +229,10 @@ def register_native_lib_fs_configs(target_dir: Path):
             print(f"[+] Added libnativespoof.so to {fc_cfg}")
 
 
-def remove_stale_oat(target_dir: Path):
-    """Remove stale .odex/.vdex/.art for modified miui-services.jar and PowerKeeper.apk and sync fs configs."""
-    removed_rel_paths = []
-    candidates = [
-        "system_ext/framework/oat/arm64/miui-services.odex",
-        "system_ext/framework/oat/arm64/miui-services.odex.fsv_meta",
-        "system_ext/framework/oat/arm64/miui-services.vdex",
-        "system_ext/framework/oat/arm64/miui-services.vdex.fsv_meta",
-        "system_ext/framework/oat/arm64/miui-services.art",
-        "system_ext/framework/oat/arm64/miui-services.art.fsv_meta",
-        "system_ext/app/PowerKeeper/oat/arm64/PowerKeeper.odex",
-        "system_ext/app/PowerKeeper/oat/arm64/PowerKeeper.vdex",
-        "system_ext/app/PowerKeeper/oat/arm64",
-        "system_ext/app/PowerKeeper/oat",
-    ]
-    for rel in candidates:
-        p = target_dir / rel
-        if p.is_file():
-            p.unlink()
-            removed_rel_paths.append(rel)
-        elif p.is_dir():
-            try:
-                p.rmdir()
-                removed_rel_paths.append(rel)
-            except OSError:
-                pass
-
+def _prune_fs_and_fc_configs(fs_cfg: Path, fc_cfg: Path, removed_rel_paths: list[str], fc_prefix_strip: str = ""):
     if not removed_rel_paths:
         return
-
     removed_set = set(removed_rel_paths)
-    fs_cfg = target_dir / "config/system_ext_fs_config"
     if fs_cfg.exists():
         kept = [
             ln
@@ -269,13 +241,93 @@ def remove_stale_oat(target_dir: Path):
         ]
         fs_cfg.write_text("".join(kept), encoding="utf-8")
 
-    fc_cfg = target_dir / "config/system_ext_file_contexts"
     if fc_cfg.exists():
-        fc_targets = {f"/{r}".replace(".", r"\.") for r in removed_rel_paths}
+        fc_targets = set()
+        for r in removed_rel_paths:
+            fc_targets.add(f"/{r}".replace(".", r"\."))
+            if fc_prefix_strip and r.startswith(fc_prefix_strip):
+                stripped = r[len(fc_prefix_strip):]
+                fc_targets.add(f"/{stripped}".replace(".", r"\."))
         kept_fc = [
             ln
             for ln in fc_cfg.read_text(encoding="utf-8").splitlines(keepends=True)
             if ln.split(" ", 1)[0].strip() not in fc_targets
         ]
         fc_cfg.write_text("".join(kept_fc), encoding="utf-8")
-    print(f"[+] Cleaned stale oat entries from {target_dir.name}: {len(removed_rel_paths)}")
+
+
+def remove_stale_oat(target_dir: Path, built_artifacts: set[str] | None = None):
+    """Remove stale .odex/.vdex/.art for modified JARs/APKs and sync kitchen fs configs."""
+    want_all = built_artifacts is None
+    sys_candidates: list[str] = []
+    sext_candidates: list[str] = []
+
+    if want_all or "services.jar" in built_artifacts:
+        sys_candidates.extend([
+            "system/system/framework/oat/arm64/services.odex",
+            "system/system/framework/oat/arm64/services.odex.fsv_meta",
+            "system/system/framework/oat/arm64/services.vdex",
+            "system/system/framework/oat/arm64/services.vdex.fsv_meta",
+            "system/system/framework/oat/arm64/services.art",
+            "system/system/framework/oat/arm64/services.art.fsv_meta",
+        ])
+
+    if want_all or "miui-services.jar" in built_artifacts:
+        sext_candidates.extend([
+            "system_ext/framework/oat/arm64/miui-services.odex",
+            "system_ext/framework/oat/arm64/miui-services.odex.fsv_meta",
+            "system_ext/framework/oat/arm64/miui-services.vdex",
+            "system_ext/framework/oat/arm64/miui-services.vdex.fsv_meta",
+            "system_ext/framework/oat/arm64/miui-services.art",
+            "system_ext/framework/oat/arm64/miui-services.art.fsv_meta",
+        ])
+
+    if want_all or "PowerKeeper.apk" in built_artifacts:
+        sext_candidates.extend([
+            "system_ext/app/PowerKeeper/oat/arm64/PowerKeeper.odex",
+            "system_ext/app/PowerKeeper/oat/arm64/PowerKeeper.vdex",
+            "system_ext/app/PowerKeeper/oat/arm64",
+            "system_ext/app/PowerKeeper/oat",
+        ])
+
+    if want_all or "Settings.apk" in built_artifacts:
+        sext_candidates.extend([
+            "system_ext/priv-app/Settings/oat/arm64/Settings.odex",
+            "system_ext/priv-app/Settings/oat/arm64/Settings.vdex",
+            "system_ext/priv-app/Settings/oat/arm64",
+            "system_ext/priv-app/Settings/oat",
+        ])
+
+    def _delete_paths(candidates: list[str]) -> list[str]:
+        removed = []
+        for rel in candidates:
+            p = target_dir / rel
+            if p.is_file():
+                p.unlink()
+                removed.append(rel)
+            elif p.is_dir():
+                try:
+                    p.rmdir()
+                    removed.append(rel)
+                except OSError:
+                    pass
+        return removed
+
+    removed_sys = _delete_paths(sys_candidates)
+    removed_sext = _delete_paths(sext_candidates)
+
+    _prune_fs_and_fc_configs(
+        target_dir / "config/system_fs_config",
+        target_dir / "config/system_file_contexts",
+        removed_sys,
+        fc_prefix_strip="system/",
+    )
+    _prune_fs_and_fc_configs(
+        target_dir / "config/system_ext_fs_config",
+        target_dir / "config/system_ext_file_contexts",
+        removed_sext,
+    )
+
+    total = len(removed_sys) + len(removed_sext)
+    if total:
+        print(f"[+] Cleaned stale oat entries from {target_dir.name}: {total}")

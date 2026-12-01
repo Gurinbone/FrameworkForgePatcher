@@ -7,8 +7,8 @@ Modular Android 17 / HyperOS 4 binary patcher with a **Pure-JAR, rootless-ready 
 - **Complete `FLAG_SECURE` & Capture Bypass (`flag-secure`)**: 12 coordinated hooks across `framework.jar` (`SurfaceView`, `SurfaceControl`, `ScreenCapture`), `services.jar` (`WindowState`, `WindowManagerService`), and `miui-services.jar` (`WindowManagerServiceImpl.notAllowCaptureDisplay` & `onSecureChangedListener`), all aligned to `default=true`. Its Settings UI toggle is **conditionally injected** only when `flag-secure` is enabled.
 - **Native Settings Integration (`spoof-ui`, `notif-ui`)**: Injects **Spoofing & integrity** (including **Auto-fetch keybox**, **Fetch keybox**, official 23-model Google Pixel Canary/Beta fetcher, custom `pif.json`/`keybox.xml` import, SDK/TEE toggles, and per-app profile manager) and **CN notification fix** directly into `Settings.apk`.
 - **CN HyperOS Notification Fix (`notif-core`, `powerkeeper`)**: Toggleable GMS keep-alive (`Greeze` / `PowerKeeper`), `InternationalPolicyManager` push routing, `WakePathChecker` / `AutoStart` / `JobScheduler` / `FullScreenIntent` bypass, and Recents swipe push-process protection while keeping CN UI (`ro.miui.build.region=cn`) intact.
-- **Optional Legacy / Global Stacks (`teesim`, `boot-props`)**: Detached from default presets to keep builds rootless and daemon-free, but still available on demand via `--with-teesim`, `--with-boot-props`, or `--only` (supports both module ZIP and direct `/system_ext` overlay via `apply_system_ext.sh`).
-- **Flashable Module Exporter**: KernelSU / APatch / Magisk systemless ZIP packager (`--export-module`, `kam.toml`-compatible) with automatic stale OAT/VDEX shadowing.
+- **Optional Legacy / Global Stacks (`teesim`, `boot-props`)**: Detached from default presets to keep builds rootless and daemon-free, but still selectable in one flag via `--legacy` (alias `--legacy-daemon`, switches from `keybox-vault` to `teesim` + `boot-props`) or granularly via `--with-teesim` / `--with-boot-props` / `--only`.
+- **Dual Flashable Export (Default)**: Every build automatically exports **both** a systemless **KernelSU / APatch / Magisk module ZIP** (`FrameworkForge_<mode>_module.zip`) **and** a 1-tap **TWRP / OrangeFox direct-partition recovery ZIP** (`FrameworkForge_<mode>_twrp.zip`), alongside conditional `apply_rom_patches.sh` & `rollback_rom_patches.sh` scripts. Use `--no-export`, `--no-module-zip`, or `--no-twrp-zip` to skip either ZIP.
 
 ## Documentation
 
@@ -33,6 +33,7 @@ FrameworkForgePatcher/
 │   ├── teesim_patcher.py       # Optional legacy /system_ext TEESimulator-RS & BootProps integration
 │   ├── notif_patcher.py        # CN notification fix and PowerKeeper logic
 │   ├── settings_patcher.py     # Settings.apk UI layering, conditional flag-secure XML filter & zipalign
+│   ├── partition_installer.py  # Conditional apply/rollback partition scripts & TWRP/OrangeFox ZIP exporter
 │   └── module_exporter.py      # KernelSU/APatch/Magisk ZIP packager
 ├── spoof/                      # Spoof & KeyboxVault Java/JNI/Smali/DEX/XML/prebuilt assets
 ├── teesim/                     # Optional legacy TEESimulator-RS & BootProps assets
@@ -55,24 +56,29 @@ Place your stock ROM binaries inside `rom_targets/`:
 # List all 9 selectable features
 python3 patcher.py --list-features
 
-# Default full Pure-JAR rootless build (pif, keybox-vault, flag-secure, spoof-ui, notif-core, powerkeeper, notif-ui)
-python3 patcher.py --mode both --no-deploy --export-module
+# Default full Pure-JAR rootless build (auto-exports BOTH module.zip and twrp.zip + apply/rollback scripts)
+python3 patcher.py --mode both --no-deploy
 
-# Pure-JAR Spoofing + KeyboxVault + FLAG_SECURE + Settings UI
-python3 patcher.py --mode spoof --no-deploy --export-module
+# Pure-JAR Spoofing + KeyboxVault + FLAG_SECURE + Settings UI (exports module.zip + twrp.zip)
+python3 patcher.py --mode spoof --no-deploy
 
 # Pure-JAR Spoofing WITHOUT flag-secure (omits 'Disable secure window flag' from Settings.apk & skips miui-services.jar)
-python3 patcher.py --mode spoof --no-flag-secure --no-deploy --export-module
+python3 patcher.py --mode spoof --no-flag-secure --no-deploy
 
-# CN Notification Fix only
-python3 patcher.py --mode notif --no-deploy --export-module
+# CN Notification Fix only (exports module.zip + twrp.zip)
+python3 patcher.py --mode notif --no-deploy
 
-# Opt-in optional global BootProps or legacy TEESimulator-RS daemon
-python3 patcher.py --mode spoof --with-boot-props --no-deploy --export-module
-python3 patcher.py --mode spoof --no-keybox-vault --with-teesim --with-boot-props --no-deploy --export-module
+# Switch to legacy daemon stack (teesim + boot-props, auto-disables keybox-vault)
+python3 patcher.py --mode spoof --legacy --no-deploy
 
-# Select exact features or custom paths
-python3 patcher.py --only pif,keybox-vault,spoof-ui --input-dir /path/to/stock --output-dir /path/to/out --export-module
+# Hybrid: keep Pure-JAR keybox-vault and add global resetprop boot-props only
+python3 patcher.py --mode spoof --with-boot-props --no-deploy
+
+# Instant repack of existing out/ artifacts into both ZIPs (~15s), or skip one ZIP
+python3 patcher.py --mode spoof --pack-only
+python3 patcher.py --mode spoof --no-deploy --no-twrp-zip    # Module ZIP only
+python3 patcher.py --mode spoof --no-deploy --no-module-zip  # TWRP ZIP only
+python3 patcher.py --mode spoof --no-deploy --no-export      # Raw files + apply_rom_patches.sh only
 ```
 
 > Building on Android in **Termux**? Follow the mandatory Termux setup (`aapt2` replacement, `apktool` 2 GB heap, `framework-res.apk`) in [doc/TERMUX_SPOOF_GUIDE.md](doc/TERMUX_SPOOF_GUIDE.md) before running `patcher.py`.

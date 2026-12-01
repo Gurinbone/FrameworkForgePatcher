@@ -59,6 +59,6 @@ Controlled via `persist.sys.notiffix.{enable,keep_gms,bypass_bg,swipe_protect}` 
 - **Settings -> Notifications & status bar -> CN notification fix** (`NotifFixSettingsFragment`, `smali_classes14`)
 
 ## 6. Optional Legacy / Global Stacks (`teesim`, `boot-props`) — *Opt-in Only*
-Detached from default presets; enable explicitly with `--with-teesim`, `--with-boot-props`, or `--only`:
+Detached from default presets; enable easily with `--legacy` (alias `--legacy-daemon`, switches from `keybox-vault` to `teesim` + `boot-props`), or granularly via `--with-teesim`, `--with-boot-props`, or `--only`:
 - **`teesim` (`TEESimulator-RS` + `teesim_sync`)**: Native `/system_ext/etc/teesim/` daemon stack (`supervisor`, `daemon`, `inject`, `libTEESimulator.so`, `tee_classes.dex`, `libcertgen.so`, `teesim_sync`, `init.teesim.rc`, SELinux CIL) for users who prefer external `keystore2` process injection instead of `keybox-vault`.
 - **`boot-props`**: Standalone `/system_ext/bin/resetprop` + dual-stage `bootprops_spoof.sh` (`post-fs-data` & `sys.boot_completed=1`) + `init.bootprops.rc` / `init.secureboot.rc` (`orange -> locked`) for native/C-level property spoofing outside Java/JNI.

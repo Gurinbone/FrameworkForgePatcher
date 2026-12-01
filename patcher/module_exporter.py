@@ -10,6 +10,7 @@ designed for Magisk Magic Mount, APatch OverlayFS, and KernelSU metamodules.
 from __future__ import annotations
 
 import argparse
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -519,12 +520,13 @@ def export_root_module(
     if has_boot_props and bootprops_script_content is not None:
         text_entries.append(("bin/bootprops_spoof.sh", bootprops_script_content, True))
 
-    with zipfile.ZipFile(output_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(output_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
         for arcname, content, is_exec in text_entries:
             zf.writestr(_unix_zinfo(arcname, executable=is_exec), content.encode("utf-8"))
         for src_path, arcname, is_exec in file_mappings:
             zi = _unix_zinfo(arcname, executable=is_exec)
-            zf.writestr(zi, src_path.read_bytes())
+            with src_path.open("rb") as src_f, zf.open(zi, "w") as dst_f:
+                shutil.copyfileobj(src_f, dst_f, length=1024 * 1024)
 
     return output_zip
 

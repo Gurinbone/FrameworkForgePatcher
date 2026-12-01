@@ -17,6 +17,7 @@ from patcher.module_exporter import (
     export_root_module,
 )
 from patcher.notif_patcher import patch_miui_services_notif, patch_powerkeeper
+from patcher.partition_installer import export_twrp_zip, generate_partition_scripts
 from patcher.settings_patcher import patch_settings
 from patcher.spoof_patcher import (
     patch_framework,
@@ -94,6 +95,13 @@ def parse_args():
     parser.add_argument("--no-keybox-vault", action="store_true", help="Disable 'keybox-vault' in services.jar")
     parser.add_argument("--no-flag-secure", action="store_true", help="Disable 'flag-secure' feature")
     parser.add_argument("--no-spoof-ui", action="store_true", help="Disable 'spoof-ui' in Settings.apk")
+    parser.add_argument(
+        "--legacy",
+        "--legacy-daemon",
+        dest="legacy",
+        action="store_true",
+        help="Switch from rootless 'keybox-vault' to legacy daemon stack ('teesim' + 'boot-props')",
+    )
     parser.add_argument("--with-teesim", action="store_true", help="Opt-in legacy 'teesim' (TEESimulator-RS daemon)")
     parser.add_argument("--with-boot-props", action="store_true", help="Opt-in global 'boot-props' (resetprop + init.bootprops.rc)")
     parser.add_argument("--no-teesim", action="store_true", help="Disable 'teesim' (TEESimulator-RS) integration")
@@ -108,9 +116,14 @@ def parse_args():
     parser.add_argument("--kitchen-dir", type=Path, action="append", help="Override target ROM kitchen directory (repeatable)")
     parser.add_argument("--no-deploy", action="store_true", help="Skip deploying to ROM kitchen directories")
     parser.add_argument("--deploy", action="store_true", help="Force deploy to ROM kitchen directories even with --output-dir")
-    parser.add_argument("--export-module", action="store_true", help="Export flashable KernelSU/APatch/Magisk module ZIP")
-    parser.add_argument("--pack-only", action="store_true", help="Package existing files in output dir into module ZIP without rebuilding")
-    parser.add_argument("--module-zip", type=Path, help="Exact output path for exported module ZIP (implies --export-module)")
+    parser.add_argument("--export-module", action="store_true", help="Export flashable KernelSU/APatch/Magisk module ZIP (enabled by default)")
+    parser.add_argument("--export-twrp", action="store_true", help="Export flashable TWRP/OrangeFox recovery ZIP (enabled by default)")
+    parser.add_argument("--no-export", action="store_true", help="Skip exporting both module ZIP and TWRP ZIP")
+    parser.add_argument("--no-module-zip", action="store_true", help="Skip exporting KernelSU/APatch/Magisk module ZIP")
+    parser.add_argument("--no-twrp-zip", action="store_true", help="Skip exporting TWRP/OrangeFox recovery ZIP")
+    parser.add_argument("--pack-only", action="store_true", help="Package existing files in output dir into ZIPs without rebuilding")
+    parser.add_argument("--module-zip", type=Path, help="Exact output path for exported module ZIP")
+    parser.add_argument("--twrp-zip", type=Path, help="Exact output path for exported TWRP/OrangeFox recovery ZIP")
     parser.add_argument("--module-id", default=DEFAULT_MODULE_ID, help="Module ID in module.prop / kam.toml")
     parser.add_argument("--module-name", default=DEFAULT_MODULE_NAME, help="Display name in module.prop / kam.toml")
     parser.add_argument("--module-version", default=DEFAULT_MODULE_VERSION, help="Module version string")
@@ -123,8 +136,6 @@ def parse_args():
         args.mode = "spoof"
     elif args.notif_only:
         args.mode = "notif"
-    if args.module_zip is not None or args.pack_only:
-        args.export_module = True
     return args, parser
 
 
@@ -143,6 +154,10 @@ def resolve_selected_features(args, parser) -> set[str]:
         else:
             selected = set(NOTIF_FEATURES)
 
+    if args.legacy:
+        selected.add("teesim")
+        selected.add("boot-props")
+        selected.discard("keybox-vault")
     if args.with_teesim:
         selected.add("teesim")
     if args.with_boot_props:
@@ -236,7 +251,7 @@ Controlled via `persist.sys.notiffix.{enable,keep_gms,bypass_bg,swipe_protect}` 
 - **Settings -> Notifications & status bar -> CN notification fix** (`NotifFixSettingsFragment`, `smali_classes14`)
 
 ## 6. Optional Legacy / Global Stacks (`teesim`, `boot-props`) — *Opt-in Only*
-Detached from default presets; enable explicitly with `--with-teesim`, `--with-boot-props`, or `--only`:
+Detached from default presets; enable easily with `--legacy` (alias `--legacy-daemon`, switches from `keybox-vault` to `teesim` + `boot-props`), or granularly via `--with-teesim`, `--with-boot-props`, or `--only`:
 - **`teesim` (`TEESimulator-RS` + `teesim_sync`)**: Native `/system_ext/etc/teesim/` daemon stack (`supervisor`, `daemon`, `inject`, `libTEESimulator.so`, `tee_classes.dex`, `libcertgen.so`, `teesim_sync`, `init.teesim.rc`, SELinux CIL) for users who prefer external `keystore2` process injection instead of `keybox-vault`.
 - **`boot-props`**: Standalone `/system_ext/bin/resetprop` + dual-stage `bootprops_spoof.sh` (`post-fs-data` & `sys.boot_completed=1`) + `init.bootprops.rc` / `init.secureboot.rc` (`orange -> locked`) for native/C-level property spoofing outside Java/JNI.
 """
@@ -287,7 +302,19 @@ def main():
     enable_pk = "powerkeeper" in selected
     enable_notif_ui = "notif-ui" in selected
 
+    # Clean obsolete legacy script names and stale legacy overlay when not selected
+    for obsolete in ("apply_system_ext.sh", "rollback_system_ext.sh"):
+        obs_p = out_dir / obsolete
+        if obs_p.is_file():
+            obs_p.unlink()
+    if not (enable_teesim or enable_boot_props):
+        stale_sext = out_dir / "system_ext"
+        if stale_sext.exists():
+            shutil.rmtree(stale_sext)
+            print(f"[i] Removed stale legacy overlay directory: {stale_sext}")
+
     built_artifacts: set[str] = set()
+    has_merged_selinux = False
     if args.pack_only:
         feature_artifacts = {
             "pif": ("framework.jar", "libnativespoof.so"),
@@ -309,6 +336,20 @@ def main():
                 or (fname == "boot-props" and ((out_dir / "system_ext/bin/bootprops_spoof.sh").is_file() or (TEESIM_DIR / "scripts/bootprops_spoof.sh").is_file()))
             ):
                 built_artifacts.add(fname)
+        if enable_teesim or enable_boot_props:
+            has_merged_selinux = (out_dir / "system_ext/etc/selinux/system_ext_sepolicy.cil").is_file()
+            if not (out_dir / "system_ext").is_dir():
+                _, has_merged_selinux = stage_teesim_and_bootprops(
+                    teesim_dir=TEESIM_DIR,
+                    in_dir=in_dir,
+                    out_dir=out_dir,
+                    patches_dir=patches_dir,
+                    system_ext_in=system_ext_in,
+                    kitchen_dirs=kitchen_dirs,
+                    enable_teesim=enable_teesim,
+                    enable_boot_props=enable_boot_props,
+                    skip_secilc=args.skip_secilc,
+                )
     else:
         # 1. framework.jar & libnativespoof.so
         if enable_pif or enable_secure:
@@ -394,9 +435,9 @@ def main():
             )
             built_artifacts.add("Settings.apk")
 
-        # 6. Native /system_ext integration: TEESimulator-RS & Bootloader/Verified Boot Props
+        # 6. Optional legacy /system_ext integration: TEESimulator-RS & BootProps
         if enable_teesim or enable_boot_props:
-            stage_teesim_and_bootprops(
+            _, has_merged_selinux = stage_teesim_and_bootprops(
                 teesim_dir=TEESIM_DIR,
                 in_dir=in_dir,
                 out_dir=out_dir,
@@ -414,6 +455,20 @@ def main():
 
         if args.output_dir is None:
             generate_combined_guide(ROOT_DIR / "doc" / "SMALI_HOOKS_GUIDE.md")
+
+    # 6b. Generate conditional direct-partition installer & rollback scripts
+    apply_sh = rollback_sh = None
+    if built_artifacts:
+        apply_sh, rollback_sh = generate_partition_scripts(
+            out_dir=out_dir,
+            built_artifacts=built_artifacts,
+            label=scope_label,
+            enable_keybox_vault=enable_keybox_vault,
+            enable_teesim="teesim" in built_artifacts,
+            enable_boot_props="boot-props" in built_artifacts,
+            has_merged_selinux=has_merged_selinux,
+        )
+        print(f"[+] Generated partition scripts -> {apply_sh.name}, {rollback_sh.name}")
 
     # 7. Deploy to kitchen directories
     if do_deploy:
@@ -446,15 +501,18 @@ def main():
                     enable_teesim="teesim" in built_artifacts,
                     enable_boot_props="boot-props" in built_artifacts,
                 )
-            if "miui-services.jar" in built_artifacts or "PowerKeeper.apk" in built_artifacts:
-                remove_stale_oat(target_dir)
+            if built_artifacts & {"services.jar", "miui-services.jar", "PowerKeeper.apk", "Settings.apk"}:
+                remove_stale_oat(target_dir, built_artifacts=built_artifacts)
 
-    # 8. Export flashable root module if requested
-    exported_zip = None
-    if args.export_module:
-        default_zip_name = f"FrameworkForge_{args.mode}_module.zip"
-        mod_zip = args.module_zip.resolve() if args.module_zip is not None else (out_dir / default_zip_name)
-        exported_zip = export_root_module(
+    # 8. Export flashable ZIPs (BOTH module ZIP and TWRP ZIP enabled by default)
+    do_export_module = (not args.no_export and not args.no_module_zip) or args.export_module or (args.module_zip is not None)
+    do_export_twrp = (not args.no_export and not args.no_twrp_zip) or args.export_twrp or (args.twrp_zip is not None)
+
+    exported_module_zip = None
+    if do_export_module:
+        default_mod_name = f"FrameworkForge_{args.mode}_module.zip"
+        mod_zip = args.module_zip.resolve() if args.module_zip is not None else (out_dir / default_mod_name)
+        exported_module_zip = export_root_module(
             source_dir=out_dir,
             output_zip=mod_zip,
             include_artifacts=built_artifacts,
@@ -466,7 +524,25 @@ def main():
             lib_fallback_dir=SPOOF_DIR / "prebuilt",
             teesim_fallback_dir=TEESIM_DIR,
         )
-        print(f"[+] Exported KernelSU/APatch/Magisk module: {exported_zip} ({exported_zip.stat().st_size / 1024 / 1024:.2f} MB)")
+        print(f"[+] Exported KernelSU/APatch/Magisk module: {exported_module_zip} ({exported_module_zip.stat().st_size / 1024 / 1024:.2f} MB)")
+
+    exported_twrp_zip = None
+    if do_export_twrp:
+        default_twrp_name = f"FrameworkForge_{args.mode}_twrp.zip"
+        twrp_zip = args.twrp_zip.resolve() if args.twrp_zip is not None else (out_dir / default_twrp_name)
+        exported_twrp_zip = export_twrp_zip(
+            source_dir=out_dir,
+            output_zip=twrp_zip,
+            built_artifacts=built_artifacts,
+            label=scope_label,
+            version=args.module_version,
+            enable_keybox_vault=enable_keybox_vault,
+            enable_teesim="teesim" in built_artifacts,
+            enable_boot_props="boot-props" in built_artifacts,
+            has_merged_selinux=has_merged_selinux,
+            lib_fallback_dir=SPOOF_DIR / "prebuilt",
+        )
+        print(f"[+] Exported TWRP/OrangeFox recovery ZIP : {exported_twrp_zip} ({exported_twrp_zip.stat().st_size / 1024 / 1024:.2f} MB)")
 
     if work_dir.exists():
         shutil.rmtree(work_dir)
@@ -480,9 +556,13 @@ def main():
             print(f">>> {fname:18s}: {out_dir / fname}")
         if "teesim" in built_artifacts or "boot-props" in built_artifacts:
             print(f">>> {'system_ext/':18s}: {out_dir / 'system_ext'}")
-            print(f">>> {'apply script':18s}: {out_dir / 'apply_system_ext.sh'}")
-    if exported_zip is not None:
-        print(f">>> Flashable Module   : {exported_zip}")
+    if apply_sh is not None:
+        print(f">>> {'apply script':18s}: {apply_sh}")
+        print(f">>> {'rollback script':18s}: {rollback_sh}")
+    if exported_module_zip is not None:
+        print(f">>> Module ZIP (Root) : {exported_module_zip}")
+    if exported_twrp_zip is not None:
+        print(f">>> TWRP ZIP (Direct) : {exported_twrp_zip}")
     print("=" * 65)
 
 

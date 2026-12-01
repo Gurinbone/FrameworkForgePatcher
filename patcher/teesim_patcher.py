@@ -164,256 +164,6 @@ def verify_sepolicy_cil(cil_path: Path, system_ext_root: Path | None = None) -> 
     return True
 
 
-def _build_apply_script(enable_teesim: bool, enable_boot_props: bool, has_merged_selinux: bool) -> str:
-    backup_list = []
-    if enable_boot_props:
-        backup_list.append("etc/init/init.secureboot.rc")
-    backup_list.extend([
-        "etc/selinux/system_ext_file_contexts",
-        "etc/selinux/system_ext_sepolicy.cil",
-        "etc/selinux/system_ext_sepolicy_and_mapping.sha256",
-    ])
-
-    entries = list(TEESIM_FS_ENTRIES if enable_teesim else ()) + list(BOOTPROPS_FS_ENTRIES if enable_boot_props else ())
-    copy_lines: list[str] = []
-    perm_lines: list[str] = []
-    chcon_lines: list[str] = []
-
-    for rel, uid, gid, mode, secontext, is_dir in entries:
-        if is_dir:
-            copy_lines.append(f'mkdir -p "$DST/{rel}"')
-        else:
-            copy_lines.append(f'mkdir -p "$(dirname "$DST/{rel}")" && cp -f "$SRC/{rel}" "$DST/{rel}"')
-        perm_lines.append(f'chown {uid}:{gid} "$DST/{rel}" && chmod {mode} "$DST/{rel}"')
-        if secontext in ("u:object_r:teesim_exec:s0", "u:object_r:bootprops_spoof_exec:s0"):
-            chcon_lines.append(
-                f'chcon {secontext} "$DST/{rel}" 2>/dev/null || chcon u:object_r:system_file:s0 "$DST/{rel}" 2>/dev/null || true'
-            )
-        else:
-            chcon_lines.append(f'chcon {secontext} "$DST/{rel}" 2>/dev/null || true')
-
-    if has_merged_selinux:
-        for rel, ctx in [
-            ("etc/selinux/system_ext_file_contexts", "u:object_r:file_contexts_file:s0"),
-            ("etc/selinux/system_ext_sepolicy.cil", "u:object_r:sepolicy_file:s0"),
-            ("etc/selinux/system_ext_sepolicy_and_mapping.sha256", "u:object_r:sepolicy_file:s0"),
-        ]:
-            copy_lines.append(f'[ -f "$SRC/{rel}" ] && cp -f "$SRC/{rel}" "$DST/{rel}"')
-            perm_lines.append(f'[ -f "$DST/{rel}" ] && chown 0:0 "$DST/{rel}" && chmod 0644 "$DST/{rel}"')
-            chcon_lines.append(f'[ -f "$DST/{rel}" ] && chcon {ctx} "$DST/{rel}" 2>/dev/null || true')
-    else:
-        # Runtime idempotent merge from staged fragments (when built offline without stock SELinux)
-        merge_markers = []
-        if enable_teesim:
-            merge_markers.append(SELINUX_MARKER_TEESIM)
-        if enable_boot_props:
-            merge_markers.append(SELINUX_MARKER_BOOTPROPS)
-        first_marker = merge_markers[0] if merge_markers else SELINUX_MARKER_TEESIM
-        copy_lines.extend([
-            f'if [ -f "$SRC/etc/selinux/frameworkforge_file_contexts.fragment" ] && [ -f "$DST/etc/selinux/system_ext_file_contexts" ]; then',
-            f'    grep -qF "{first_marker}" "$DST/etc/selinux/system_ext_file_contexts" || {{ printf "\\n" >> "$DST/etc/selinux/system_ext_file_contexts"; cat "$SRC/etc/selinux/frameworkforge_file_contexts.fragment" >> "$DST/etc/selinux/system_ext_file_contexts"; }}',
-            'fi',
-            f'if [ -f "$SRC/etc/selinux/frameworkforge_sepolicy.cil.fragment" ] && [ -f "$DST/etc/selinux/system_ext_sepolicy.cil" ]; then',
-            f'    grep -qF "{first_marker}" "$DST/etc/selinux/system_ext_sepolicy.cil" || {{ printf "\\n" >> "$DST/etc/selinux/system_ext_sepolicy.cil"; cat "$SRC/etc/selinux/frameworkforge_sepolicy.cil.fragment" >> "$DST/etc/selinux/system_ext_sepolicy.cil"; }}',
-            'fi',
-        ])
-        for rel, ctx in [
-            ("etc/selinux/system_ext_file_contexts", "u:object_r:file_contexts_file:s0"),
-            ("etc/selinux/system_ext_sepolicy.cil", "u:object_r:sepolicy_file:s0"),
-        ]:
-            perm_lines.append(f'[ -f "$DST/{rel}" ] && chown 0:0 "$DST/{rel}" && chmod 0644 "$DST/{rel}"')
-            chcon_lines.append(f'[ -f "$DST/{rel}" ] && chcon {ctx} "$DST/{rel}" 2>/dev/null || true')
-
-    backup_block = "\n".join(f"    {item} \\" for item in backup_list)
-    if backup_block.endswith(" \\"):
-        backup_block = backup_block[:-2]
-
-    teesim_data_block = ""
-    if enable_teesim:
-        teesim_data_block = """
-# Siapkan direktori /data/system/teesim & migrasi opsional keybox ke menu Settings
-if [ -d /data/system ]; then
-    mkdir -p /data/system/teesim/logs /data/system/teesim/persistent_keys
-    chown 0:0 /data/system/teesim /data/system/teesim/logs /data/system/teesim/persistent_keys
-    chmod 0755 /data/system/teesim /data/system/teesim/logs
-    chmod 0700 /data/system/teesim/persistent_keys
-
-    if [ ! -s /data/system/keybox.xml ] && [ -s /data/adb/tricky_store/keybox.xml ]; then
-        cp -f /data/adb/tricky_store/keybox.xml /data/system/keybox.xml
-        chown 1000:1000 /data/system/keybox.xml
-        chmod 0640 /data/system/keybox.xml
-        chcon u:object_r:system_data_file:s0 /data/system/keybox.xml 2>/dev/null || true
-        rm -f /data/local/tmp/keybox.xml
-        cp -f /data/system/keybox.xml /data/system/teesim/keybox.xml
-        chown 0:0 /data/system/teesim/keybox.xml
-        chmod 0600 /data/system/teesim/keybox.xml
-        echo "      -> keybox dimigrasikan ke /data/system/keybox.xml & /data/system/teesim/keybox.xml"
-    fi
-
-    [ ! -s /data/system/teesim/target.txt ] && [ -f "$SRC/etc/teesim/default_target.txt" ] && \
-        cp -f "$SRC/etc/teesim/default_target.txt" /data/system/teesim/target.txt && chmod 0644 /data/system/teesim/target.txt
-    [ ! -s /data/system/teesim/security_patch.txt ] && [ -f "$SRC/etc/teesim/default_security_patch.txt" ] && \
-        cp -f "$SRC/etc/teesim/default_security_patch.txt" /data/system/teesim/security_patch.txt && chmod 0644 /data/system/teesim/security_patch.txt
-
-    for binf in boot_hash.bin boot_key.bin hbk; do
-        if [ ! -f "/data/system/teesim/$binf" ] && [ -f "/data/adb/tricky_store/$binf" ]; then
-            cp -f "/data/adb/tricky_store/$binf" "/data/system/teesim/$binf"
-            chmod 0600 "/data/system/teesim/$binf"
-        fi
-    done
-    if [ -d /data/adb/tricky_store/persistent_keys ]; then
-        cp -af /data/adb/tricky_store/persistent_keys/. /data/system/teesim/persistent_keys/ 2>/dev/null || true
-    fi
-fi
-
-if [ -d /data/adb/modules/tricky_store ]; then
-    touch /data/adb/modules/tricky_store/disable
-    echo "      -> /data/adb/modules/tricky_store ditandai disable (mencegah double-inject)."
-fi
-"""
-
-    secilc_block = ""
-    if has_merged_selinux:
-        secilc_block = """
-if [ -x /system/bin/secilc ] && [ -f /system/etc/selinux/plat_sepolicy.cil ] && [ -f /vendor/etc/selinux/vendor_sepolicy.cil ]; then
-    echo "[*] Uji kompilasi SELinux CIL (pre-flight secilc)..."
-    /system/bin/secilc -m -M true -G -N -c 30 \\
-      /system/etc/selinux/plat_sepolicy.cil \\
-      /system/etc/selinux/mapping/31.0.cil \\
-      /system/etc/selinux/mapping/31.0.compat.cil \\
-      "$SRC/etc/selinux/system_ext_sepolicy.cil" \\
-      "$DST/etc/selinux/mapping/31.0.cil" \\
-      "$DST/etc/selinux/mapping/31.0.compat.cil" \\
-      /product/etc/selinux/product_sepolicy.cil \\
-      /product/etc/selinux/mapping/31.0.cil \\
-      /vendor/etc/selinux/vendor_sepolicy.cil \\
-      /vendor/etc/selinux/plat_pub_versioned.cil \\
-      -o /dev/null -f /dev/null
-    echo "    -> secilc OK"
-fi
-"""
-
-    features_str = "+".join(
-        ([f for f, en in (("teesim", enable_teesim), ("boot-props", enable_boot_props)) if en])
-    )
-    copy_str = "\n".join(copy_lines)
-    perm_str = "\n".join(perm_lines)
-    chcon_str = "\n".join(chcon_lines)
-
-    return f"""#!/system/bin/sh
-# FrameworkForge Native /system_ext Installer [{features_str}]
-# Usage:
-#   Recovery (TWRP/OrangeFox): sh apply_system_ext.sh /system_ext
-#   Android root shell:        su -c "sh apply_system_ext.sh"
-set -e
-
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SRC="$SCRIPT_DIR/system_ext"
-DST="${{1:-/system_ext}}"
-BK="$SCRIPT_DIR/backup_original"
-
-[ -d "$SRC" ] || {{ echo "[ERR] Missing staged overlay: $SRC"; exit 1; }}
-[ -d "$DST/etc" ] || {{ echo "[ERR] Target $DST/etc not found (is system_ext mounted?)"; exit 1; }}
-{secilc_block}
-echo "[*] Backing up original replaced files to $BK ..."
-mkdir -p "$BK/etc/init" "$BK/etc/selinux"
-for rel in \\
-{backup_block if backup_block else "    ''"}
-do
-    [ -n "$rel" ] || continue
-    if [ -f "$DST/$rel" ] && [ ! -f "$BK/$rel" ]; then
-        cp -f "$DST/$rel" "$BK/$rel"
-        echo "    -> backed up $rel"
-    fi
-done
-
-if ! touch "$DST/.rw_probe" 2>/dev/null; then
-    [ -e /dev/block/mapper/system_ext_a ] && blockdev --setrw /dev/block/mapper/system_ext_a 2>/dev/null || true
-    mount -o rw,remount "$DST" 2>/dev/null || {{ echo "[ERR] Failed remounting $DST as RW"; exit 1; }}
-    touch "$DST/.rw_probe" 2>/dev/null || {{ echo "[ERR] $DST is still Read-Only"; exit 1; }}
-fi
-rm -f "$DST/.rw_probe"
-
-echo "[*] Copying staged files to $DST ..."
-{copy_str}
-
-echo "[*] Applying ownership and permissions..."
-{perm_str}
-
-if command -v chcon >/dev/null 2>&1; then
-    echo "[*] Applying SELinux file contexts..."
-{chr(10).join('    ' + ln for ln in chcon_str.splitlines())}
-fi
-{teesim_data_block}
-sync
-echo "[+] Integration [{features_str}] installed to $DST. Reboot to activate."
-"""
-
-
-def _build_rollback_script(enable_teesim: bool, enable_boot_props: bool, has_merged_selinux: bool) -> str:
-    rm_lines = []
-    if enable_teesim:
-        rm_lines.extend([
-            'rm -rf "$DST/etc/teesim"',
-            'rm -f "$DST/lib64/libcertgen.so" "$DST/etc/init/init.teesim.rc"',
-        ])
-    if enable_boot_props:
-        rm_lines.append('rm -f "$DST/bin/resetprop" "$DST/bin/bootprops_spoof.sh" "$DST/etc/init/init.bootprops.rc"')
-
-    restore_items = []
-    if enable_boot_props:
-        restore_items.append("etc/init/init.secureboot.rc")
-    restore_items.extend([
-        "etc/selinux/system_ext_file_contexts",
-        "etc/selinux/system_ext_sepolicy.cil",
-        "etc/selinux/system_ext_sepolicy_and_mapping.sha256",
-    ])
-
-    restore_block = "\n".join(f"    {item} \\" for item in restore_items)
-    if restore_block.endswith(" \\"):
-        restore_block = restore_block[:-2]
-
-    return f"""#!/system/bin/sh
-# FrameworkForge Native /system_ext Rollback
-set -e
-
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-DST="${{1:-/system_ext}}"
-BK="$SCRIPT_DIR/backup_original"
-
-if ! touch "$DST/.rw_probe" 2>/dev/null; then
-    [ -e /dev/block/mapper/system_ext_a ] && blockdev --setrw /dev/block/mapper/system_ext_a 2>/dev/null || true
-    mount -o rw,remount "$DST" 2>/dev/null || {{ echo "[ERR] Failed mounting $DST as RW"; exit 1; }}
-fi
-rm -f "$DST/.rw_probe"
-
-{chr(10).join(rm_lines)}
-
-for rel in \\
-{restore_block if restore_block else "    ''"}
-do
-    [ -n "$rel" ] || continue
-    if [ -f "$BK/$rel" ]; then
-        cp -f "$BK/$rel" "$DST/$rel"
-        chown 0:0 "$DST/$rel"
-        chmod 0644 "$DST/$rel"
-        echo "Restored: $rel"
-    fi
-done
-
-if command -v chcon >/dev/null 2>&1; then
-    [ -f "$DST/etc/init/init.secureboot.rc" ] && chcon u:object_r:system_file:s0 "$DST/etc/init/init.secureboot.rc" 2>/dev/null || true
-    [ -f "$DST/etc/selinux/system_ext_file_contexts" ] && chcon u:object_r:file_contexts_file:s0 "$DST/etc/selinux/system_ext_file_contexts" 2>/dev/null || true
-    [ -f "$DST/etc/selinux/system_ext_sepolicy.cil" ] && chcon u:object_r:sepolicy_file:s0 "$DST/etc/selinux/system_ext_sepolicy.cil" 2>/dev/null || true
-    [ -f "$DST/etc/selinux/system_ext_sepolicy_and_mapping.sha256" ] && chcon u:object_r:sepolicy_file:s0 "$DST/etc/selinux/system_ext_sepolicy_and_mapping.sha256" 2>/dev/null || true
-fi
-
-rm -f /data/adb/modules/tricky_store/disable 2>/dev/null || true
-sync
-echo "[+] Rollback complete. Reboot to restore original state."
-"""
-
-
 def stage_teesim_and_bootprops(
     teesim_dir: Path,
     in_dir: Path,
@@ -424,10 +174,13 @@ def stage_teesim_and_bootprops(
     enable_teesim: bool = True,
     enable_boot_props: bool = True,
     skip_secilc: bool = False,
-) -> Path:
-    """Stage `/system_ext` integration files, merge SELinux CIL/contexts, and verify with `secilc`."""
+) -> tuple[Path, bool]:
+    """Stage `/system_ext` integration files, merge SELinux CIL/contexts, and verify with `secilc`.
+
+    Returns `(sext_out, has_merged_selinux)`.
+    """
     if not enable_teesim and not enable_boot_props:
-        return out_dir / "system_ext"
+        return out_dir / "system_ext", False
 
     print("\n" + "=" * 65)
     print(f">>> STAGING SYSTEM_EXT INTEGRATION (teesim={enable_teesim}, boot_props={enable_boot_props})")
@@ -493,14 +246,14 @@ def stage_teesim_and_bootprops(
     selinux_out = sext_out / "etc/selinux"
     selinux_out.mkdir(parents=True, exist_ok=True)
 
-    fc_fragments: list[tuple[str, str]] = []
-    cil_fragments: list[tuple[str, str]] = []
+    fc_fragments: list[tuple[str, str, str]] = []
+    cil_fragments: list[tuple[str, str, str]] = []
     if enable_teesim:
-        fc_fragments.append((SELINUX_MARKER_TEESIM, (teesim_dir / "selinux/teesim_file_contexts").read_text(encoding="utf-8")))
-        cil_fragments.append((SELINUX_MARKER_TEESIM, (teesim_dir / "selinux/teesim_sepolicy.cil").read_text(encoding="utf-8")))
+        fc_fragments.append(("teesim", SELINUX_MARKER_TEESIM, (teesim_dir / "selinux/teesim_file_contexts").read_text(encoding="utf-8")))
+        cil_fragments.append(("teesim", SELINUX_MARKER_TEESIM, (teesim_dir / "selinux/teesim_sepolicy.cil").read_text(encoding="utf-8")))
     if enable_boot_props:
-        fc_fragments.append((SELINUX_MARKER_BOOTPROPS, (teesim_dir / "selinux/bootprops_file_contexts").read_text(encoding="utf-8")))
-        cil_fragments.append((SELINUX_MARKER_BOOTPROPS, (teesim_dir / "selinux/bootprops_sepolicy.cil").read_text(encoding="utf-8")))
+        fc_fragments.append(("bootprops", SELINUX_MARKER_BOOTPROPS, (teesim_dir / "selinux/bootprops_file_contexts").read_text(encoding="utf-8")))
+        cil_fragments.append(("bootprops", SELINUX_MARKER_BOOTPROPS, (teesim_dir / "selinux/bootprops_sepolicy.cil").read_text(encoding="utf-8")))
 
     orig_fc = _find_stock_system_ext_file("etc/selinux/system_ext_file_contexts", system_ext_in, in_dir, kitchen_dirs)
     orig_cil = _find_stock_system_ext_file("etc/selinux/system_ext_sepolicy.cil", system_ext_in, in_dir, kitchen_dirs)
@@ -509,7 +262,7 @@ def stage_teesim_and_bootprops(
     if orig_fc is not None and orig_cil is not None:
         orig_fc_txt = orig_fc.read_text(encoding="utf-8")
         patched_fc = orig_fc_txt
-        for marker, frag in fc_fragments:
+        for _, marker, frag in fc_fragments:
             patched_fc = _merge_fragment(patched_fc, frag, marker)
         (selinux_out / "system_ext_file_contexts").write_text(patched_fc, encoding="utf-8")
         (patches_dir / "system_ext_file_contexts.diff").write_text(
@@ -519,7 +272,7 @@ def stage_teesim_and_bootprops(
 
         orig_cil_txt = orig_cil.read_text(encoding="utf-8")
         patched_cil = orig_cil_txt
-        for marker, frag in cil_fragments:
+        for _, marker, frag in cil_fragments:
             patched_cil = _merge_fragment(patched_cil, frag, marker)
         out_cil = selinux_out / "system_ext_sepolicy.cil"
         out_cil.write_text(patched_cil, encoding="utf-8")
@@ -539,28 +292,14 @@ def stage_teesim_and_bootprops(
         if not skip_secilc:
             verify_sepolicy_cil(out_cil, sext_src_root)
     else:
-        print("[!] Stock system_ext SELinux files not found; writing standalone CIL/file_contexts fragments.")
-        (selinux_out / "frameworkforge_file_contexts.fragment").write_text(
-            "\n".join(frag.strip() for _, frag in fc_fragments) + "\n",
-            encoding="utf-8",
-        )
-        (selinux_out / "frameworkforge_sepolicy.cil.fragment").write_text(
-            "\n".join(frag.strip() for _, frag in cil_fragments) + "\n",
-            encoding="utf-8",
-        )
-
-    # 4. Write ready-to-run apply & rollback scripts into out_dir
-    apply_sh = out_dir / "apply_system_ext.sh"
-    apply_sh.write_text(_build_apply_script(enable_teesim, enable_boot_props, has_merged_selinux), encoding="utf-8")
-    os.chmod(apply_sh, 0o755)
-
-    rollback_sh = out_dir / "rollback_system_ext.sh"
-    rollback_sh.write_text(_build_rollback_script(enable_teesim, enable_boot_props, has_merged_selinux), encoding="utf-8")
-    os.chmod(rollback_sh, 0o755)
+        print("[!] Stock system_ext SELinux files not found; writing per-feature CIL/file_contexts fragments.")
+        for fkey, _, frag in fc_fragments:
+            (selinux_out / f"{fkey}_file_contexts.fragment").write_text(frag.strip() + "\n", encoding="utf-8")
+        for fkey, _, frag in cil_fragments:
+            (selinux_out / f"{fkey}_sepolicy.cil.fragment").write_text(frag.strip() + "\n", encoding="utf-8")
 
     print(f"[+] Staged native /system_ext overlay -> {sext_out}")
-    print(f"[+] Generated installer/rollback      -> {apply_sh.name}, {rollback_sh.name}")
-    return sext_out
+    return sext_out, has_merged_selinux
 
 
 def deploy_teesim_to_kitchen(

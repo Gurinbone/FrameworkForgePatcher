@@ -16,10 +16,10 @@ A practical, end-to-end guide for setting up and running **FrameworkForgePatcher
 3. **CN HyperOS Notification Fix (`notif-core`, `powerkeeper`, `notif-ui`)** — keeps FCM/GMS push services alive without altering the stock CN HyperOS UI (`ro.miui.build.region=cn`).
 4. **Optional Legacy / Global Stacks (`teesim`, `boot-props`)** — detached from default presets to keep builds pure-JAR and rootless, but still selectable via `--with-teesim`, `--with-boot-props`, or `--only`.
 
-Build outputs can be deployed in **three ways**:
-- **Flashable Root Module ZIP** (`--export-module`) — install directly via **KernelSU / APatch / Magisk**.
-- **Rootless Direct ROM Partition Embedding** — copy patched `framework.jar`, `services.jar`, `libnativespoof.so`, `miui-services.jar`, and `Settings.apk` straight into `/system` and `/system_ext` (works **without root, without init scripts, and without SELinux edits**!).
-- **Automated ROM Kitchen Deployment** (`--kitchen-dir`) — for ROM porters and maintainers.
+Build outputs are ready for **three deployment methods out of the box**:
+- **Flashable Root Module ZIP** (`out/FrameworkForge_<mode>_module.zip`, built by default) — install systemlessly via **KernelSU / APatch / Magisk** (safe even on read-only EROFS partitions).
+- **1-Tap Flashable TWRP / OrangeFox Recovery ZIP** (`out/FrameworkForge_<mode>_twrp.zip`, built by default) — installs directly into RW `/system` & `/system_ext` with automatic backup + `rollback_rom_patches.sh` (works **100% rootless** for Pure-JAR v2.0 builds!).
+- **Direct Partition Scripts & ROM Kitchen Deployment** (`out/apply_rom_patches.sh`, `out/rollback_rom_patches.sh`, and `--kitchen-dir`) — for ROM porters and maintainers.
 
 ---
 
@@ -172,8 +172,9 @@ ls -lh ~/.local/share/apktool/framework/1.apk
 | `--no-keybox-vault` | `False` | Disable `keybox-vault` in `services.jar`. |
 | `--no-flag-secure` | `False` | Disable `flag-secure` *(skips `miui-services.jar`, skips `FLAG_SECURE` patches in `framework.jar`/`services.jar`, and omits the **Disable secure window flag** toggle from `Settings.apk`)*. |
 | `--no-spoof-ui` | `False` | Disable `Settings.apk` spoofing UI injection. |
-| `--with-teesim` | `False` | Opt in to legacy `teesim` (`TEESimulator-RS` + `teesim_sync` daemon). |
-| `--with-boot-props` | `False` | Opt in to optional global `boot-props` (`resetprop` + `init.bootprops.rc`). |
+| `--legacy` / `--legacy-daemon` | `False` | **One-flag switch to legacy stack**: enables `teesim` + `boot-props` and automatically disables `keybox-vault` to prevent conflicts. |
+| `--with-teesim` | `False` | Granular opt-in for legacy `teesim` (`TEESimulator-RS` + `teesim_sync` daemon). |
+| `--with-boot-props` | `False` | Granular opt-in for global `boot-props` (`resetprop` + `init.bootprops.rc`, can also be combined with `keybox-vault`). |
 | `--no-teesim` | `False` | Explicitly exclude `teesim`. |
 | `--no-boot-props` | `False` | Explicitly exclude `boot-props`. |
 | `--no-notif-core` | `False` | Disable CN notification patches in `miui-services.jar`. |
@@ -192,16 +193,23 @@ ls -lh ~/.local/share/apktool/framework/1.apk
 | `--no-deploy` | `False` | **Recommended in Termux**: skip automatic deployment to ROM kitchen directories. |
 | `--deploy` | `False` | Force deployment to `--kitchen-dir` even when using a custom `--output-dir`. |
 
-### C. Flashable Module Exporter (KernelSU / APatch / Magisk)
+### C. Flashable Exporters (KernelSU / APatch / Magisk Module ZIP & TWRP / OrangeFox ZIP)
+
+By default, every build automatically generates **both** flashable ZIPs in `out/` alongside conditional `apply_rom_patches.sh` & `rollback_rom_patches.sh`:
 
 | Flag | Default | Description & Usage |
 | :--- | :--- | :--- |
-| `--export-module` | `False` | Package built artifacts from `out/` into a flashable **KernelSU / APatch / Magisk** module ZIP (`FrameworkForge_<mode>_module.zip`) with `kam.toml`, `customize.sh` (automatic OAT/VDEX shadowing), `post-fs-data.sh`, `service.sh`, `action.sh`, and `uninstall.sh`. *(Default Pure-JAR builds contain zero daemons and zero `sepolicy.rule`!)* |
-| `--pack-only` | `False` | **Time-saver:** skips rebuilding JARs/APKs and immediately repacks existing outputs in `out/` into a new module ZIP (implies `--export-module`). |
-| `--module-zip <path.zip>` | `out/FrameworkForge_<mode>_module.zip` | Custom output path for the flashable ZIP (implies `--export-module`). |
+| `--export-module` | `True` *(default)* | Export flashable **KernelSU / APatch / Magisk** systemless module ZIP (`FrameworkForge_<mode>_module.zip`) with `kam.toml`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `action.sh`, and `uninstall.sh`. *(Pure-JAR builds contain zero daemons and zero `sepolicy.rule`!)* |
+| `--export-twrp` | `True` *(default)* | Export 1-tap **TWRP / OrangeFox** direct-partition recovery ZIP (`FrameworkForge_<mode>_twrp.zip`) with automatic A/B slot detection, EROFS/RO safety check, automatic backup, and persistent `rollback_rom_patches.sh`. |
+| `--no-export` | `False` | Skip exporting **both** ZIPs (produces raw patched files + `apply_rom_patches.sh` / `rollback_rom_patches.sh` only). |
+| `--no-module-zip` | `False` | Skip exporting `*_module.zip` (still builds `*_twrp.zip`). |
+| `--no-twrp-zip` | `False` | Skip exporting `*_twrp.zip` (still builds `*_module.zip`). |
+| `--pack-only` | `False` | **Time-saver (~15s):** skips rebuilding JARs/APKs and immediately repacks existing outputs in `out/` into fresh `apply/rollback` scripts + both ZIPs. |
+| `--module-zip <path.zip>` | `out/FrameworkForge_<mode>_module.zip` | Custom output path for the root module ZIP. |
+| `--twrp-zip <path.zip>` | `out/FrameworkForge_<mode>_twrp.zip` | Custom output path for the TWRP/OrangeFox recovery ZIP. |
 | `--module-id <id>` | `frameworkforge_patcher` | Override `id=` in `module.prop` and `kam.toml`. |
 | `--module-name <name>` | `FrameworkForge HyperOS Patcher` | Override `name=` displayed in your root manager. |
-| `--module-version <ver>` | `v2.0.0` | Override `version=` in `module.prop`. |
+| `--module-version <ver>` | `v2.0.0` | Override `version=` in `module.prop` and TWRP installer banner. |
 | `--module-author <author>` | `jefino9488` | Override `author=` in `module.prop`. |
 
 ---
@@ -254,70 +262,74 @@ cd ~/FrameworkForgePatcher
 ### Recipe 1 — Full Pure-JAR Rootless Spoofing + `FLAG_SECURE` (`pif + keybox-vault + flag-secure + spoof-ui`)
 Requires `framework.jar`, `services.jar`, `miui-services.jar`, and `Settings.apk` in `rom_targets/`:
 ```bash
-python3 patcher.py --mode spoof --no-deploy --export-module
+python3 patcher.py --mode spoof --no-deploy
 ```
-- **Output ZIP**: `out/FrameworkForge_spoof_module.zip` (5 ROM files, 0 daemons, 0 SELinux rules)
+- **Outputs**: `out/FrameworkForge_spoof_module.zip` (KSU/APatch/Magisk), `out/FrameworkForge_spoof_twrp.zip` (TWRP/OrangeFox rootless), `out/apply_rom_patches.sh`, `out/rollback_rom_patches.sh` (5 ROM files, 0 daemons, 0 SELinux rules)
 - **Settings UI**: Includes the *Disable secure window flag* toggle (`default=ON`).
 
 ### Recipe 2 — Pure-JAR Spoofing WITHOUT `flag-secure` (`pif + keybox-vault + spoof-ui`)
 Requires only `framework.jar`, `services.jar`, and `Settings.apk` in `rom_targets/`:
 ```bash
-python3 patcher.py --mode spoof --no-flag-secure --no-deploy --export-module
+python3 patcher.py --mode spoof --no-flag-secure --no-deploy
 ```
-- **Output ZIP**: `out/FrameworkForge_spoof_module.zip` (4 ROM files; `miui-services.jar` untouched)
+- **Outputs**: Both `module.zip` and `twrp.zip` with 4 ROM files (`miui-services.jar` untouched)
 - **Settings UI**: Automatically **omits** the *Disable secure window flag* toggle.
 
 ### Recipe 3 — All 7 Default Pure-JAR Features Combined (`--mode both`)
 Requires `framework.jar`, `services.jar`, `miui-services.jar`, `PowerKeeper.apk`, and `Settings.apk` in `rom_targets/`:
 ```bash
-python3 patcher.py --mode both --no-deploy --export-module
+python3 patcher.py --mode both --no-deploy
 ```
-- **Output ZIP**: `out/FrameworkForge_both_module.zip`
+- **Outputs**: `out/FrameworkForge_both_module.zip` + `out/FrameworkForge_both_twrp.zip`
 
 ### Recipe 4 — CN Notification Fix Only (`notif-core + powerkeeper + notif-ui`)
 Requires `miui-services.jar`, `PowerKeeper.apk`, and `Settings.apk` in `rom_targets/`:
 ```bash
-python3 patcher.py --mode notif --no-deploy --export-module
+python3 patcher.py --mode notif --no-deploy
 ```
-- **Output ZIP**: `out/FrameworkForge_notif_module.zip`
+- **Outputs**: `out/FrameworkForge_notif_module.zip` + `out/FrameworkForge_notif_twrp.zip`
 
 ### Recipe 5 — Pure-JAR Spoofing + Optional Global `boot-props` (`resetprop`)
-Add native C-level global bootloader property spoofing alongside `keybox-vault`:
+Keep `keybox-vault` and add native C-level global bootloader property spoofing:
 ```bash
-python3 patcher.py --mode spoof --with-boot-props --no-deploy --export-module
+python3 patcher.py --mode spoof --with-boot-props --no-deploy
 ```
 
-### Recipe 6 — Legacy `TEESimulator-RS` + `boot-props` Mode *(Opt-In)*
-If you prefer the external `keystore2` injector daemon instead of in-SystemServer `keybox-vault`:
+### Recipe 6 — Legacy Daemon Stack (`--legacy` = `teesim` + `boot-props`, auto-disables `keybox-vault`)
+If you prefer the external `keystore2` injector daemon (`TEESimulator-RS`) + global `resetprop` instead of in-SystemServer `keybox-vault`:
 ```bash
-# Full spoof using legacy teesim instead of keybox-vault
-python3 patcher.py --mode spoof --no-keybox-vault --with-teesim --with-boot-props --no-deploy --export-module
+# Full spoof using legacy daemon stack in one flag
+python3 patcher.py --mode spoof --legacy --no-deploy
 
-# Or standalone teesim + boot-props module only (no rom_targets/ needed, ~2 seconds)
-python3 patcher.py --only teesim,boot-props --no-deploy --export-module --module-zip out/TEESim_BootProps_module.zip
+# Or standalone teesim + boot-props only (no rom_targets/ needed, ~2 seconds)
+python3 patcher.py --only teesim,boot-props --no-deploy --module-zip out/TEESim_BootProps_module.zip --twrp-zip out/TEESim_BootProps_twrp.zip
 ```
 
-### Recipe 7 — Rootless Direct ROM Partition Embedding (No Root Required on Target Device)
-Because default v2.0 builds have **zero daemons, zero `init.rc`, zero SELinux CIL, and zero `resetprop`**, you can embed the patched binaries directly into a ROM image or via custom recovery (`TWRP`/`OrangeFox`):
-1. Build with Recipe 1, 2, or 3 (omitting `--export-module` if you only want raw binaries).
-2. Copy the outputs into their respective partitions (and remove any stale `.odex`/`.vdex`/`.art` oat files for the replaced JARs/APKs):
-   - `out/framework.jar` -> `/system/framework/framework.jar` (`0644`)
-   - `out/services.jar` -> `/system/framework/services.jar` (`0644`)
-   - `out/libnativespoof.so` -> `/system/lib64/libnativespoof.so` (`0644`)
-   - `out/miui-services.jar` -> `/system_ext/framework/miui-services.jar` (`0644`, if `flag-secure` or `notif-core` enabled)
-   - `out/Settings.apk` -> `/system_ext/priv-app/Settings/Settings.apk` (`0644`, if `spoof-ui` or `notif-ui` enabled)
-   - `out/PowerKeeper.apk` -> `/system_ext/app/PowerKeeper/PowerKeeper.apk` (`0644`, if `powerkeeper` enabled)
-3. Wipe `/data/system/package_cache/*` (when `Settings.apk`/`PowerKeeper.apk` changed) and reboot — works even **completely unrooted**!
+### Recipe 7 — 1-Tap Rootless Direct Installation via TWRP / OrangeFox (No Root Required!)
+Every build produces **`out/FrameworkForge_<mode>_twrp.zip`** automatically:
+1. Copy `out/FrameworkForge_spoof_twrp.zip` to `/sdcard/Download/`.
+2. Reboot to **TWRP / OrangeFox Recovery** -> **Install** -> select `FrameworkForge_spoof_twrp.zip` -> swipe to flash.
+   - Automatically detects active A/B slot, checks RW access (fails safely without modifying anything if the ROM partition is read-only EROFS), backs up original files + saves `rollback_rom_patches.sh` to `/sdcard/FrameworkForge_backup/`, installs all selected files, cleans stale OAT/VDEX & dalvik/package caches, and sets SELinux contexts.
+3. Reboot — works **100% unrooted** for Pure-JAR v2.0 builds!
+4. To undo anytime from TWRP Terminal: `sh /sdcard/FrameworkForge_backup/rollback_rom_patches.sh`.
 
-### Recipe 8 — Instant Module ZIP Repack (`--pack-only`)
-If `out/` already holds your built artifacts and you only want to update metadata/version or rename the ZIP without rebuilding:
+### Recipe 8 — Instant ZIP Repack (`--pack-only`) or Single-ZIP Export
+Repack existing files in `out/` into both ZIPs in ~15 seconds without rebuilding, or skip one ZIP to save space:
 ```bash
-python3 patcher.py --mode spoof --pack-only --module-version v2.0.0 --module-zip /sdcard/Download/FrameworkForge_v2.0.0.zip
+# Repack both module.zip & twrp.zip from existing out/
+python3 patcher.py --mode spoof --pack-only
+
+# Build only module.zip OR only twrp.zip OR raw files only
+python3 patcher.py --mode spoof --no-deploy --no-twrp-zip
+python3 patcher.py --mode spoof --no-deploy --no-module-zip
+python3 patcher.py --mode spoof --no-deploy --no-export
 ```
 
 ### Recipe 9 — Automated Deployment to a ROM Kitchen
 ```bash
-python3 patcher.py --mode both --kitchen-dir /path/to/rom_kitchen
+python3 patcher.py --mode both --no-export --kitchen-dir /path/to/rom_kitchen
+# Or offline via apply_rom_patches.sh:
+sh out/apply_rom_patches.sh /path/to/rom_kitchen/system/system /path/to/rom_kitchen/system_ext
 ```
 
 ---
@@ -333,6 +345,8 @@ unzip -tq out/framework.jar && echo "framework.jar OK"
 unzip -tq out/services.jar && echo "services.jar OK"
 [ -f out/miui-services.jar ] && unzip -tq out/miui-services.jar && echo "miui-services.jar OK"
 unzip -tq out/FrameworkForge_spoof_module.zip && echo "Module ZIP OK"
+unzip -tq out/FrameworkForge_spoof_twrp.zip && echo "TWRP ZIP OK"
+sh -n out/apply_rom_patches.sh && sh -n out/rollback_rom_patches.sh && echo "Partition scripts OK"
 
 # Confirm whether Disable secure window flag toggle matches your build flags
 aapt2 dump xmltree out/Settings.apk --file res/xml/device_spoof_pif_settings.xml | grep "disable_secure_window" || echo "flag-secure toggle omitted (expected for --no-flag-secure)"
