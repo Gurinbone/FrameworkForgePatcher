@@ -6,7 +6,9 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import struct
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 from .common import make_diff, run_cmd, sanitize_smali_dir, sha256_file
@@ -47,6 +49,166 @@ _SPECIAL_CAT_OPEN_RE = re.compile(
     r'<PreferenceCategory\b[^>]*\bandroid:key=(["\'])special_feature_category\1[^>]*(?<!/)>',
     re.DOTALL,
 )
+_INVALID_ATTR_REF_RE = re.compile(
+    r'(?<=[>"])\?((?:[A-Za-z0-9_.]+:)?(?:color|dimen|drawable|string|bool|integer|style|array|fraction|plurals)/[A-Za-z0-9_.]+)(?=[<"])'
+)
+_APKTOOL_DUMMY_REF_RE = re.compile(
+    r'([@?])android:([a-zA-Z0-9_]+)/APKTOOL_DUMMY(?:VAL)?_0x([0-9a-fA-F]{8})\b'
+)
+_DUMMY_DECL_TEMPLATES: dict[str, str] = {
+    "string": '    <string name="{name}">{name}</string>',
+    "bool": '    <bool name="{name}">false</bool>',
+    "integer": '    <integer name="{name}">0</integer>',
+    "color": '    <color name="{name}">#00000000</color>',
+    "dimen": '    <dimen name="{name}">0dp</dimen>',
+    "id": '    <item type="id" name="{name}" />',
+    "drawable": '    <drawable name="{name}">#00000000</drawable>',
+    "style": '    <style name="{name}" />',
+    "array": '    <array name="{name}" />',
+    "plurals": '    <plurals name="{name}"><item quantity="other">{name}</item></plurals>',
+    "attr": '    <attr name="{name}" format="reference|string|color|dimension|boolean|integer|float" />',
+}
+
+
+def sanitize_decoded_resources(decoded: Path) -> dict[str, dict]:
+    """Sanitize A17 decoded resources for aapt2 compatibility across ROM bases.
+
+    1. Normalize invalid `?<non-attr>/` refs (e.g. HyperOS Global A17 staged
+       `?android:color/system_*`) to `@...`.
+    2. Temporarily map unresolved `@android:<type>/APKTOOL_DUMMY_0x...` framework
+       IDs to unique local placeholders so `aapt2 link` succeeds even without the
+       target ROM's exact `framework-res.apk`; `restore_dummy_resource_ids()` then
+       restores the exact original binary `0x01xxxxxx` IDs in-place.
+    """
+    res_dir = decoded / "res"
+    if not res_dir.is_dir():
+        return {}
+    total_attr_fixed = 0
+    attr_files = 0
+    dummy_specs: dict[str, dict] = {}
+    total_dummy_refs = 0
+
+    for xml_file in sorted(res_dir.rglob("*.xml")):
+        orig = xml_file.read_text(encoding="utf-8", errors="ignore")
+        if "?" not in orig and "APKTOOL_DUMMY" not in orig:
+            continue
+        updated = orig
+        updated, attr_count = _INVALID_ATTR_REF_RE.subn(r"@\1", updated)
+        if attr_count:
+            total_attr_fixed += attr_count
+            attr_files += 1
+
+        if "APKTOOL_DUMMY" in updated:
+            rel_res = xml_file.relative_to(decoded).as_posix()
+            is_values = xml_file.parent.name == "values" or xml_file.parent.name.startswith("values-")
+            apk_target = "resources.arsc" if is_values else rel_res
+
+            def _sub_dummy(m: re.Match[str]) -> str:
+                nonlocal total_dummy_refs
+                prefix, rtype, hex_id = m.group(1), m.group(2), m.group(3).lower()
+                if rtype not in _DUMMY_DECL_TEMPLATES:
+                    raise ValueError(
+                        f"Unsupported APKTOOL_DUMMY resource type '{rtype}' (0x{hex_id}) in {rel_res}; "
+                        "place the target ROM's framework-res.apk into rom_targets/ to decode it natively"
+                    )
+                pname = f"__ffp_dummy_{hex_id}"
+                orig_dtype = 0x02 if prefix == "?" else 0x01
+                spec = dummy_specs.setdefault(
+                    pname,
+                    {
+                        "type": rtype,
+                        "orig_id": int(hex_id, 16),
+                        "orig_dtype": orig_dtype,
+                        "temp_dtype": 0x02 if rtype == "attr" else 0x01,
+                        "files": set(),
+                    },
+                )
+                spec["files"].add(apk_target)
+                total_dummy_refs += 1
+                temp_prefix = "?" if rtype == "attr" else "@"
+                return f"{temp_prefix}{rtype}/{pname}"
+
+            updated = _APKTOOL_DUMMY_REF_RE.sub(_sub_dummy, updated)
+
+        if updated != orig:
+            xml_file.write_text(updated, encoding="utf-8")
+
+    if total_attr_fixed:
+        print(
+            f"[+] Sanitized {total_attr_fixed} invalid ?<non-attr>/ resource ref(s) across "
+            f"{attr_files} XML file(s) for aapt2 compatibility"
+        )
+    if dummy_specs:
+        values_dir = res_dir / "values"
+        values_dir.mkdir(parents=True, exist_ok=True)
+        decls = [
+            _DUMMY_DECL_TEMPLATES[spec["type"]].format(name=pname)
+            for pname, spec in sorted(dummy_specs.items())
+        ]
+        placeholder_xml = (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            + "\n".join(decls)
+            + "\n</resources>\n"
+        )
+        (values_dir / "ffp_dummy_placeholders.xml").write_text(placeholder_xml, encoding="utf-8")
+        ids_str = ", ".join(f"0x{s['orig_id']:08x}" for s in dummy_specs.values())
+        print(
+            f"[+] Staged {len(dummy_specs)} placeholder(s) for {total_dummy_refs} unresolved "
+            f"framework resource ref(s) ({ids_str}); exact binary IDs will be restored after aapt2 link"
+        )
+    return dummy_specs
+
+
+def restore_dummy_resource_ids(apk_path: Path, dummy_specs: dict[str, dict]) -> int:
+    """Restore exact original framework resource IDs in compiled binary XML / resources.arsc."""
+    if not dummy_specs:
+        return 0
+
+    dump_out = run_cmd(["aapt2", "dump", "resources", str(apk_path)])
+    temp_ids: dict[str, int] = {}
+    for m in re.finditer(
+        r"resource 0x([0-9a-fA-F]{8}) [a-zA-Z0-9_]+/(__ffp_dummy_[0-9a-fA-F]{8})\b",
+        dump_out,
+    ):
+        temp_ids[m.group(2)] = int(m.group(1), 16)
+
+    missing = [p for p in dummy_specs if p not in temp_ids]
+    if missing:
+        raise RuntimeError(f"Could not resolve compiled placeholder ID(s) in {apk_path.name}: {', '.join(missing)}")
+
+    target_entries: dict[str, list[tuple[str, bytes, bytes]]] = {}
+    for pname, spec in dummy_specs.items():
+        old_val = struct.pack("<HBBI", 8, 0, spec["temp_dtype"], temp_ids[pname])
+        new_val = struct.pack("<HBBI", 8, 0, spec["orig_dtype"], spec["orig_id"])
+        for entry_name in spec["files"]:
+            target_entries.setdefault(entry_name, []).append((pname, old_val, new_val))
+
+    tmp_apk = apk_path.with_suffix(".restored.apk")
+    restored_counts: dict[str, int] = {p: 0 for p in dummy_specs}
+    with zipfile.ZipFile(apk_path, "r") as zin, zipfile.ZipFile(tmp_apk, "w") as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if info.filename in target_entries:
+                for pname, old_val, new_val in target_entries[info.filename]:
+                    cnt = data.count(old_val)
+                    if cnt:
+                        data = data.replace(old_val, new_val)
+                        restored_counts[pname] += cnt
+            new_info = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+            new_info.compress_type = info.compress_type
+            new_info.external_attr = info.external_attr
+            zout.writestr(new_info, data, compress_type=info.compress_type)
+
+    unrestored = [p for p, cnt in restored_counts.items() if cnt == 0]
+    if unrestored:
+        tmp_apk.unlink(missing_ok=True)
+        raise RuntimeError(f"Failed to restore binary Res_value for placeholder(s): {', '.join(unrestored)}")
+
+    tmp_apk.replace(apk_path)
+    total = sum(restored_counts.values())
+    print(f"[+] Restored {total} exact original framework resource ID(s) in compiled {apk_path.name}")
+    return total
 
 
 def _find_root_open_tag(xml_content: str) -> re.Match[str]:
@@ -180,9 +342,19 @@ def patch_settings(
         shutil.rmtree(settings_work)
     settings_work.mkdir(parents=True, exist_ok=True)
 
+    fw_args: list[str] = []
+    target_fw_res = settings_in.parent / "framework-res.apk"
+    if target_fw_res.is_file():
+        fw_dir = settings_work / "fw"
+        fw_dir.mkdir(parents=True, exist_ok=True)
+        print(f"[*] Installing target ROM framework-res.apk into isolated apktool dir...")
+        run_cmd(["apktool", "if", str(target_fw_res), "-p", str(fw_dir)])
+        fw_args = ["-p", str(fw_dir)]
+
     decoded = settings_work / "decoded"
     print(f"[*] Decoding {settings_in} with apktool...")
-    run_cmd(["apktool", "d", "-f", str(settings_in), "-o", str(decoded)])
+    run_cmd(["apktool", "d", "-f", *fw_args, str(settings_in), "-o", str(decoded)])
+    dummy_specs = sanitize_decoded_resources(decoded)
 
     if include_spoof_ui:
         os.makedirs(decoded / "res/xml", exist_ok=True)
@@ -251,7 +423,9 @@ def patch_settings(
     unaligned = settings_work / "Settings_unaligned.apk"
     settings_out.parent.mkdir(parents=True, exist_ok=True)
     print(f"[*] Rebuilding & zipaligning Settings.apk -> {settings_out}...")
-    run_cmd(["apktool", "b", "--copy-original", str(decoded), "-o", str(unaligned)])
+    run_cmd(["apktool", "b", "--copy-original", *fw_args, str(decoded), "-o", str(unaligned)])
+    if dummy_specs:
+        restore_dummy_resource_ids(unaligned, dummy_specs)
     run_cmd(["zipalign", "-f", "-p", "4", str(unaligned), str(settings_out)])
     print(
         f"[+] Generated Settings.apk ({settings_out.stat().st_size / 1024 / 1024:.2f} MB, SHA-256: {sha256_file(settings_out)})"
