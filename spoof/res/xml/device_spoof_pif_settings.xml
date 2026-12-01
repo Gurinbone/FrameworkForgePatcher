@@ -61,13 +61,13 @@
         <com.android.settingslib.miuisettings.preference.ValuePreference
             android:key="select_pif_file"
             android:title="Active profile"
-            android:summary="Tap to import custom .json or .prop file"
+            android:summary="Using stock device fingerprint — fetch above or tap to import .json/.prop"
             settings:showRightArrow="true" />
 
         <com.android.settingslib.miuisettings.preference.Preference
             android:key="clear_pif_file"
-            android:title="Clear custom profile"
-            android:summary="Revert to default profile and live ROM security patch" />
+            android:title="Clear active profile"
+            android:summary="Remove spoofed profile and use stock device fingerprint" />
 
         <com.android.settingslib.miuisettings.preference.CheckBoxPreference
             android:key="persist.sys.spoof.spoof_sdk"

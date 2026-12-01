@@ -26,16 +26,16 @@
 .method constructor <init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 0
 
-    .line 1300
+    .line 1305
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 1301
+    .line 1306
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->model:Ljava/lang/String;
 
-    .line 1302
+    .line 1307
     iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->codename:Ljava/lang/String;
 
-    .line 1303
+    .line 1308
     iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;->betaOtaUrl:Ljava/lang/String;
 
     return-void

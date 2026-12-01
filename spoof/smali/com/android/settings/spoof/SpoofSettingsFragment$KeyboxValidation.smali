@@ -42,21 +42,21 @@
 .method private constructor <init>()V
     .locals 1
 
-    .line 2055
+    .line 2063
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 2063
+    .line 2071
     const-string v0, ""
 
     iput-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;->deviceId:Ljava/lang/String;
 
-    .line 2064
+    .line 2072
     iput-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;->earliestExpiry:Ljava/lang/String;
 
-    .line 2065
+    .line 2073
     iput-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;->revokedDetail:Ljava/lang/String;
 
-    .line 2066
+    .line 2074
     iput-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;->error:Ljava/lang/String;
 
     return-void
@@ -75,7 +75,7 @@
 .method isValidForUse()Z
     .locals 1
 
-    .line 2069
+    .line 2077
     iget-boolean v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;->structureOk:Z
 
     if-eqz v0, :cond_0
@@ -113,7 +113,7 @@
 .method statusCode()Ljava/lang/String;
     .locals 1
 
-    .line 2073
+    .line 2081
     iget-boolean v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;->structureOk:Z
 
     if-eqz v0, :cond_5
@@ -128,7 +128,7 @@
 
     goto :goto_1
 
-    .line 2074
+    .line 2082
     :cond_0
     iget-boolean v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;->revoked:Z
 
@@ -138,7 +138,7 @@
 
     return-object p0
 
-    .line 2075
+    .line 2083
     :cond_1
     iget-boolean v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;->expired:Z
 
@@ -150,7 +150,7 @@
 
     goto :goto_0
 
-    .line 2076
+    .line 2084
     :cond_2
     iget-boolean p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$KeyboxValidation;->crlChecked:Z
 
@@ -165,14 +165,14 @@
 
     return-object p0
 
-    .line 2075
+    .line 2083
     :cond_4
     :goto_0
     const-string p0, "expired"
 
     return-object p0
 
-    .line 2073
+    .line 2081
     :cond_5
     :goto_1
     const-string p0, "invalid"

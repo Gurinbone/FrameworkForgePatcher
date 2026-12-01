@@ -368,6 +368,7 @@ Open **Settings -> Additional settings -> Spoofing & integrity**:
 2. Enable **Google Play Services**, **Google Play Store**, and **Google Photos** as desired.
    - *(If built with `flag-secure`, **Disable secure window flag** is enabled by default right after boot and can be toggled ON/OFF anytime.)*
 3. Under **Device profile**:
+   - By default, **Active profile** starts at **`None (Stock)`** (your real device fingerprint is untouched until you pick or import a profile).
    - Tap **Fetch official Pixel profile** to pick the latest **Android Canary** or **Android Beta** fingerprint across 23 Pixel models (Pixel 6a through Pixel 11), **or** tap **Active profile** to import a custom `.json`/`.prop` file.
    - Leave **Spoof initial SDK (`<= 32`)** enabled (default) for PIFork-compatible certification on Pixel 6a, Pixel 7+, and newer models.
 4. Under **Hardware keystore**:

@@ -156,12 +156,6 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
     private static final String APP_SPOOF_FILE_PATH = "/data/system/app_spoof.json";
     private static final String TEESIM_SYNC_TRIGGER = "/data/system/.spoof_sync";
 
-    private static final String DEFAULT_FP = "google/bluejay_beta/bluejay:CANARY/ZP11.261016.008/16754936:user/release-keys";
-    private static final String DEFAULT_MODEL = "Pixel 6a";
-    private static final String DEFAULT_MANUF = "Google";
-    private static final String DEFAULT_PATCH = "2026-11-05";
-    private static final String DEFAULT_SDK = "32";
-
     private static final String[][] PRESETS = {
         {"none", "Default (No Spoof)"},
         {"pif", "Play Integrity (Active PIF)"},
@@ -461,7 +455,18 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
 
     private void updateSummaries() {
         if (mSelectPifPref != null) {
-            mSelectPifPref.setValue(loadPifValueString());
+            String pifVal = loadPifValueString();
+            mSelectPifPref.setValue(pifVal);
+            if ("None (Stock)".equals(pifVal) || "Disabled".equals(pifVal)) {
+                mSelectPifPref.setSummary("Using stock device fingerprint — fetch above or tap to import .json/.prop");
+            } else {
+                String patch = SystemProperties.get(PROP_SPOOF_PATCH, "").trim();
+                if (!patch.isEmpty()) {
+                    mSelectPifPref.setSummary("Patch " + patch + " · Tap to import custom .json or .prop file");
+                } else {
+                    mSelectPifPref.setSummary("Tap to import custom .json or .prop file");
+                }
+            }
         }
         if (mSelectKeyboxPref != null) {
             mSelectKeyboxPref.setValue(loadKeyboxValueString());
@@ -496,8 +501,8 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                 return "Disabled";
             }
             if (!fp.isEmpty()) {
-                String m = SystemProperties.get(PROP_SPOOF_MODEL, "");
-                return (m.isEmpty() ? DEFAULT_MODEL : m) + " (Custom)";
+                String m = SystemProperties.get(PROP_SPOOF_MODEL, "").trim();
+                return m.isEmpty() ? "Custom" : m;
             }
 
             File fApp = getSettingsDataFile("pif.json");
@@ -507,13 +512,13 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
             if (f != null && f.canRead()) {
                 String c = readFileToString(f);
                 JSONObject obj = parseJsonOrProp(c);
-                if (obj != null && obj.length() > 0) {
-                    String model = obj.optString("MODEL", "");
-                    if (!model.isEmpty()) return model + " (Custom)";
+                if (obj != null && obj.length() > 0 && !obj.optString("FINGERPRINT", "").trim().isEmpty()) {
+                    String model = obj.optString("MODEL", "").trim();
+                    return model.isEmpty() ? "Custom" : model;
                 }
             }
         } catch (Throwable ignored) {}
-        return DEFAULT_MODEL + " (Default)";
+        return "None (Stock)";
     }
 
     private String loadKeyboxValueString() {
@@ -602,7 +607,7 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         triggerTeesimSync();
         restartGmsProcesses();
         updateSummaries();
-        Toast.makeText(context, "Reverted to default profile & ROM security patch", Toast.LENGTH_SHORT).show();
+        Toast.makeText(context, "Profile cleared — using stock device fingerprint", Toast.LENGTH_SHORT).show();
     }
 
     // ==========================================
@@ -1884,25 +1889,28 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
             }
             obj = enrichPifJson(obj);
 
-            String fp = obj.optString("FINGERPRINT", DEFAULT_FP);
-            String model = obj.optString("MODEL", DEFAULT_MODEL);
-            String manuf = obj.optString("MANUFACTURER", DEFAULT_MANUF);
-            String brand = obj.optString("BRAND", "google");
-            String device = obj.optString("DEVICE", "bluejay");
-            String product = obj.optString("PRODUCT", "bluejay_beta");
-            String romPatch = SystemProperties.get("ro.build.version.security_patch", DEFAULT_PATCH);
-            if (romPatch == null || romPatch.isEmpty()) romPatch = DEFAULT_PATCH;
-            String patch = obj.optString("SECURITY_PATCH", romPatch);
+            String fp = obj.optString("FINGERPRINT", "").trim();
+            if (fp.isEmpty()) {
+                Toast.makeText(context, "Invalid profile: missing FINGERPRINT", Toast.LENGTH_LONG).show();
+                return;
+            }
+            String model = obj.optString("MODEL", "").trim();
+            String manuf = obj.optString("MANUFACTURER", "").trim();
+            String brand = obj.optString("BRAND", "").trim();
+            String device = obj.optString("DEVICE", "").trim();
+            String product = obj.optString("PRODUCT", "").trim();
+            String romPatch = SystemProperties.get("ro.build.version.security_patch", "").trim();
+            String patch = obj.optString("SECURITY_PATCH", "").trim();
             if (patch.isEmpty()) patch = romPatch;
-            if (!obj.has("SECURITY_PATCH") || obj.optString("SECURITY_PATCH").isEmpty()) {
+            if (!patch.isEmpty() && (!obj.has("SECURITY_PATCH") || obj.optString("SECURITY_PATCH").isEmpty())) {
                 obj.put("SECURITY_PATCH", patch);
             }
-            String sdk = obj.optString("DEVICE_INITIAL_SDK_INT", DEFAULT_SDK);
-            String release = obj.optString("RELEASE", "");
-            String id = obj.optString("ID", "");
-            String inc = obj.optString("INCREMENTAL", "");
-            String type = obj.optString("TYPE", "user");
-            String tags = obj.optString("TAGS", "release-keys");
+            String sdk = obj.optString("DEVICE_INITIAL_SDK_INT", "").trim();
+            String release = obj.optString("RELEASE", "").trim();
+            String id = obj.optString("ID", "").trim();
+            String inc = obj.optString("INCREMENTAL", "").trim();
+            String type = obj.optString("TYPE", "user").trim();
+            String tags = obj.optString("TAGS", "release-keys").trim();
 
             setPropSafe(PROP_SPOOF_FP, fp);
             setPropSafe(PROP_SPOOF_MODEL, model);
@@ -1935,7 +1943,7 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
             updateSummaries();
 
             if (context != null) {
-                Toast.makeText(context, "Profile loaded: " + model, Toast.LENGTH_SHORT).show();
+                Toast.makeText(context, "Profile loaded: " + (model.isEmpty() ? "Custom" : model), Toast.LENGTH_SHORT).show();
             }
 
         } catch (Throwable t) {

@@ -103,13 +103,6 @@ public final class NativeSpoofHook {
     private static final String KEYBOX_TMP_PATH = "/data/local/tmp/keybox.xml";
     private static final String TRICKY_KEYBOX_PATH = "/data/adb/tricky_store/keybox.xml";
 
-    // Proven certified Pixel 6a Canary seed (overridden dynamically by Settings Fetch / Import PIF)
-    private static final String DEFAULT_FP = "google/bluejay_beta/bluejay:CANARY/ZP11.261016.008/16754936:user/release-keys";
-    private static final String DEFAULT_MANUF = "Google";
-    private static final String DEFAULT_MODEL = "Pixel 6a";
-    private static final String DEFAULT_PATCH = "2026-11-05";
-    private static final String DEFAULT_SDK = "32";
-
     // Track current process package name, process name, and user-app fast-path flag
     private static volatile String sCurrentPackageName = null;
     private static volatile String sCurrentProcessName = null;
@@ -274,9 +267,9 @@ public final class NativeSpoofHook {
                 boolean isUnstable = "com.google.android.gms.unstable".equals(processName)
                         || processName.endsWith(".unstable");
                 if (isUnstable && SystemProperties.getBoolean(PROP_PIF_GMS, true)) {
-                    sCurrentAppSpoofMode = SPOOF_MODE_PIF;
                     JSONObject pifJson = loadPifJson();
                     if (pifJson != null && pifJson.length() > 0) {
+                        sCurrentAppSpoofMode = SPOOF_MODE_PIF;
                         applyPlayIntegritySpoof(pifJson, true);
                     }
                 }
@@ -288,12 +281,12 @@ public final class NativeSpoofHook {
             if (appConfig != null) {
                 String mode = appConfig.optString("mode", "");
                 if ("pif".equalsIgnoreCase(mode)) {
-                    sCurrentAppSpoofMode = SPOOF_MODE_PIF;
                     JSONObject pifJson = loadPifJson();
                     if (pifJson != null && pifJson.length() > 0) {
+                        sCurrentAppSpoofMode = SPOOF_MODE_PIF;
                         applyPlayIntegritySpoof(pifJson, true);
+                        Log.i(TAG, "Per-App Spoof: Applied PIF profile to " + packageName);
                     }
-                    Log.i(TAG, "Per-App Spoof: Applied PIF profile to " + packageName);
                     return;
                 } else if ("custom".equalsIgnoreCase(mode) || "preset".equalsIgnoreCase(mode)) {
                     if ("preset".equalsIgnoreCase(mode)) {
@@ -1449,7 +1442,7 @@ public final class NativeSpoofHook {
      * 1. Granular System Properties (persist.sys.spoof.*): Zero SELinux restrictions, readable by all apps.
      * 2. /data/local/tmp/pif.json (SELinux allows gmscore_app shell_data_file).
      * 3. /data/system/pif.json / pif.prop.
-     * 4. Default seed: Proven Pixel 6a configuration.
+     * Returns null when no profile has been fetched or imported (keeps real stock device fingerprint).
      */
     private static JSONObject loadPifJson() {
         try {
@@ -1547,14 +1540,8 @@ public final class NativeSpoofHook {
                 }
             }
 
-            // Layer 5: Fallback default seed (Hardcoded Pixel 6a profile passing Play Integrity)
-            JSONObject defaultSeed = new JSONObject();
-            defaultSeed.put("FINGERPRINT", DEFAULT_FP);
-            defaultSeed.put("MANUFACTURER", DEFAULT_MANUF);
-            defaultSeed.put("MODEL", DEFAULT_MODEL);
-            defaultSeed.put("SECURITY_PATCH", DEFAULT_PATCH);
-            defaultSeed.put("DEVICE_INITIAL_SDK_INT", DEFAULT_SDK);
-            return enrichPifJson(defaultSeed);
+            // No profile fetched or imported -> leave stock device fingerprint untouched
+            return null;
 
         } catch (Throwable t) {
             Log.e(TAG, "Error in loadPifJson()", t);
