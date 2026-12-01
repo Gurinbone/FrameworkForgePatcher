@@ -3,21 +3,19 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroid/widget/AdapterView$OnItemClickListener;
+.implements Ljava/lang/Runnable;
 
 
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-.field public final synthetic f$1:Ljava/util/List;
+.field public final synthetic f$1:Landroid/os/Handler;
 
-.field public final synthetic f$2:Ljava/util/List;
-
-.field public final synthetic f$3:Landroid/widget/BaseAdapter;
+.field public final synthetic f$2:Landroid/content/Context;
 
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/os/Handler;Landroid/content/Context;)V
     .locals 0
 
     .line 0
@@ -25,38 +23,26 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$1:Ljava/util/List;
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$1:Landroid/os/Handler;
 
-    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$2:Ljava/util/List;
-
-    iput-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$3:Landroid/widget/BaseAdapter;
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$2:Landroid/content/Context;
 
     return-void
 .end method
 
 
 # virtual methods
-.method public final onItemClick(Landroid/widget/AdapterView;Landroid/view/View;IJ)V
-    .locals 9
+.method public final run()V
+    .locals 2
 
     .line 0
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$1:Ljava/util/List;
+    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$1:Landroid/os/Handler;
 
-    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$2:Ljava/util/List;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$2:Landroid/content/Context;
 
-    iget-object v3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$8;->f$3:Landroid/widget/BaseAdapter;
-
-    move-object v4, p1
-
-    move-object v5, p2
-
-    move v6, p3
-
-    move-wide v7, p4
-
-    invoke-virtual/range {v0 .. v8}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showAppManagerDialog$18$com-android-settings-spoof-SpoofSettingsFragment(Ljava/util/List;Ljava/util/List;Landroid/widget/BaseAdapter;Landroid/widget/AdapterView;Landroid/view/View;IJ)V
+    invoke-virtual {v0, v1, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$fetchLatestPixelBetaPif$35$com-android-settings-spoof-SpoofSettingsFragment(Landroid/os/Handler;Landroid/content/Context;)V
 
     return-void
 .end method

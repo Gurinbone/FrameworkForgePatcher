@@ -33,7 +33,7 @@
         }
     .end annotation
 
-    .line 814
+    .line 876
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$1;->this$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
@@ -46,7 +46,7 @@
 .method public onTouch(Landroid/view/View;Landroid/view/MotionEvent;)Z
     .locals 2
 
-    .line 817
+    .line 879
     invoke-virtual {p2}, Landroid/view/MotionEvent;->getActionMasked()I
 
     move-result p0
@@ -70,7 +70,7 @@
 
     if-ne p0, v0, :cond_3
 
-    .line 821
+    .line 883
     :cond_1
     invoke-virtual {p1}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
 
@@ -80,7 +80,7 @@
 
     goto :goto_1
 
-    .line 819
+    .line 881
     :cond_2
     :goto_0
     invoke-virtual {p1}, Landroid/view/View;->getParent()Landroid/view/ViewParent;

@@ -9,11 +9,17 @@
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-.field public final synthetic f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+.field public final synthetic f$1:Lorg/json/JSONObject;
+
+.field public final synthetic f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+.field public final synthetic f$3:Landroid/content/Context;
+
+.field public final synthetic f$4:Ljava/lang/String;
 
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lorg/json/JSONObject;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;Landroid/content/Context;Ljava/lang/String;)V
     .locals 0
 
     .line 0
@@ -21,7 +27,13 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$1:Lorg/json/JSONObject;
+
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+    iput-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$3:Landroid/content/Context;
+
+    iput-object p5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$4:Ljava/lang/String;
 
     return-void
 .end method
@@ -29,14 +41,20 @@
 
 # virtual methods
 .method public final run()V
-    .locals 1
+    .locals 4
 
     .line 0
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$1:Lorg/json/JSONObject;
 
-    invoke-virtual {v0, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfilesManagerDialog$25$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
+    iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$2:Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;
+
+    iget-object v3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$3:Landroid/content/Context;
+
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$21;->f$4:Ljava/lang/String;
+
+    invoke-virtual {v0, v1, v2, v3, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$applySelectedFetchedDevice$37$com-android-settings-spoof-SpoofSettingsFragment(Lorg/json/JSONObject;Lcom/android/settings/spoof/SpoofSettingsFragment$FetchedPixelDevice;Landroid/content/Context;Ljava/lang/String;)V
 
     return-void
 .end method

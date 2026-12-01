@@ -34,28 +34,28 @@
 .method public constructor <init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 0
 
-    .line 534
+    .line 596
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 535
+    .line 597
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
 
-    .line 536
+    .line 598
     iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
 
-    .line 537
+    .line 599
     iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->manufacturer:Ljava/lang/String;
 
-    .line 538
+    .line 600
     iput-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->model:Ljava/lang/String;
 
-    .line 539
+    .line 601
     iput-object p5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->brand:Ljava/lang/String;
 
-    .line 540
+    .line 602
     iput-object p6, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->device:Ljava/lang/String;
 
-    .line 541
+    .line 603
     iput-object p7, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->product:Ljava/lang/String;
 
     return-void
@@ -70,7 +70,7 @@
 
     return-object p0
 
-    .line 562
+    .line 624
     :cond_0
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
@@ -86,7 +86,7 @@
 
     move-result-object v3
 
-    .line 563
+    .line 625
     const-string v0, "name"
 
     const-string v1, "Custom Profile"
@@ -95,7 +95,7 @@
 
     move-result-object v4
 
-    .line 564
+    .line 626
     const-string v0, "MANUFACTURER"
 
     const-string v1, "asus"
@@ -104,7 +104,7 @@
 
     move-result-object v5
 
-    .line 565
+    .line 627
     const-string v0, "MODEL"
 
     const-string v1, "ASUS_AI2401_A"
@@ -113,14 +113,14 @@
 
     move-result-object v6
 
-    .line 566
+    .line 628
     const-string v0, "BRAND"
 
     invoke-virtual {p0, v0, v5}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v7
 
-    .line 567
+    .line 629
     const-string v0, "DEVICE"
 
     const-string v1, "AI2401_A"
@@ -129,7 +129,7 @@
 
     move-result-object v8
 
-    .line 568
+    .line 630
     const-string v0, "PRODUCT"
 
     const-string v1, "WW_AI2401_A"
@@ -138,7 +138,7 @@
 
     move-result-object v9
 
-    .line 569
+    .line 631
     new-instance v2, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
     invoke-direct/range {v2 .. v9}, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
@@ -151,55 +151,55 @@
 .method public toJson()Lorg/json/JSONObject;
     .locals 3
 
-    .line 546
+    .line 608
     :try_start_0
     new-instance v0, Lorg/json/JSONObject;
 
     invoke-direct {v0}, Lorg/json/JSONObject;-><init>()V
 
-    .line 547
+    .line 609
     const-string v1, "id"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->id:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 548
+    .line 610
     const-string v1, "name"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->name:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 549
+    .line 611
     const-string v1, "MANUFACTURER"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->manufacturer:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 550
+    .line 612
     const-string v1, "MODEL"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->model:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 551
+    .line 613
     const-string v1, "BRAND"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->brand:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 552
+    .line 614
     const-string v1, "DEVICE"
 
     iget-object v2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->device:Ljava/lang/String;
 
     invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 553
+    .line 615
     const-string v1, "PRODUCT"
 
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;->product:Ljava/lang/String;
@@ -210,7 +210,7 @@
 
     return-object v0
 
-    .line 556
+    .line 618
     :catchall_0
     new-instance p0, Lorg/json/JSONObject;
 

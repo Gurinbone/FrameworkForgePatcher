@@ -3,7 +3,7 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroid/content/DialogInterface$OnClickListener;
+.implements Landroidx/preference/Preference$OnPreferenceClickListener;
 
 
 # instance fields
@@ -24,13 +24,15 @@
 
 
 # virtual methods
-.method public final onClick(Landroid/content/DialogInterface;I)V
+.method public final onPreferenceClick(Landroidx/preference/Preference;)Z
     .locals 0
 
     .line 0
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$39;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-virtual {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showEditCustomProfileDialog$30$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/DialogInterface;I)V
+    invoke-virtual {p0, p1}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$7$com-android-settings-spoof-SpoofSettingsFragment(Landroidx/preference/Preference;)Z
 
-    return-void
+    move-result p0
+
+    return p0
 .end method

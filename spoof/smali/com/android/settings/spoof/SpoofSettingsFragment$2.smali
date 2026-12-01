@@ -42,7 +42,7 @@
         }
     .end annotation
 
-    .line 830
+    .line 892
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->this$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
     iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$displayedApps:Ljava/util/List;
@@ -61,7 +61,7 @@
 .method public getCount()I
     .locals 0
 
-    .line 833
+    .line 895
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$displayedApps:Ljava/util/List;
 
     invoke-interface {p0}, Ljava/util/List;->size()I
@@ -74,7 +74,7 @@
 .method public getItem(I)Ljava/lang/Object;
     .locals 0
 
-    .line 838
+    .line 900
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$displayedApps:Ljava/util/List;
 
     invoke-interface {p0, p1}, Ljava/util/List;->get(I)Ljava/lang/Object;
@@ -105,22 +105,22 @@
 
     if-nez p2, :cond_0
 
-    .line 854
+    .line 916
     new-instance p2, Landroid/widget/LinearLayout;
 
     iget-object v3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$context:Landroid/content/Context;
 
     invoke-direct {p2, v3}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
 
-    .line 855
+    .line 917
     invoke-virtual {p2, v1}, Landroid/widget/LinearLayout;->setOrientation(I)V
 
     const/16 v3, 0x10
 
-    .line 856
+    .line 918
     invoke-virtual {p2, v3}, Landroid/widget/LinearLayout;->setGravity(I)V
 
-    .line 857
+    .line 919
     iget v3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$pad:I
 
     div-int/lit8 v4, v3, 0x2
@@ -133,14 +133,14 @@
 
     invoke-virtual {p2, v4, v5, v6, v3}, Landroid/widget/LinearLayout;->setPadding(IIII)V
 
-    .line 859
+    .line 921
     new-instance v3, Landroid/widget/ImageView;
 
     iget-object v4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$context:Landroid/content/Context;
 
     invoke-direct {v3, v4}, Landroid/widget/ImageView;-><init>(Landroid/content/Context;)V
 
-    .line 860
+    .line 922
     iget-object v4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->this$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
     invoke-virtual {v4}, Lcom/android/settings/spoof/SpoofSettingsFragment;->getResources()Landroid/content/res/Resources;
@@ -159,30 +159,30 @@
 
     float-to-int v4, v4
 
-    .line 861
+    .line 923
     new-instance v5, Landroid/widget/LinearLayout$LayoutParams;
 
     invoke-direct {v5, v4, v4}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
 
-    .line 862
+    .line 924
     iget v4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$pad:I
 
     invoke-virtual {v5, v1, v1, v4, v1}, Landroid/widget/LinearLayout$LayoutParams;->setMargins(IIII)V
 
-    .line 863
+    .line 925
     invoke-virtual {v3, v5}, Landroid/widget/ImageView;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
 
-    .line 865
+    .line 927
     new-instance v4, Landroid/widget/LinearLayout;
 
     iget-object v5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$context:Landroid/content/Context;
 
     invoke-direct {v4, v5}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
 
-    .line 866
+    .line 928
     invoke-virtual {v4, v0}, Landroid/widget/LinearLayout;->setOrientation(I)V
 
-    .line 867
+    .line 929
     new-instance v5, Landroid/widget/LinearLayout$LayoutParams;
 
     const/4 v6, -0x2
@@ -193,7 +193,7 @@
 
     invoke-virtual {v4, v5}, Landroid/widget/LinearLayout;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
 
-    .line 869
+    .line 931
     new-instance v1, Landroid/widget/TextView;
 
     iget-object v5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$context:Landroid/content/Context;
@@ -202,15 +202,15 @@
 
     const/high16 v5, 0x41700000    # 15.0f
 
-    .line 870
+    .line 932
     invoke-virtual {v1, v2, v5}, Landroid/widget/TextView;->setTextSize(IF)V
 
     const/4 v5, 0x0
 
-    .line 871
+    .line 933
     invoke-virtual {v1, v5, v0}, Landroid/widget/TextView;->setTypeface(Landroid/graphics/Typeface;I)V
 
-    .line 873
+    .line 935
     new-instance v0, Landroid/widget/TextView;
 
     iget-object v5, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$context:Landroid/content/Context;
@@ -219,25 +219,25 @@
 
     const/high16 v5, 0x41400000    # 12.0f
 
-    .line 874
+    .line 936
     invoke-virtual {v0, v2, v5}, Landroid/widget/TextView;->setTextSize(IF)V
 
-    .line 875
+    .line 937
     invoke-virtual {v0, p3}, Landroid/widget/TextView;->setTextColor(I)V
 
-    .line 877
+    .line 939
     invoke-virtual {v4, v1}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 878
+    .line 940
     invoke-virtual {v4, v0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 880
+    .line 942
     invoke-virtual {p2, v3}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 881
+    .line 943
     invoke-virtual {p2, v4}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 883
+    .line 945
     filled-new-array {v3, v1, v0}, [Ljava/lang/Object;
 
     move-result-object v2
@@ -246,28 +246,28 @@
 
     goto :goto_0
 
-    .line 885
+    .line 947
     :cond_0
     check-cast p2, Landroid/widget/LinearLayout;
 
-    .line 886
+    .line 948
     invoke-virtual {p2}, Landroid/widget/LinearLayout;->getTag()Ljava/lang/Object;
 
     move-result-object v3
 
     check-cast v3, [Ljava/lang/Object;
 
-    .line 887
+    .line 949
     aget-object v1, v3, v1
 
     check-cast v1, Landroid/widget/ImageView;
 
-    .line 888
+    .line 950
     aget-object v0, v3, v0
 
     check-cast v0, Landroid/widget/TextView;
 
-    .line 889
+    .line 951
     aget-object v2, v3, v2
 
     check-cast v2, Landroid/widget/TextView;
@@ -278,7 +278,7 @@
 
     move-object v0, v2
 
-    .line 892
+    .line 954
     :goto_0
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$2;->val$displayedApps:Ljava/util/List;
 
@@ -288,17 +288,17 @@
 
     check-cast p0, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
 
-    .line 893
+    .line 955
     iget-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->icon:Landroid/graphics/drawable/Drawable;
 
     invoke-virtual {v3, p1}, Landroid/widget/ImageView;->setImageDrawable(Landroid/graphics/drawable/Drawable;)V
 
-    .line 894
+    .line 956
     iget-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->label:Ljava/lang/String;
 
     invoke-virtual {v1, p1}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    .line 896
+    .line 958
     iget-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
 
     const-string v1, "Default"
@@ -309,7 +309,7 @@
 
     if-nez p1, :cond_1
 
-    .line 898
+    .line 960
     iget-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->packageName:Ljava/lang/String;
 
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->assignedProfileName:Ljava/lang/String;
@@ -332,7 +332,7 @@
 
     invoke-virtual {v0, p0}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    .line 899
+    .line 961
     const-string p0, "#007AFF"
 
     invoke-static {p0}, Landroid/graphics/Color;->parseColor(Ljava/lang/String;)I
@@ -343,13 +343,13 @@
 
     return-object p2
 
-    .line 901
+    .line 963
     :cond_1
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;->packageName:Ljava/lang/String;
 
     invoke-virtual {v0, p0}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    .line 902
+    .line 964
     invoke-virtual {v0, p3}, Landroid/widget/TextView;->setTextColor(I)V
 
     return-object p2

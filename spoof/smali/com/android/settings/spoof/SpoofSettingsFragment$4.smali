@@ -9,9 +9,13 @@
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
+.field public final synthetic f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+
+.field public final synthetic f$2:Landroid/content/Context;
+
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;)V
     .locals 0
 
     .line 0
@@ -19,18 +23,26 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$4;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$4;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+
+    iput-object p3, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$4;->f$2:Landroid/content/Context;
+
     return-void
 .end method
 
 
 # virtual methods
 .method public final onClick(Landroid/content/DialogInterface;I)V
-    .locals 0
+    .locals 2
 
     .line 0
-    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$4;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
+    iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$4;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    invoke-virtual {p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfileActionsDialog$28$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/DialogInterface;I)V
+    iget-object v1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$4;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
+
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$4;->f$2:Landroid/content/Context;
+
+    invoke-virtual {v0, v1, p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfileActionsDialog$29$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;Landroid/content/Context;Landroid/content/DialogInterface;I)V
 
     return-void
 .end method

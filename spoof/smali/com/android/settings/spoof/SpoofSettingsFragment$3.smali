@@ -51,7 +51,7 @@
         }
     .end annotation
 
-    .line 912
+    .line 974
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$3;->this$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
     iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$3;->val$displayedApps:Ljava/util/List;
@@ -82,7 +82,7 @@
 .method public onTextChanged(Ljava/lang/CharSequence;III)V
     .locals 1
 
-    .line 918
+    .line 980
     invoke-interface {p1}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
 
     move-result-object p1
@@ -97,12 +97,12 @@
 
     move-result-object p1
 
-    .line 919
+    .line 981
     iget-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$3;->val$displayedApps:Ljava/util/List;
 
     invoke-interface {p2}, Ljava/util/List;->clear()V
 
-    .line 920
+    .line 982
     iget-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$3;->val$allApps:Ljava/util/List;
 
     invoke-interface {p2}, Ljava/util/List;->iterator()Ljava/util/Iterator;
@@ -123,7 +123,7 @@
 
     check-cast p3, Lcom/android/settings/spoof/SpoofSettingsFragment$AppItem;
 
-    .line 921
+    .line 983
     invoke-virtual {p1}, Ljava/lang/String;->isEmpty()Z
 
     move-result p4
@@ -148,7 +148,7 @@
 
     sget-object v0, Ljava/util/Locale;->US:Ljava/util/Locale;
 
-    .line 922
+    .line 984
     invoke-virtual {p4, v0}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
 
     move-result-object p4
@@ -159,7 +159,7 @@
 
     if-eqz p4, :cond_0
 
-    .line 923
+    .line 985
     :cond_1
     iget-object p4, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$3;->val$displayedApps:Ljava/util/List;
 
@@ -167,7 +167,7 @@
 
     goto :goto_0
 
-    .line 926
+    .line 988
     :cond_2
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$3;->val$adapter:Landroid/widget/BaseAdapter;
 

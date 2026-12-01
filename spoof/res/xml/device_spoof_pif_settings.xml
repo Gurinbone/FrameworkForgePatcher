@@ -82,6 +82,17 @@
         android:title="Hardware keystore"
         android:key="keybox_category">
 
+        <com.android.settingslib.miuisettings.preference.CheckBoxPreference
+            android:key="persist.sys.spoof.auto_keybox"
+            android:title="Auto-fetch keybox"
+            android:summary="Validate on boot &amp; daily; auto-fetch if missing, revoked, or updated"
+            android:defaultValue="true" />
+
+        <com.android.settingslib.miuisettings.preference.Preference
+            android:key="fetch_keybox"
+            android:title="Fetch keybox"
+            android:summary="Download &amp; verify latest keybox (AlwaysStrong mirror + Google CRL)" />
+
         <com.android.settingslib.miuisettings.preference.ValuePreference
             android:key="select_keybox_file"
             android:title="Attestation keybox"

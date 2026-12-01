@@ -36,7 +36,7 @@
 
     iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$25;->f$1:Landroid/content/Context;
 
-    invoke-virtual {v0, p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$11$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    invoke-virtual {v0, p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$0$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
 
     move-result p0
 

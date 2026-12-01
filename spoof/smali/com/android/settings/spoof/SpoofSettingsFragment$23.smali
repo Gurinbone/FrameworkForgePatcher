@@ -3,17 +3,17 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Landroidx/preference/Preference$OnPreferenceChangeListener;
+.implements Ljava/lang/Runnable;
 
 
 # instance fields
 .field public final synthetic f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-.field public final synthetic f$1:Landroid/content/Context;
+.field public final synthetic f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Landroid/content/Context;)V
+.method public synthetic constructor <init>(Lcom/android/settings/spoof/SpoofSettingsFragment;Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
     .locals 0
 
     .line 0
@@ -21,24 +21,22 @@
 
     iput-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$23;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$23;->f$1:Landroid/content/Context;
+    iput-object p2, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$23;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
     return-void
 .end method
 
 
 # virtual methods
-.method public final onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
+.method public final run()V
     .locals 1
 
     .line 0
     iget-object v0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$23;->f$0:Lcom/android/settings/spoof/SpoofSettingsFragment;
 
-    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$23;->f$1:Landroid/content/Context;
+    iget-object p0, p0, Lcom/android/settings/spoof/SpoofSettingsFragment$23;->f$1:Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;
 
-    invoke-virtual {v0, p0, p1, p2}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$onCreate$0$com-android-settings-spoof-SpoofSettingsFragment(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/Object;)Z
+    invoke-virtual {v0, p0}, Lcom/android/settings/spoof/SpoofSettingsFragment;->lambda$showCustomProfilesManagerDialog$27$com-android-settings-spoof-SpoofSettingsFragment(Lcom/android/settings/spoof/SpoofSettingsFragment$CustomDeviceProfile;)V
 
-    move-result p0
-
-    return p0
+    return-void
 .end method

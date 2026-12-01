@@ -19,6 +19,7 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -51,6 +52,7 @@ import org.w3c.dom.NodeList;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
@@ -58,11 +60,17 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.lang.reflect.Method;
+import java.math.BigInteger;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -70,6 +78,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -95,10 +104,21 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
     private static final String PROP_PHOTOS_SWITCH = "persist.sys.spoof.photos";
     private static final String PROP_DISABLE_SECURE_WINDOW = "persist.sys.spoof.disable_secure_window";
     private static final String PROP_SPOOF_SDK_SWITCH = "persist.sys.spoof.spoof_sdk";
+    private static final String PROP_AUTO_KEYBOX = "persist.sys.spoof.auto_keybox";
+    private static final String PROP_KEYBOX_SOURCE = "persist.sys.spoof.keybox_source";
+    private static final String PROP_KEYBOX_NAME = "persist.sys.spoof.keybox_name";
+    private static final String PROP_KEYBOX_STATUS = "persist.sys.spoof.keybox_status";
+    private static final String PROP_KEYBOX_CHECKED = "persist.sys.spoof.keybox_checked";
+    private static final String PROP_KEYBOX_SRV_STATUS = "persist.sys.spoof.keybox_srv_status";
+    private static final String PROP_KEYBOX_CHECK_REQ = "persist.sys.spoof.keybox_check_req";
     private static final String PROP_TEE_ALL_APPS = "persist.sys.spoof.tee_all_apps";
     private static final String PROP_SYNC_SEQ = "persist.sys.spoof.sync_seq";
     private static final String PROP_KEYBOX_CLEARED = "persist.sys.spoof.keybox_cleared";
     private static final String PROP_APP_PREFIX = "persist.sys.spoof.app.";
+
+    private static final String KEYBOX_MIRROR_HTTPS = "https://evoker.qzz.io";
+    private static final String GOOGLE_CRL_URL = "https://android.googleapis.com/attestation/status";
+    private static final String KEYBOX_UA = "AlwaysStrong/1.0";
 
     private static final String PROP_SPOOF_FP = "persist.sys.spoof.fingerprint";
     private static final String PROP_SPOOF_MODEL = "persist.sys.spoof.model";
@@ -147,9 +167,11 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
     private CheckBoxPreference mPhotosPref;
     private CheckBoxPreference mSecureWindowPref;
     private CheckBoxPreference mSpoofSdkPref;
+    private CheckBoxPreference mAutoKeyboxPref;
     private CheckBoxPreference mTeeAllAppsPref;
 
     private Preference mFetchPifPref;
+    private Preference mFetchKeyboxPref;
     private ValuePreference mSelectPifPref;
     private ValuePreference mSelectKeyboxPref;
     private ValuePreference mManageAppsPref;
@@ -162,7 +184,9 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
 
     private static void setPropSafe(String key, String val) {
         try {
-            SystemProperties.set(key, val);
+            String safe = (val != null) ? val : "";
+            if (safe.length() > 90) safe = safe.substring(0, 90);
+            SystemProperties.set(key, safe);
         } catch (Throwable t) {
             android.util.Log.e("SpoofSettings", "Failed setting prop " + key + ": " + t.getMessage());
         }
@@ -297,6 +321,32 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         }
 
         // Hardware Keybox & TEESimulator Target Policy
+        mAutoKeyboxPref = findPreference(PROP_AUTO_KEYBOX);
+        if (mAutoKeyboxPref != null) {
+            mAutoKeyboxPref.setChecked(SystemProperties.getBoolean(PROP_AUTO_KEYBOX, true));
+            mAutoKeyboxPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                boolean enabled = (Boolean) newValue;
+                setPropSafe(PROP_AUTO_KEYBOX, enabled ? "true" : "false");
+                if (enabled) {
+                    setPropSafe(PROP_KEYBOX_CLEARED, "0");
+                    setPropSafe(PROP_KEYBOX_CHECK_REQ, String.valueOf(System.currentTimeMillis()));
+                    triggerTeesimSync();
+                    Toast.makeText(context, "Auto-fetch keybox: Enabled (Boot & daily check)", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(context, "Auto-fetch keybox: Disabled", Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            });
+        }
+
+        mFetchKeyboxPref = findPreference("fetch_keybox");
+        if (mFetchKeyboxPref != null) {
+            mFetchKeyboxPref.setOnPreferenceClickListener(preference -> {
+                fetchAlwaysStrongKeybox();
+                return true;
+            });
+        }
+
         mSelectKeyboxPref = findPreference("select_keybox_file");
         if (mSelectKeyboxPref != null) {
             mSelectKeyboxPref.setOnPreferenceClickListener(preference -> {
@@ -374,6 +424,9 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         }
         if (mSpoofSdkPref != null) {
             mSpoofSdkPref.setChecked(SystemProperties.getBoolean(PROP_SPOOF_SDK_SWITCH, true));
+        }
+        if (mAutoKeyboxPref != null) {
+            mAutoKeyboxPref.setChecked(SystemProperties.getBoolean(PROP_AUTO_KEYBOX, true));
         }
         if (mTeeAllAppsPref != null) {
             mTeeAllAppsPref.setChecked(SystemProperties.getBoolean(PROP_TEE_ALL_APPS, true));
@@ -461,16 +514,25 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                 NodeList certList = doc.getElementsByTagName("Certificate");
                 int certCount = certList.getLength();
 
-                String deviceId = "Custom";
-                NodeList keyboxList = doc.getElementsByTagName("Keybox");
-                if (keyboxList.getLength() > 0) {
-                    Element kb = (Element) keyboxList.item(0);
-                    String id = kb.getAttribute("DeviceID");
-                    if (id != null && !id.isEmpty()) deviceId = id;
+                String label = SystemProperties.get(PROP_KEYBOX_NAME, "").trim();
+                if (label.isEmpty()) {
+                    label = "Custom";
+                    NodeList keyboxList = doc.getElementsByTagName("Keybox");
+                    if (keyboxList.getLength() > 0) {
+                        Element kb = (Element) keyboxList.item(0);
+                        String id = kb.getAttribute("DeviceID");
+                        if (id != null && !id.isEmpty()) label = id;
+                    }
                 }
 
                 if (certCount > 0) {
-                    return deviceId + " (" + certCount + " certs)";
+                    String st = SystemProperties.get(PROP_KEYBOX_STATUS, "").trim().toLowerCase(Locale.US);
+                    String badge = "";
+                    if ("valid".equals(st)) badge = " \u2022 Valid";
+                    else if ("revoked".equals(st)) badge = " \u2022 Revoked";
+                    else if ("expired".equals(st)) badge = " \u2022 Expired";
+                    else if ("invalid".equals(st)) badge = " \u2022 Invalid";
+                    return label + " (" + certCount + " certs" + badge + ")";
                 }
             }
         } catch (Throwable ignored) {}
@@ -1146,6 +1208,9 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
         new File(KEYBOX_XML_PATH).delete();
         new File(KEYBOX_TMP_PATH).delete();
         setPropSafe(PROP_KEYBOX_CLEARED, "1");
+        setPropSafe(PROP_KEYBOX_NAME, "");
+        setPropSafe(PROP_KEYBOX_SOURCE, "");
+        setPropSafe(PROP_KEYBOX_STATUS, "none");
         triggerTeesimSync();
         restartGmsProcesses();
         updateSummaries();
@@ -1839,22 +1904,38 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
     }
 
     private void saveKeyboxContent(String xmlContent) {
+        saveKeyboxContent(xmlContent, "custom", null, null, true);
+    }
+
+    private boolean saveKeyboxContent(String xmlContent, String source, String displayName,
+                                      String preVerifiedStatus, boolean runAsyncCrlCheck) {
         Context context = getContext();
         try {
-            DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
-            DocumentBuilder dBuilder = dbFactory.newDocumentBuilder();
-            Document doc = dBuilder.parse(new ByteArrayInputStream(xmlContent.getBytes(StandardCharsets.UTF_8)));
-            doc.getDocumentElement().normalize();
-
-            NodeList certs = doc.getElementsByTagName("Certificate");
-            if (certs.getLength() == 0) {
+            byte[] xmlBytes = xmlContent.getBytes(StandardCharsets.UTF_8);
+            KeyboxValidation localVal = validateKeyboxXml(xmlBytes, null);
+            if (!localVal.structureOk || localVal.certCount == 0) {
                 if (context != null) {
-                    Toast.makeText(context, "No <Certificate> elements found in XML", Toast.LENGTH_LONG).show();
+                    String err = localVal.error.isEmpty() ? "Invalid Keybox XML (missing ECDSA key or certs)" : localVal.error;
+                    Toast.makeText(context, err, Toast.LENGTH_LONG).show();
                 }
-                return;
+                return false;
             }
 
             setPropSafe(PROP_KEYBOX_CLEARED, "0");
+            if (source != null && !source.isEmpty()) {
+                setPropSafe(PROP_KEYBOX_SOURCE, source);
+            }
+            String kbName = (displayName != null && !displayName.trim().isEmpty())
+                    ? displayName.trim()
+                    : (localVal.deviceId.isEmpty() ? "Custom" : localVal.deviceId);
+            setPropSafe(PROP_KEYBOX_NAME, kbName);
+            if (preVerifiedStatus != null && !preVerifiedStatus.isEmpty()) {
+                setPropSafe(PROP_KEYBOX_STATUS, preVerifiedStatus);
+                setPropSafe(PROP_KEYBOX_CHECKED, String.valueOf(System.currentTimeMillis() / 1000L));
+            } else {
+                setPropSafe(PROP_KEYBOX_STATUS, localVal.expired || localVal.notYetValid ? "expired" : "unverified");
+            }
+
             File targetApp = getSettingsDataFile("keybox.xml");
             if (targetApp != null) writeStringToFile(targetApp, xmlContent);
 
@@ -1869,12 +1950,421 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
             triggerTeesimSync();
             restartGmsProcesses();
             updateSummaries();
-            if (context != null) {
-                Toast.makeText(context, "Keybox imported (" + certs.getLength() + " certs)", Toast.LENGTH_SHORT).show();
+
+            if (runAsyncCrlCheck && context != null) {
+                if (localVal.expired || localVal.notYetValid) {
+                    Toast.makeText(context, "Keybox imported (" + localVal.certCount
+                            + " certs) — WARNING: Certificate expired (" + localVal.earliestExpiry + ")", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(context, "Keybox imported (" + localVal.certCount
+                            + " certs). Checking Google CRL...", Toast.LENGTH_SHORT).show();
+                    verifyKeyboxCrlAsync(xmlBytes, kbName);
+                }
             }
+            return true;
 
         } catch (Throwable t) {
-            Toast.makeText(context, "Failed parsing keybox XML: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            if (context != null) {
+                Toast.makeText(context, "Failed parsing keybox XML: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            }
+            return false;
+        }
+    }
+
+    // ==========================================
+    // ALWAYSSTRONG KEYBOX FETCHER & CRYPTO/CRL VALIDATOR
+    // ==========================================
+
+    private static final class KeyboxValidation {
+        boolean structureOk;
+        boolean hasEcKey;
+        boolean expired;
+        boolean notYetValid;
+        boolean crlChecked;
+        boolean revoked;
+        int certCount;
+        String deviceId = "";
+        String earliestExpiry = "";
+        String revokedDetail = "";
+        String error = "";
+
+        boolean isValidForUse() {
+            return structureOk && hasEcKey && certCount > 0 && !expired && !notYetValid && !revoked;
+        }
+
+        String statusCode() {
+            if (!structureOk || !hasEcKey || certCount == 0) return "invalid";
+            if (revoked) return "revoked";
+            if (expired || notYetValid) return "expired";
+            return crlChecked ? "valid" : "unverified";
+        }
+    }
+
+    private void verifyKeyboxCrlAsync(final byte[] xmlBytes, final String kbName) {
+        final Context context = getContext();
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        final Handler mainHandler = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            Map<String, String> crl = fetchGoogleCrlMap(12000);
+            if (crl == null) return;
+            final KeyboxValidation val = validateKeyboxXml(xmlBytes, crl);
+            setPropSafe(PROP_KEYBOX_STATUS, val.statusCode());
+            setPropSafe(PROP_KEYBOX_CHECKED, String.valueOf(System.currentTimeMillis() / 1000L));
+            mainHandler.post(() -> {
+                updateSummaries();
+                if (val.revoked) {
+                    Toast.makeText(appCtx, "WARNING: " + kbName + " is REVOKED in Google CRL (" + val.revokedDetail + ")", Toast.LENGTH_LONG).show();
+                } else if (val.expired) {
+                    Toast.makeText(appCtx, "WARNING: " + kbName + " expired (" + val.earliestExpiry + ")", Toast.LENGTH_LONG).show();
+                } else if (val.isValidForUse()) {
+                    Toast.makeText(appCtx, kbName + " verified VALID (Google CRL: 0 revoked, exp " + val.earliestExpiry + ")", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }).start();
+    }
+
+    private void fetchAlwaysStrongKeybox() {
+        final Context context = getContext();
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+        if (mFetchKeyboxPref != null) {
+            mFetchKeyboxPref.setEnabled(false);
+        }
+        Toast.makeText(appCtx, "Fetching & verifying keybox (AlwaysStrong + Google CRL)...", Toast.LENGTH_SHORT).show();
+
+        new Thread(() -> {
+            String errorMsg = null;
+            String remoteName = "";
+            String updatedAt = "";
+            String serverStatus = "";
+            String downloadedXml = null;
+            boolean alreadySame = false;
+            KeyboxValidation fetchedVal = null;
+
+            try {
+                // 1. Fetch mirror metadata (/meta.json) and live verdict indicator (/status)
+                JSONObject meta = null;
+                byte[] metaBytes = httpGetBytesSimple(KEYBOX_MIRROR_HTTPS + "/meta.json", 12000);
+                if (metaBytes != null && metaBytes.length > 0) {
+                    try {
+                        meta = new JSONObject(new String(metaBytes, StandardCharsets.UTF_8));
+                    } catch (Throwable ignored) {}
+                }
+
+                byte[] statusBytes = httpGetBytesSimple(KEYBOX_MIRROR_HTTPS + "/status", 10000);
+                if (statusBytes != null && statusBytes.length > 0) {
+                    String s = new String(statusBytes, StandardCharsets.UTF_8).replace("\r", "").replace("\n", "").trim();
+                    if (!s.isEmpty() && s.length() <= 64 && !s.contains("<") && !s.contains("{")) {
+                        serverStatus = s;
+                        setPropSafe(PROP_KEYBOX_SRV_STATUS, s);
+                    }
+                }
+
+                // 2. Fetch Base64-encoded keybox payload (/key)
+                byte[] rawB64 = httpGetBytesSimple(KEYBOX_MIRROR_HTTPS + "/key", 25000);
+                if (rawB64 == null || rawB64.length == 0) {
+                    errorMsg = "Could not download keybox from AlwaysStrong mirror (check internet connection).";
+                } else {
+                    String cleanedB64 = new String(rawB64, StandardCharsets.UTF_8).replaceAll("\\s+", "");
+                    byte[] xmlBytes = Base64.decode(cleanedB64, Base64.DEFAULT);
+                    if (xmlBytes == null || xmlBytes.length < 100) {
+                        errorMsg = "Decoded keybox payload is empty or corrupted.";
+                    } else {
+                        String downloadedHash = sha256HexBytes(xmlBytes);
+                        if (meta != null) {
+                            String expectedHash = meta.optString("sha256_xml", "").trim().toLowerCase(Locale.US);
+                            remoteName = meta.optString("filename", "").trim();
+                            if (remoteName.toLowerCase(Locale.US).endsWith(".xml")) {
+                                remoteName = remoteName.substring(0, remoteName.length() - 4);
+                            }
+                            updatedAt = meta.optString("updated_at", "").trim();
+                            if (updatedAt.length() >= 10) updatedAt = updatedAt.substring(0, 10);
+
+                            if (!expectedHash.isEmpty() && !expectedHash.equals(downloadedHash)) {
+                                errorMsg = "Keybox SHA-256 checksum mismatch against mirror metadata.";
+                            }
+                        }
+
+                        if (errorMsg == null) {
+                            // 3. Verify X.509 certificates, expiry dates, and Google's live Attestation CRL
+                            Map<String, String> crl = fetchGoogleCrlMap(15000);
+                            fetchedVal = validateKeyboxXml(xmlBytes, crl);
+                            if (remoteName.isEmpty()) {
+                                remoteName = fetchedVal.deviceId.isEmpty() ? "evoker-keybox" : fetchedVal.deviceId;
+                            }
+
+                            byte[] currentBytes = readCurrentKeyboxBytes();
+                            if (currentBytes != null && currentBytes.length > 0
+                                    && downloadedHash.equals(sha256HexBytes(currentBytes))) {
+                                alreadySame = true;
+                            }
+                            downloadedXml = new String(xmlBytes, StandardCharsets.UTF_8);
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                errorMsg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            }
+
+            final String fError = errorMsg;
+            final String fName = remoteName;
+            final String fUpdated = updatedAt;
+            final String fSrvStatus = serverStatus;
+            final String fXml = downloadedXml;
+            final boolean fAlreadySame = alreadySame;
+            final KeyboxValidation fVal = fetchedVal;
+
+            mainHandler.post(() -> {
+                if (mFetchKeyboxPref != null) {
+                    mFetchKeyboxPref.setEnabled(true);
+                }
+
+                Context uiCtx = getContext();
+                if (fError != null || fVal == null || fXml == null) {
+                    Toast.makeText(appCtx, "Fetch keybox failed: " + (fError != null ? fError : "Unknown error"), Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                StringBuilder report = new StringBuilder();
+                report.append("Keybox: ").append(fName);
+                if (!fUpdated.isEmpty()) report.append(" (").append(fUpdated).append(")");
+                if (!fSrvStatus.isEmpty()) report.append("\nMirror status: ").append(fSrvStatus);
+                report.append("\nCertificates: ").append(fVal.certCount).append(" X.509 certs (ECDSA ")
+                        .append(fVal.hasEcKey ? "OK" : "MISSING").append(")");
+                if (!fVal.earliestExpiry.isEmpty()) {
+                    report.append("\nValid until: ").append(fVal.earliestExpiry).append(" (UTC)");
+                }
+                if (fVal.crlChecked) {
+                    report.append("\nGoogle CRL: ").append(fVal.revoked ? ("REVOKED — " + fVal.revokedDetail) : "0 revoked (Clean)");
+                } else {
+                    report.append("\nGoogle CRL: Offline (local X.509 check only)");
+                }
+
+                if (!fVal.isValidForUse()) {
+                    if (!fVal.error.isEmpty()) report.append("\nError: ").append(fVal.error);
+                    report.append("\n\nExisting keybox was preserved and NOT overwritten.");
+                    if (uiCtx != null) {
+                        new AlertDialog.Builder(uiCtx)
+                                .setTitle("Keybox Rejected (" + fVal.statusCode().toUpperCase(Locale.US) + ")")
+                                .setMessage(report.toString())
+                                .setPositiveButton("OK", null)
+                                .show();
+                    } else {
+                        Toast.makeText(appCtx, "Fetched keybox rejected: " + fVal.statusCode(), Toast.LENGTH_LONG).show();
+                    }
+                    return;
+                }
+
+                String title;
+                if (fAlreadySame && !"1".equals(SystemProperties.get(PROP_KEYBOX_CLEARED, "0"))) {
+                    setPropSafe(PROP_KEYBOX_NAME, fName);
+                    setPropSafe(PROP_KEYBOX_SOURCE, "auto");
+                    setPropSafe(PROP_KEYBOX_STATUS, fVal.statusCode());
+                    setPropSafe(PROP_KEYBOX_CHECKED, String.valueOf(System.currentTimeMillis() / 1000L));
+                    triggerTeesimSync();
+                    updateSummaries();
+                    title = "Keybox Up to Date & Valid";
+                    report.append("\n\nActive keybox already matches the latest verified mirror keybox.");
+                } else {
+                    boolean saved = saveKeyboxContent(fXml, "auto", fName, fVal.statusCode(), false);
+                    title = saved ? "Keybox Updated & Verified" : "Failed Saving Keybox";
+                    if (saved) {
+                        report.append("\n\nSynced to TEESimulator-RS and restarted GMS/Play Store.");
+                    }
+                }
+
+                if (uiCtx != null) {
+                    new AlertDialog.Builder(uiCtx)
+                            .setTitle(title)
+                            .setMessage(report.toString())
+                            .setPositiveButton("OK", null)
+                            .show();
+                } else {
+                    Toast.makeText(appCtx, title + ": " + fName, Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private byte[] readCurrentKeyboxBytes() {
+        File[] candidates = {
+            getSettingsDataFile("keybox.xml"),
+            new File(KEYBOX_XML_PATH),
+            new File(KEYBOX_TMP_PATH)
+        };
+        for (File f : candidates) {
+            if (f != null && f.isFile() && f.length() > 0 && f.canRead()) {
+                try (java.io.FileInputStream fis = new java.io.FileInputStream(f);
+                     ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = fis.read(buf)) != -1) baos.write(buf, 0, n);
+                    return baos.toByteArray();
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    private static KeyboxValidation validateKeyboxXml(byte[] xmlBytes, Map<String, String> crlEntries) {
+        KeyboxValidation res = new KeyboxValidation();
+        res.crlChecked = (crlEntries != null);
+        try {
+            String head = new String(xmlBytes, 0, Math.min(xmlBytes.length, 4096), StandardCharsets.UTF_8);
+            if (!head.contains("Keybox") && !head.contains("AndroidAttestation")) {
+                res.error = "Missing <Keybox> element";
+                return res;
+            }
+            DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+            DocumentBuilder db = dbf.newDocumentBuilder();
+            Document doc = db.parse(new ByteArrayInputStream(xmlBytes));
+            doc.getDocumentElement().normalize();
+
+            NodeList kbList = doc.getElementsByTagName("Keybox");
+            if (kbList.getLength() == 0) {
+                res.error = "No <Keybox> tag found";
+                return res;
+            }
+            Element kbEl = (Element) kbList.item(0);
+            String devId = kbEl.getAttribute("DeviceID");
+            res.deviceId = (devId != null) ? devId.trim() : "";
+
+            NodeList keyNodes = doc.getElementsByTagName("Key");
+            for (int i = 0; i < keyNodes.getLength(); i++) {
+                Element keyEl = (Element) keyNodes.item(i);
+                String alg = keyEl.getAttribute("algorithm");
+                NodeList pks = keyEl.getElementsByTagName("PrivateKey");
+                NodeList certs = keyEl.getElementsByTagName("Certificate");
+                boolean hasPk = pks.getLength() > 0 && pks.item(0).getTextContent().contains("PRIVATE KEY");
+                if (hasPk && certs.getLength() > 0 && "ecdsa".equalsIgnoreCase(alg)) {
+                    res.hasEcKey = true;
+                }
+            }
+
+            NodeList certNodes = doc.getElementsByTagName("Certificate");
+            CertificateFactory cf = CertificateFactory.getInstance("X.509");
+            Date now = new Date();
+            Date earliestNotAfter = null;
+
+            for (int i = 0; i < certNodes.getLength(); i++) {
+                String pem = certNodes.item(i).getTextContent().trim();
+                if (!pem.contains("-----BEGIN CERTIFICATE-----")) continue;
+                X509Certificate cert = (X509Certificate) cf.generateCertificate(
+                        new ByteArrayInputStream(pem.getBytes(StandardCharsets.UTF_8)));
+                res.certCount++;
+
+                Date notBefore = cert.getNotBefore();
+                Date notAfter = cert.getNotAfter();
+                if (notAfter != null) {
+                    if (earliestNotAfter == null || notAfter.before(earliestNotAfter)) {
+                        earliestNotAfter = notAfter;
+                    }
+                    if (now.after(notAfter)) res.expired = true;
+                }
+                if (notBefore != null && now.before(notBefore)) res.notYetValid = true;
+
+                if (crlEntries != null && !res.revoked) {
+                    BigInteger serial = cert.getSerialNumber();
+                    String hex = serial.toString(16).toLowerCase(Locale.US);
+                    String status = crlEntries.get(hex);
+                    if (status == null && (hex.length() % 2 == 1)) {
+                        status = crlEntries.get("0" + hex);
+                    }
+                    if (status != null) {
+                        res.revoked = true;
+                        res.revokedDetail = status + " (" + hex + ")";
+                    }
+                }
+            }
+
+            if (earliestNotAfter != null) {
+                SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+                sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
+                res.earliestExpiry = sdf.format(earliestNotAfter);
+            }
+
+            res.structureOk = (res.certCount > 0 && res.hasEcKey);
+            if (!res.hasEcKey) res.error = "Missing ECDSA private key or certificate chain";
+        } catch (Throwable t) {
+            res.structureOk = false;
+            res.error = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+        }
+        return res;
+    }
+
+    private static Map<String, String> fetchGoogleCrlMap(int timeoutMs) {
+        byte[] data = httpGetBytesSimple(GOOGLE_CRL_URL, timeoutMs);
+        if (data == null || data.length == 0) return null;
+        try {
+            JSONObject root = new JSONObject(new String(data, StandardCharsets.UTF_8));
+            JSONObject entries = root.optJSONObject("entries");
+            if (entries == null) return null;
+            Map<String, String> map = new HashMap<>();
+            Iterator<String> it = entries.keys();
+            while (it.hasNext()) {
+                String serial = it.next();
+                JSONObject info = entries.optJSONObject(serial);
+                String st = (info != null) ? info.optString("status", "REVOKED") : "REVOKED";
+                String reason = (info != null) ? info.optString("reason", "") : "";
+                String norm = serial.trim().toLowerCase(Locale.US);
+                String detail = reason.isEmpty() ? st : (st + ":" + reason);
+                map.put(norm, detail);
+                String stripped = norm.replaceFirst("^0+(?!$)", "");
+                if (!stripped.equals(norm)) map.put(stripped, detail);
+            }
+            return map;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static byte[] httpGetBytesSimple(String urlStr, int timeoutMs) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(timeoutMs);
+            conn.setReadTimeout(timeoutMs);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", KEYBOX_UA);
+            conn.setRequestProperty("Accept", "*/*");
+            conn.setRequestProperty("Cache-Control", "no-cache");
+            if (conn.getResponseCode() != 200) return null;
+            try (InputStream is = conn.getInputStream();
+                 ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int total = 0;
+                int n;
+                while ((n = is.read(buf)) != -1) {
+                    baos.write(buf, 0, n);
+                    total += n;
+                    if (total > 4 * 1024 * 1024) break;
+                }
+                return baos.toByteArray();
+            }
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String sha256HexBytes(byte[] data) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] dig = md.digest(data);
+            StringBuilder sb = new StringBuilder(dig.length * 2);
+            for (byte b : dig) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return "";
         }
     }
 
