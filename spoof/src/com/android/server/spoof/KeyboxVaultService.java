@@ -169,6 +169,10 @@ public final class KeyboxVaultService {
     private static ParsedKeybox sParsedKeybox;
     private static long sKeyboxMtime = -1L;
 
+    // Cached configured apps JSON (avoids re-parsing Settings.Global on every attestation check)
+    private static volatile String sCachedAppsRaw = null;
+    private static volatile JSONObject sCachedAppsJson = null;
+
     // Bounded LRU cache: "uid:alias" -> [leafDer, caChainDer]
     private static final int MAX_CHAIN_CACHE = 256;
     private static final Map<String, byte[][]> sChainCache = new LinkedHashMap<String, byte[][]>(64, 0.75f, true) {
@@ -874,9 +878,20 @@ public final class KeyboxVaultService {
     private static JSONObject loadConfiguredApps(Context ctx) {
         try {
             String raw = Settings.Global.getString(ctx.getContentResolver(), SETTINGS_GLOBAL_APPS_KEY);
-            if (raw != null && !raw.trim().isEmpty()) {
-                return new JSONObject(raw);
+            if (raw == null || raw.trim().isEmpty()) {
+                sCachedAppsRaw = null;
+                sCachedAppsJson = null;
+                return null;
             }
+            String prevRaw = sCachedAppsRaw;
+            JSONObject prevObj = sCachedAppsJson;
+            if (prevObj != null && raw.equals(prevRaw)) {
+                return prevObj;
+            }
+            JSONObject parsed = new JSONObject(raw);
+            sCachedAppsRaw = raw;
+            sCachedAppsJson = parsed;
+            return parsed;
         } catch (Throwable ignored) {}
         return null;
     }
@@ -1014,7 +1029,14 @@ public final class KeyboxVaultService {
         } catch (Throwable t) {
             reply.writeNoException();
             reply.writeInt(-1);
-            reply.writeString("{\"result\":\"error\",\"error\":\"" + t.getMessage() + "\"}");
+            try {
+                JSONObject errObj = new JSONObject();
+                errObj.put("result", "error");
+                errObj.put("error", t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName());
+                reply.writeString(errObj.toString());
+            } catch (Throwable ignored) {
+                reply.writeString("{\"result\":\"error\"}");
+            }
         } finally {
             Binder.restoreCallingIdentity(token);
         }
@@ -1069,6 +1091,8 @@ public final class KeyboxVaultService {
             byte[] currentBytes = readFileBytes(new File(KEYBOX_PATH));
             String currentSource = SystemProperties.get(PROP_KEYBOX_SOURCE, "");
             Map<String, String> crl = fetchGoogleCrl(15000);
+            JSONObject meta = null;
+            String srvStatus = null;
 
             if (!manual) {
                 if (crl == null) {
@@ -1087,8 +1111,8 @@ public final class KeyboxVaultService {
                             out.put("name", SystemProperties.get(PROP_KEYBOX_NAME, curVal.deviceId));
                             return out;
                         }
-                        JSONObject meta = fetchMirrorMeta();
-                        String srvStatus = fetchMirrorStatus();
+                        meta = fetchMirrorMeta();
+                        srvStatus = fetchMirrorStatus();
                         if (srvStatus != null) setPropSafe(PROP_KEYBOX_SRV_STATUS, srvStatus);
                         if (meta != null) {
                             String remoteHash = meta.optString("sha256_xml", "").trim().toLowerCase(Locale.US);
@@ -1108,9 +1132,13 @@ public final class KeyboxVaultService {
                 }
             }
 
-            JSONObject meta = fetchMirrorMeta();
-            String srvStatus = fetchMirrorStatus();
-            if (srvStatus != null) setPropSafe(PROP_KEYBOX_SRV_STATUS, srvStatus);
+            if (meta == null) {
+                meta = fetchMirrorMeta();
+            }
+            if (srvStatus == null) {
+                srvStatus = fetchMirrorStatus();
+                if (srvStatus != null) setPropSafe(PROP_KEYBOX_SRV_STATUS, srvStatus);
+            }
 
             byte[] rawB64 = httpGetBytesWithFallback("/key", 25000);
             if (rawB64 == null || rawB64.length == 0) {

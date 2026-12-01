@@ -17,9 +17,9 @@ Modular Android 17 / HyperOS 4 binary patcher with a **Pure-JAR, rootless-ready 
 
 ## Screenshots
 
-| Spoofing & Integrity (`spoof-ui`) | CN Notification Fix (`notif-ui`) |
-| :---: | :---: |
-| <img src="screenshots/spoof_ui.png" alt="Spoofing &amp; integrity Settings UI" width="320" /> | <img src="screenshots/notif_ui.png" alt="CN notification fix Settings UI" width="320" /> |
+| Spoofing & Integrity — Top (`spoof-ui`) | Spoofing & Integrity — Keystore & Apps (`spoof-ui`) | CN Notification Fix (`notif-ui`) |
+| :---: | :---: | :---: |
+| <img src="screenshots/spoof_ui.png" alt="Spoofing &amp; integrity — Master, Play Integrity &amp; Device profile" width="260" /> | <img src="screenshots/spoof_ui_2.png" alt="Spoofing &amp; integrity — Hardware keystore &amp; App spoofing" width="260" /> | <img src="screenshots/notif_ui.png" alt="CN notification fix Settings UI" width="260" /> |
 
 ## Structure
 

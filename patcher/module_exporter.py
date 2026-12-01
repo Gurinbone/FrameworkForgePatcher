@@ -74,6 +74,7 @@ def _build_customize_sh(
     has_pk: bool,
     has_settings: bool,
     has_lib: bool,
+    has_keybox_vault: bool,
     has_teesim: bool,
     has_boot_props: bool,
 ) -> str:
@@ -124,7 +125,7 @@ if [ -d /data/adb/modules/tricky_store ] && [ "$(basename "$MODPATH")" != "trick
   ui_print "! Disabled conflicting tricky_store module to avoid double keystore2 injection."
 fi
 """
-    else:
+    elif has_keybox_vault:
         teesim_init_block = """
 if [ ! -s /data/system/keybox.xml ] && [ -s /data/adb/tricky_store/keybox.xml ]; then
   cp -f /data/adb/tricky_store/keybox.xml /data/system/keybox.xml 2>/dev/null
@@ -249,7 +250,12 @@ fi
 {bp_block}"""
 
 
-def _build_service_sh(has_teesim: bool, has_boot_props: bool, has_settings: bool = False) -> str:
+def _build_service_sh(
+    has_teesim: bool,
+    has_boot_props: bool,
+    has_settings: bool = False,
+    has_notif: bool = True,
+) -> str:
     bp_block = ""
     if has_boot_props:
         bp_block = """
@@ -288,24 +294,71 @@ if [ -x "$MODDIR/teesim/supervisor" ] && [ -x "$MODDIR/teesim/daemon" ]; then
   fi
 fi
 """
+    notif_block = ""
+    if has_notif:
+        notif_block = """
+if [ "$(getprop persist.sys.notiffix.enable)" != "false" ] && [ "$(getprop persist.sys.notiffix.keep_gms)" != "false" ]; then
+  dumpsys deviceidle whitelist +"com.google.android.gms" >/dev/null 2>&1
+  dumpsys deviceidle whitelist +"com.google.android.gsf" >/dev/null 2>&1
+fi
+"""
     return f"""#!/system/bin/sh
 MODDIR=${{0%/*}}
 
 while [ "$(getprop sys.boot_completed)" != "1" ]; do
   sleep 2
 done
-{bp_block}
-if [ "$(getprop persist.sys.notiffix.enable)" != "false" ] && [ "$(getprop persist.sys.notiffix.keep_gms)" != "false" ]; then
-  dumpsys deviceidle whitelist +"com.google.android.gms" >/dev/null 2>&1
-  dumpsys deviceidle whitelist +"com.google.android.gsf" >/dev/null 2>&1
-fi
-{teesim_block}{settings_dexopt_block}"""
+{bp_block}{notif_block}{teesim_block}{settings_dexopt_block}"""
 
 
-def _build_action_sh(has_teesim: bool, has_boot_props: bool) -> str:
-    extra = ""
+def _build_action_sh(
+    has_pif: bool,
+    has_keybox_vault: bool,
+    has_flag_secure: bool,
+    has_notif: bool,
+    has_teesim: bool,
+    has_boot_props: bool,
+) -> str:
+    sections: list[str] = []
+
+    if has_notif:
+        sections.append("""
+echo ""
+echo "[CN Notification Fix]"
+for p in persist.sys.notiffix.enable persist.sys.notiffix.keep_gms persist.sys.notiffix.bypass_bg persist.sys.notiffix.swipe_protect; do
+  v="$(getprop "$p")"
+  echo "  $p = ${v:-true (default)}"
+done""")
+
+    if has_pif or has_flag_secure:
+        props = []
+        if has_pif:
+            props.extend([
+                "persist.sys.spoof.master",
+                "persist.sys.spoof.pif_gms",
+                "persist.sys.spoof.pif_vending",
+                "persist.sys.spoof.photos",
+                "persist.sys.spoof.spoof_sdk",
+            ])
+        if has_flag_secure:
+            props.append("persist.sys.spoof.disable_secure_window")
+        prop_list = " ".join(props)
+        pif_line = ""
+        if has_pif:
+            pif_line = """
+  _fp="$(getprop persist.sys.spoof.fp)"
+  _mod="$(getprop persist.sys.spoof.model)"
+  echo "  Active PIF       : $([ -n "$_fp" ] && echo "${_mod:-Custom}" || echo 'None (Stock)')" """
+        sections.append(f"""
+echo ""
+echo "[Native Spoof]"
+for p in {prop_list}; do
+  v="$(getprop "$p")"
+  echo "  $p = ${{v:-true (default)}}"
+done{pif_line}""")
+
     if has_teesim:
-        extra += """
+        sections.append("""
 MODDIR=${0%/*}
 [ -x "$MODDIR/teesim/teesim_sync" ] && "$MODDIR/teesim/teesim_sync" --once 2>/dev/null || true
 echo ""
@@ -319,43 +372,26 @@ echo "  Keybox meta      : name=$(getprop persist.sys.spoof.keybox_name | sed 's
 [ -x "$MODDIR/teesim/teesim_sync" ] && "$MODDIR/teesim/teesim_sync" --check-keybox 2>/dev/null | sed 's/^/  CRL check        : /' || true
 echo "  Auto-target apps : $(getprop persist.sys.spoof.tee_all_apps | sed 's/^$/true (default)/')"
 echo "  Active targets   : $(wc -l < /data/system/teesim/target.txt 2>/dev/null || echo 0) packages"
-echo "  Security patch   : $(tr '\n' ' ' < /data/system/teesim/security_patch.txt 2>/dev/null || echo 'none')"
-"""
-    else:
-        extra += """
+echo "  Security patch   : $(tr '\\n' ' ' < /data/system/teesim/security_patch.txt 2>/dev/null || echo 'none')" """)
+    elif has_keybox_vault:
+        sections.append("""
 echo ""
 echo "[Hardware Key Attestation — In-SystemServer KeyboxVault (Rootless / 0 Daemons)]"
 echo "  Keybox file      : $([ -s /data/system/keybox.xml ] && echo 'present (0600 system:system)' || echo 'not set')"
 echo "  Auto-fetch KB    : $(getprop persist.sys.spoof.auto_keybox | sed 's/^$/true (default)/')"
 echo "  Keybox meta      : name=$(getprop persist.sys.spoof.keybox_name | sed 's/^$/unset/') src=$(getprop persist.sys.spoof.keybox_source | sed 's/^$/unset/') status=$(getprop persist.sys.spoof.keybox_status | sed 's/^$/unchecked/')"
-echo "  Auto-target apps : $(getprop persist.sys.spoof.tee_all_apps | sed 's/^$/true (default)/')"
-"""
+echo "  Auto-target apps : $(getprop persist.sys.spoof.tee_all_apps | sed 's/^$/true (default)/')" """)
+
     if has_boot_props:
-        extra += """
+        sections.append("""
 echo ""
 echo "[Bootloader / Verified Boot Props]"
 for p in ro.boot.verifiedbootstate ro.boot.vbmeta.device_state ro.boot.flash.locked ro.secureboot.lockstate ro.boot.veritymode; do
   echo "  $p = $(getprop "$p")"
-done
-"""
-    return f"""#!/system/bin/sh
-echo "============================================"
-echo " FrameworkForge HyperOS Patcher"
-echo "============================================"
-echo "ROM Region: $(getprop ro.miui.build.region) | ModDevice: $(getprop ro.product.mod_device)"
-echo ""
-echo "[CN Notification Fix]"
-for p in persist.sys.notiffix.enable persist.sys.notiffix.keep_gms persist.sys.notiffix.bypass_bg persist.sys.notiffix.swipe_protect; do
-  v="$(getprop "$p")"
-  echo "  $p = ${{v:-true (default)}}"
-done
-echo ""
-echo "[Native Spoof]"
-for p in persist.sys.spoof.master persist.sys.spoof.pif_gms persist.sys.spoof.pif_vending persist.sys.spoof.photos persist.sys.spoof.spoof_sdk persist.sys.spoof.disable_secure_window; do
-  v="$(getprop "$p")"
-  echo "  $p = ${{v:-true (default)}}"
-done
-{extra}
+done""")
+
+    if has_notif:
+        sections.append("""
 if [ "$(getprop persist.sys.notiffix.enable)" != "false" ] && [ "$(getprop persist.sys.notiffix.keep_gms)" != "false" ]; then
   GMS_UID="$(cmd package list packages -U com.google.android.gms 2>/dev/null | sed -n 's/.*uid://p' | head -n1)"
   if [ -n "$GMS_UID" ]; then
@@ -364,22 +400,34 @@ if [ "$(getprop persist.sys.notiffix.enable)" != "false" ] && [ "$(getprop persi
     echo ""
     echo "[Action] Thawed com.google.android.gms (uid $GMS_UID) and refreshed Doze exemption."
   fi
-fi
+fi""")
+
+    body = "\n".join(sections)
+    return f"""#!/system/bin/sh
+echo "============================================"
+echo " FrameworkForge HyperOS Patcher"
+echo "============================================"
+echo "ROM Region: $(getprop ro.miui.build.region) | ModDevice: $(getprop ro.product.mod_device)"
+{body}
 """
 
 
-def _build_uninstall_sh(has_teesim: bool) -> str:
-    kill_block = ""
+def _build_uninstall_sh(has_teesim: bool, has_keybox_vault: bool) -> str:
+    lines: list[str] = []
     if has_teesim:
-        kill_block = """for proc in TEESimulator supervisor teesim_sync; do
+        lines.append("""for proc in TEESimulator supervisor teesim_sync; do
   for pid in $(pidof "$proc" 2>/dev/null); do
     kill -9 "$pid" 2>/dev/null
   done
-done
-"""
-    return f"""#!/system/bin/sh
-{kill_block}rm -rf /data/system/package_cache/* 2>/dev/null
-"""
+done""")
+    lines.append("rm -rf /data/system/package_cache/* 2>/dev/null")
+    lines.append(
+        "rm -rf /data/dalvik-cache/arm64/*framework* /data/dalvik-cache/arm64/*services* "
+        "/data/dalvik-cache/arm64/*PowerKeeper* /data/dalvik-cache/arm64/*Settings* 2>/dev/null"
+    )
+    if has_teesim or has_keybox_vault:
+        lines.append("rm -f /data/adb/modules/tricky_store/disable 2>/dev/null")
+    return "#!/system/bin/sh\n" + "\n".join(lines) + "\n"
 
 
 MODULE_TEESIM_DAEMON_SH = """#!/system/bin/sh
@@ -431,6 +479,10 @@ def export_root_module(
     author: str = DEFAULT_MODULE_AUTHOR,
     lib_fallback_dir: Path | None = None,
     teesim_fallback_dir: Path | None = None,
+    enable_pif: bool | None = None,
+    enable_keybox_vault: bool | None = None,
+    enable_flag_secure: bool | None = None,
+    enable_notif_core: bool | None = None,
 ) -> Path:
     """Package patched artifacts present in `source_dir` into a KernelSU/APatch/Magisk module ZIP."""
     file_mappings: list[tuple[Path, str, bool]] = []
@@ -498,6 +550,14 @@ def export_root_module(
     has_pk = any(arc.endswith("PowerKeeper.apk") for _, arc, _ in file_mappings)
     has_settings = any(arc.endswith("Settings.apk") for _, arc, _ in file_mappings)
     has_lib = any(arc.endswith("libnativespoof.so") for _, arc, _ in file_mappings)
+    has_fw = any(arc.endswith("framework.jar") for _, arc, _ in file_mappings)
+    has_srv = any(arc.endswith("services.jar") for _, arc, _ in file_mappings)
+    has_miui = any(arc.endswith("miui-services.jar") for _, arc, _ in file_mappings)
+
+    has_pif = enable_pif if enable_pif is not None else (has_fw and has_lib)
+    has_keybox_vault = enable_keybox_vault if enable_keybox_vault is not None else (has_srv and not has_teesim)
+    has_flag_secure = enable_flag_secure if enable_flag_secure is not None else (has_fw and has_srv and has_miui)
+    has_notif = enable_notif_core if enable_notif_core is not None else (has_pk or (has_miui and not has_fw))
 
     output_zip.parent.mkdir(parents=True, exist_ok=True)
     if output_zip.exists():
@@ -508,11 +568,11 @@ def export_root_module(
         ("kam.toml", _build_kam_toml(module_id, module_name, version, version_code, author, description), False),
         ("META-INF/com/google/android/updater-script", "#MAGISK\n", False),
         ("META-INF/com/google/android/update-binary", _build_update_binary(), True),
-        ("customize.sh", _build_customize_sh(label, has_pk, has_settings, has_lib, has_teesim, has_boot_props), True),
+        ("customize.sh", _build_customize_sh(label, has_pk, has_settings, has_lib, has_keybox_vault, has_teesim, has_boot_props), True),
         ("post-fs-data.sh", _build_post_fs_data_sh(has_boot_props), True),
-        ("service.sh", _build_service_sh(has_teesim, has_boot_props, has_settings), True),
-        ("action.sh", _build_action_sh(has_teesim, has_boot_props), True),
-        ("uninstall.sh", _build_uninstall_sh(has_teesim), True),
+        ("service.sh", _build_service_sh(has_teesim, has_boot_props, has_settings, has_notif), True),
+        ("action.sh", _build_action_sh(has_pif, has_keybox_vault, has_flag_secure, has_notif, has_teesim, has_boot_props), True),
+        ("uninstall.sh", _build_uninstall_sh(has_teesim, has_keybox_vault), True),
     ]
     if has_teesim:
         text_entries.append(("teesim/daemon", MODULE_TEESIM_DAEMON_SH, True))

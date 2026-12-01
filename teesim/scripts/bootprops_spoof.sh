@@ -4,6 +4,7 @@ RP="/system_ext/bin/resetprop"
 [ -x "$RP" ] || exit 1
 
 MODE="${1:-early}"
+SLOT="$("$RP" ro.boot.slot_suffix 2>/dev/null || true)"
 
 set_if_diff() {
     _cur="$("$RP" "$1" 2>/dev/null)"
@@ -33,7 +34,7 @@ if [ "$MODE" = "early" ]; then
     set_force ro.boot.vbmeta.hash_alg sha256
     set_force ro.boot.vbmeta.avb_version 1.0
     set_force ro.boot.vbmeta.invalidate_on_error yes
-    for blk in /dev/block/by-name/vbmeta_a /dev/block/by-name/vbmeta /dev/block/bootdevice/by-name/vbmeta; do
+    for blk in "/dev/block/by-name/vbmeta${SLOT}" /dev/block/by-name/vbmeta /dev/block/by-name/vbmeta_a /dev/block/bootdevice/by-name/vbmeta; do
         if [ -e "$blk" ]; then
             VSIZE=$(blockdev --getsize64 "$blk" 2>/dev/null)
             [ -n "$VSIZE" ] && set_force ro.boot.vbmeta.size "$VSIZE"
@@ -84,7 +85,7 @@ elif [ "$MODE" = "late" ]; then
     DIG=$("$RP" ro.boot.vbmeta.digest 2>/dev/null | tr 'A-F' 'a-f' | tr -d ' \t\r\n')
     case "$DIG" in
         ''|*[!0-9a-f]*|0000000000000000000000000000000000000000000000000000000000000000)
-            for blk in /dev/block/by-name/vbmeta_a /dev/block/by-name/vbmeta /dev/block/bootdevice/by-name/vbmeta; do
+            for blk in "/dev/block/by-name/vbmeta${SLOT}" /dev/block/by-name/vbmeta /dev/block/by-name/vbmeta_a /dev/block/bootdevice/by-name/vbmeta; do
                 if [ -e "$blk" ]; then
                     CALC=$(dd if="$blk" bs=4096 count=16 2>/dev/null | sha256sum 2>/dev/null | cut -d' ' -f1 | tr -d ' \t\r\n')
                     [ "${#CALC}" -eq 64 ] && "$RP" -n ro.boot.vbmeta.digest "$CALC"

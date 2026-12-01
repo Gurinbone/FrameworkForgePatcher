@@ -840,6 +840,10 @@ public final class NativeSpoofHook {
      */
     public static Certificate[] interceptCertificateChain(Certificate[] chain) {
         try {
+            String pkg = sCurrentPackageName;
+            if (pkg == null || !pkg.startsWith("com.google.android.gms")) {
+                return chain;
+            }
             if (!isMasterEnabled()) {
                 return chain;
             }
@@ -855,23 +859,22 @@ public final class NativeSpoofHook {
             }
 
             if (isDroidGuard) {
-                // 1. If custom keybox.xml exists, supply its certificate chain
+                // 1. If a world-readable legacy keybox.xml exists, supply its certificate chain
                 Certificate[] keyboxCerts = getKeyboxCertificates();
                 if (keyboxCerts != null && keyboxCerts.length > 0) {
-                    Log.i(TAG, "DroidGuard key attestation: supplying custom keybox certificate chain ("
-                            + keyboxCerts.length + " certs) for Strong Integrity.");
+                    Log.i(TAG, "DroidGuard key attestation: supplying legacy keybox certificate chain ("
+                            + keyboxCerts.length + " certs).");
                     return keyboxCerts;
                 }
 
-                // 2. If keybox is empty:
-                // Default false: passes through genuine hardware TEE certs (matches PIF spoofProvider=false).
+                // 2. Otherwise pass through KeyStore chain (already signed by KeyboxVaultService or hardware TEE).
                 // If persist.sys.spoof.keystore_bypass=true, blocks hardware attestation for software fallback.
                 boolean bypass = SystemProperties.getBoolean("persist.sys.spoof.keystore_bypass", false);
                 if (bypass) {
-                    Log.w(TAG, "DroidGuard key attestation: No custom keybox.xml found. Blocking hardware attestation to force fallback to Device Integrity.");
+                    Log.w(TAG, "DroidGuard key attestation: blocking hardware attestation to force software fallback.");
                     throw new UnsupportedOperationException();
                 } else {
-                    Log.i(TAG, "DroidGuard key attestation: Keybox is empty. Passing through genuine hardware TEE certs.");
+                    Log.i(TAG, "DroidGuard key attestation: passing through KeyStore chain (KeyboxVault / hardware TEE).");
                     return chain;
                 }
             }

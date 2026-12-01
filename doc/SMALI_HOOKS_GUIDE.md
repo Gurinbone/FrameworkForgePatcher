@@ -15,8 +15,8 @@ Unified, modular HyperOS 4 (Android 17) patcher for CN-based ROMs with a **Pure-
   - `classes3.dex`:
     - Un-finalizes `Build` & `Build$VERSION` fields
     - `SystemProperties.native_get*` -> `NativeSpoofHook.spoofProperty(...)` (O(1) fast-path + rootless Java-layer Verified Boot / bootloader prop spoofing)
-    - `AndroidKeyStoreSpi.engineGetCertificateChain`, `KeyStoreSecurityLevel.generateKey`, `KeyStore2.getKeyEntry`, `KeyStore2.updateSubcomponent` -> routes hardware key attestation to `KeyboxVaultService` via Binder IPC
-  - `classes7.dex`: Strictly isolated `android/security/spoof/*` payload (`NativeSpoofHook`, PIFork-aligned SDK capping, Play Store fingerprint-only spoof, Google Photos Pixel XL backup, per-app profiles, `/data/system/pif.json`)
+    - `AndroidKeyStoreSpi.engineGetCertificateChain`, `KeyStoreSecurityLevel.generateKey`, `KeyStore2.getKeyEntry` -> routes hardware key attestation to `KeyboxVaultService` via Binder IPC (`updateSubcomponents` persists the signed chain)
+  - `classes7.dex`: Strictly isolated `android/security/spoof/*` payload (`NativeSpoofHook`, default stock/`None` profile until fetched/imported, PIFork-aligned SDK capping, Play Store fingerprint-only spoof, Google Photos Pixel XL backup, per-app profiles, `/data/system/pif.json`)
 - **Native library**: `/system/lib64/libnativespoof.so` (native property virtualization in target processes)
 
 ## 2. Rootless In-SystemServer Keybox Vault (`keybox-vault`) — *Default*
@@ -27,7 +27,7 @@ Zero-daemon hardware attestation vault running directly inside `system_server`:
     - `ActivityManagerService.finishBooting` -> triggers `KeyboxVaultService.onBootCompleted(ams)` for boot & 24-hour scheduled CRL validation and auto-fetch
   - `classes5.dex`: Strictly isolated `com/android/server/spoof/*` payload (`KeyboxVaultService` — `0600 system:system` `/data/system/keybox.xml` storage, SEC1 EC / PKCS#8 RSA parser, synthetic & resigned X.509 attestation leaf builder, AlwaysStrong mirror `evoker.qzz.io` + live Google CRL `https://android.googleapis.com/attestation/status` validator)
 - **Binder IPC operations (`'_KBV'`)**:
-  - `OP_SIGN_ATTESTATION` (1), `OP_RESIGN_CERT_CHAIN` (2), `OP_INSTALL_KEYBOX` (3, UID 1000 only), `OP_CLEAR_KEYBOX` (4, UID 1000 only), `OP_GET_KEYBOX_INFO` (5), `OP_TRIGGER_KEYBOX_FETCH` (6, UID 1000 only)
+  - `OP_SIGN_ATTESTATION` (1), `OP_GET_CACHED_CHAIN` (2), `OP_SET_KEYBOX` (3, UID 1000 only), `OP_CLEAR_KEYBOX` (4, UID 1000 only), `OP_GET_KEYBOX_INFO` (5, UID 1000 only), `OP_TRIGGER_KEYBOX_FETCH` (6, UID 1000 only), `OP_VERIFY_CURRENT_KEYBOX` (7, UID 1000 only)
 - **Control properties**: `persist.sys.spoof.master`, `persist.sys.spoof.auto_keybox`, `persist.sys.spoof.tee_all_apps`, `persist.sys.spoof.keybox_{cleared,source,name,status,checked,srv_status}`, `persist.sys.spoof.patch`
 
 ## 3. Complete `FLAG_SECURE` Bypass (`flag-secure`)
