@@ -12,7 +12,10 @@ from .common import (
     assemble_smali,
     disassemble_dex,
     inject_after_prologue,
+    list_dex_files,
     make_diff,
+    map_classes_to_dex,
+    next_dex_name,
     repack_archive,
     sha256_file,
 )
@@ -24,6 +27,8 @@ from .common import (
 
 
 def patch_activity_thread(content: str) -> str:
+    if "NativeSpoofHook;->init" in content:
+        return content
     pattern = re.compile(
         r"(iput-object\s+([vp]\d+),\s*([vp]\d+),\s*Landroid/app/ActivityThread;->mBoundApplication:Landroid/app/ActivityThread\$AppBindData;)"
     )
@@ -41,20 +46,8 @@ def patch_activity_thread(content: str) -> str:
 
 
 def patch_application_package_manager(content: str) -> str:
-    target_sig = ".method public whitelist hasSystemFeature(Ljava/lang/String;I)Z"
-    idx = content.find(target_sig)
-    if idx == -1:
-        target_sig = ".method public hasSystemFeature(Ljava/lang/String;I)Z"
-        idx = content.find(target_sig)
-    if idx == -1:
-        raise ValueError("Could not find hasSystemFeature(Ljava/lang/String;I)Z in ApplicationPackageManager.smali")
-
-    method_body_start = content.find("\n", idx) + 1
-    p2_idx = content.find(".param p2", method_body_start)
-    if p2_idx == -1:
-        raise ValueError("Could not locate parameter declaration in hasSystemFeature")
-    p2_end = content.find("\n", p2_idx) + 1
-
+    if "NativeSpoofHook;->hasSystemFeature" in content:
+        return content
     hook = """
     # --- Native Spoof SystemFeature Hook ---
     invoke-static {p1, p2}, Landroid/security/spoof/NativeSpoofHook;->hasSystemFeature(Ljava/lang/String;I)Ljava/lang/Boolean;
@@ -66,7 +59,13 @@ def patch_application_package_manager(content: str) -> str:
     :cond_stock_has_feature
     # ---------------------------------------
 """
-    return content[:p2_end] + hook + content[p2_end:]
+    return inject_after_prologue(
+        content,
+        ".method public whitelist hasSystemFeature(Ljava/lang/String;I)Z",
+        hook,
+        "ApplicationPackageManager.hasSystemFeature",
+        min_locals=1,
+    )
 
 
 def patch_build_fields(content: str) -> str:
@@ -199,8 +198,10 @@ def patch_keystore_spi(content: str) -> str:
 
     end_idx = content.find(".end method", idx)
     method_chunk = content[idx:end_idx]
+    if "NativeSpoofHook;->interceptCertificateChain" in method_chunk:
+        return content
 
-    ret_pattern = re.compile(r"aput-object\s+[vp]\d+,\s*([vp]\d+),\s*[vp]\d+\s+return-object\s+\1")
+    ret_pattern = re.compile(r"(aput-object\s+[vp]\d+,\s*([vp]\d+),\s*[vp]\d+)\s+return-object\s+\2")
     m = ret_pattern.search(method_chunk)
     if not m:
         ret_matches = list(re.finditer(r"return-object\s+([vp]\d+)", method_chunk))
@@ -214,9 +215,10 @@ def patch_keystore_spi(content: str) -> str:
         )
         new_chunk = method_chunk[: target_ret.start()] + hook + method_chunk[target_ret.start() :]
     else:
-        reg = m.group(1)
+        aput_stmt = m.group(1)
+        reg = m.group(2)
         hook = (
-            f"aput-object v2, {reg}, v4\n"
+            f"{aput_stmt}\n"
             f"    invoke-static {{{reg}}}, Landroid/security/spoof/NativeSpoofHook;->interceptCertificateChain([Ljava/security/cert/Certificate;)[Ljava/security/cert/Certificate;\n"
             f"    move-result-object {reg}\n"
             f"    return-object {reg}"
@@ -228,10 +230,14 @@ def patch_keystore_spi(content: str) -> str:
 
 def patch_keystore_security_level(content: str) -> str:
     """Hook KeyStoreSecurityLevel.generateKey() to sign hardware attestation leaf certs via KeyboxVault."""
-    sig = ".method public blacklist generateKey(Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyDescriptor;Ljava/util/Collection;I[B)Landroid/system/keystore2/KeyMetadata;"
-    m_start = content.find(sig)
-    if m_start == -1:
+    m_sig = re.search(
+        r"^\.method public(?: [a-z0-9\-]+)* generateKey\(Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyDescriptor;Ljava/util/Collection;I\[B\)Landroid/system/keystore2/KeyMetadata;\s*$",
+        content,
+        re.MULTILINE,
+    )
+    if not m_sig:
         raise ValueError("generateKey() not found in KeyStoreSecurityLevel.smali")
+    m_start = m_sig.start()
     m_end = content.find(".end method", m_start)
     if m_end == -1:
         raise ValueError(".end method not found for KeyStoreSecurityLevel.generateKey()")
@@ -272,10 +278,14 @@ def patch_keystore_security_level(content: str) -> str:
 
 def patch_keystore2(content: str) -> str:
     """Hook KeyStore2.getKeyEntry() as Vault chain-cache backup."""
-    sig = ".method public blacklist getKeyEntry(Landroid/system/keystore2/KeyDescriptor;)Landroid/system/keystore2/KeyEntryResponse;"
-    m_start = content.find(sig)
-    if m_start == -1:
+    m_sig = re.search(
+        r"^\.method public(?: [a-z0-9\-]+)* getKeyEntry\(Landroid/system/keystore2/KeyDescriptor;\)Landroid/system/keystore2/KeyEntryResponse;\s*$",
+        content,
+        re.MULTILINE,
+    )
+    if not m_sig:
         raise ValueError("getKeyEntry() not found in KeyStore2.smali")
+    m_start = m_sig.start()
     m_end = content.find(".end method", m_start)
     if m_end == -1:
         raise ValueError(".end method not found for KeyStore2.getKeyEntry()")
@@ -284,18 +294,19 @@ def patch_keystore2(content: str) -> str:
     if "NativeSpoofHook;->onAfterGetKeyEntry" in body:
         return content
 
-    ret_anchor = "    return-object v0"
-    ret_pos = body.rfind(ret_anchor)
-    if ret_pos == -1:
-        raise ValueError("return-object v0 not found in KeyStore2.getKeyEntry()")
+    ret_matches = list(re.finditer(r"^[ \t]*return-object ([vp]\d+)\s*$", body, re.MULTILINE))
+    if not ret_matches:
+        raise ValueError("return-object anchor not found in KeyStore2.getKeyEntry()")
+    last_ret = ret_matches[-1]
+    ret_reg = last_ret.group(1)
 
     hook = (
         "\n    # --- In-Framework KeyboxVault Cache Hook ---\n"
-        "    invoke-static {p1, v0}, Landroid/security/spoof/NativeSpoofHook;->onAfterGetKeyEntry(Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyEntryResponse;)Landroid/system/keystore2/KeyEntryResponse;\n"
-        "    move-result-object v0\n"
+        f"    invoke-static {{p1, {ret_reg}}}, Landroid/security/spoof/NativeSpoofHook;->onAfterGetKeyEntry(Landroid/system/keystore2/KeyDescriptor;Landroid/system/keystore2/KeyEntryResponse;)Landroid/system/keystore2/KeyEntryResponse;\n"
+        f"    move-result-object {ret_reg}\n"
         "    # -------------------------------------------\n\n"
     )
-    body = body[:ret_pos] + hook + body[ret_pos:]
+    body = body[: last_ret.start()] + hook + body[last_ret.start() :]
     return content[:m_start] + body + content[m_end:]
 
 
@@ -310,9 +321,6 @@ def patch_ams_keybox_vault(content: str) -> str:
     ot_body = content[ot_start:ot_end]
 
     if "KeyboxVaultService;->handleTransact" not in ot_body:
-        m_ins = re.search(r"(\.locals \d+[\s\S]*?(?:\.end annotation\s+)*)(\s*\.line \d+)", ot_body)
-        if not m_ins:
-            raise ValueError("Could not locate insertion point in ActivityManagerService.onTransact()")
         ot_hook = (
             "\n    # --- KeyboxVault Binder IPC Hook ('_KBV' = 0x5f4b4256) ---\n"
             "    const v0, 0x5f4b4256\n"
@@ -326,23 +334,33 @@ def patch_ams_keybox_vault(content: str) -> str:
             "    :cond_skip_kbv\n"
             "    # ---------------------------------------------------------\n"
         )
-        pos = m_ins.end(1)
-        ot_body = ot_body[:pos] + ot_hook + ot_body[pos:]
-        content = content[:ot_start] + ot_body + content[ot_end:]
+        content = inject_after_prologue(
+            content,
+            ot_sig,
+            ot_hook,
+            "ActivityManagerService.onTransact",
+            min_locals=3,
+        )
 
     # 2. Hook finishBooting()V right before final traceEnd() -> return-void
-    fb_sig = ".method final finishBooting()V"
-    fb_start = content.find(fb_sig)
-    if fb_start == -1:
+    m_fb = re.search(r"^\.method(?: [a-z0-9\-]+)* finishBooting\(\)V\s*$", content, re.MULTILINE)
+    if not m_fb:
         raise ValueError("finishBooting() not found in ActivityManagerService.smali")
+    fb_start = m_fb.start()
     fb_end = content.find(".end method", fb_start)
     fb_body = content[fb_start:fb_end]
 
     if "KeyboxVaultService;->onBootCompleted" not in fb_body:
-        trace_anchor = "    invoke-virtual {v0}, Lcom/android/server/utils/TimingsTraceAndSlog;->traceEnd()V"
-        t_pos = fb_body.rfind(trace_anchor)
-        if t_pos == -1:
+        trace_matches = list(
+            re.finditer(
+                r"^[ \t]*invoke-virtual \{[vp]\d+\}, Lcom/android/server/utils/TimingsTraceAndSlog;->traceEnd\(\)V\s*$",
+                fb_body,
+                re.MULTILINE,
+            )
+        )
+        if not trace_matches:
             raise ValueError("traceEnd() anchor not found in ActivityManagerService.finishBooting()")
+        t_pos = trace_matches[-1].start()
         fb_hook = (
             "\n    # --- KeyboxVault Boot & Daily Scheduler Hook ---\n"
             "    invoke-static {p0}, Lcom/android/server/spoof/KeyboxVaultService;->onBootCompleted(Lcom/android/server/am/ActivityManagerService;)V\n"
@@ -487,6 +505,60 @@ def patch_miui_wms_impl(content: str) -> str:
 # ==========================================
 
 
+def _patch_sc_builder(content: str) -> str:
+    patched = patch_disable_secure_param(
+        content,
+        ".method public greylist-max-o setSecure(Z)Landroid/view/SurfaceControl$Builder;",
+        "p1",
+        "0x0",
+        "SurfaceControl_Builder_setSecure",
+        "SurfaceControl$Builder.setSecure",
+    )
+    return patch_clear_secure_bit_param(
+        patched,
+        ".method public greylist-max-o setFlags(I)Landroid/view/SurfaceControl$Builder;",
+        "p1",
+        "SurfaceControl_Builder_setFlags",
+        "SurfaceControl$Builder.setFlags",
+    )
+
+
+def _apply_dex_tasks(
+    unpacked: Path,
+    work_root: Path,
+    tasks: list[tuple[str, object]],
+    diffs: list[str],
+) -> set[str]:
+    dex_map = map_classes_to_dex(unpacked, [rel for rel, _ in tasks])
+    grouped: dict[str, list[tuple[str, object]]] = {}
+    for rel, fn in tasks:
+        grouped.setdefault(dex_map[rel], []).append((rel, fn))
+
+    touched: set[str] = set()
+    for dex_path in list_dex_files(unpacked):
+        dex_name = dex_path.name
+        if dex_name not in grouped:
+            continue
+        dex_tasks = grouped[dex_name]
+        names = ", ".join(Path(rel).stem for rel, _ in dex_tasks)
+        print(f"\n[*] Disassembling {dex_name} ({names})...")
+        smali_dir = work_root / f"smali_{dex_path.stem}"
+        disassemble_dex(dex_path, smali_dir)
+
+        for rel, fn in dex_tasks:
+            fp = smali_dir / "smali" / rel
+            print(f"[*] Patching {dex_name}/{fp.name}...")
+            orig = fp.read_text(encoding="utf-8")
+            patched = fn(orig)
+            fp.write_text(patched, encoding="utf-8")
+            diffs.append(make_diff(rel, orig, patched))
+
+        assemble_smali(smali_dir, dex_path)
+        print(f"[+] Patched {dex_name}: {sha256_file(dex_path)}")
+        touched.add(dex_name)
+    return touched
+
+
 def patch_framework(
     fw_in: Path,
     fw_out: Path,
@@ -510,54 +582,77 @@ def patch_framework(
         zf.extractall(unpacked)
 
     stock_hashes = {}
-    for d in sorted(unpacked.glob("classes*.dex")):
+    for d in list_dex_files(unpacked):
         stock_hashes[d.name] = sha256_file(d)
         print(f"[*] Stock {d.name}: {stock_hashes[d.name]}")
 
-    diffs: list[str] = []
-    untouched = ["classes2.dex", "classes6.dex"]
-
+    tasks: list[tuple[str, object]] = []
     if enable_pif:
-        print("\n[*] Disassembling classes.dex (ActivityThread / ApplicationPackageManager)...")
-        smali_c1 = fw_work / "smali_classes1"
-        disassemble_dex(unpacked / "classes.dex", smali_c1)
-
-        for rel, fn in [
+        tasks.extend([
             ("android/app/ActivityThread.smali", patch_activity_thread),
             ("android/app/ApplicationPackageManager.smali", patch_application_package_manager),
-        ]:
-            fp = smali_c1 / "smali" / rel
-            print(f"[*] Patching {fp.name}...")
-            orig = fp.read_text(encoding="utf-8")
-            patched = fn(orig)
-            fp.write_text(patched, encoding="utf-8")
-            diffs.append(make_diff(rel, orig, patched))
-
-        assemble_smali(smali_c1, unpacked / "classes.dex")
-        print(f"[+] Patched classes.dex: {sha256_file(unpacked / 'classes.dex')}")
-
-        print("\n[*] Disassembling classes3.dex (Build / KeyStore / SystemProperties)...")
-        smali_c3 = fw_work / "smali_classes3"
-        disassemble_dex(unpacked / "classes3.dex", smali_c3)
-
-        for rel, fn in [
             ("android/os/Build.smali", patch_build_fields),
             ("android/os/Build$VERSION.smali", patch_build_version_fields),
             ("android/security/keystore2/AndroidKeyStoreSpi.smali", patch_keystore_spi),
             ("android/security/KeyStoreSecurityLevel.smali", patch_keystore_security_level),
             ("android/security/KeyStore2.smali", patch_keystore2),
             ("android/os/SystemProperties.smali", patch_system_properties),
-        ]:
-            fp = smali_c3 / "smali" / rel
-            print(f"[*] Patching {fp.name}...")
-            orig = fp.read_text(encoding="utf-8")
-            patched = fn(orig)
-            fp.write_text(patched, encoding="utf-8")
-            diffs.append(make_diff(rel, orig, patched))
+        ])
 
-        assemble_smali(smali_c3, unpacked / "classes3.dex")
-        print(f"[+] Patched classes3.dex: {sha256_file(unpacked / 'classes3.dex')}")
+    if enable_flag_secure:
+        tasks.extend([
+            (
+                "android/view/SurfaceView.smali",
+                lambda s: patch_disable_secure_param(
+                    s,
+                    ".method public whitelist setSecure(Z)V",
+                    "p1",
+                    "0x0",
+                    "SurfaceView_setSecure",
+                    "SurfaceView.setSecure",
+                ),
+            ),
+            (
+                "android/view/SurfaceControl$Transaction.smali",
+                lambda s: patch_disable_secure_param(
+                    s,
+                    ".method public greylist-max-o setSecure(Landroid/view/SurfaceControl;Z)Landroid/view/SurfaceControl$Transaction;",
+                    "p2",
+                    "0x0",
+                    "SurfaceControl_Transaction_setSecure",
+                    "SurfaceControl$Transaction.setSecure",
+                ),
+            ),
+            ("android/view/SurfaceControl$Builder.smali", _patch_sc_builder),
+            (
+                "android/window/ScreenCaptureInternal$CaptureArgs$Builder.smali",
+                lambda s: patch_disable_secure_param(
+                    s,
+                    ".method public blacklist setSecureContentPolicy(I)Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder;",
+                    "p1",
+                    "0x1",
+                    "ScreenCaptureInternal_setSecureContentPolicy",
+                    "ScreenCaptureInternal.setSecureContentPolicy",
+                ),
+            ),
+            (
+                "android/window/ScreenCapture$ScreenCaptureParams$Builder.smali",
+                lambda s: patch_disable_secure_param(
+                    s,
+                    ".method public blacklist setSecureContentPolicy(I)Landroid/window/ScreenCapture$ScreenCaptureParams$Builder;",
+                    "p1",
+                    "0x1",
+                    "ScreenCaptureParams_setSecureContentPolicy",
+                    "ScreenCaptureParams.setSecureContentPolicy",
+                ),
+            ),
+        ])
 
+    diffs: list[str] = []
+    touched = _apply_dex_tasks(unpacked, fw_work, tasks, diffs) if tasks else set()
+
+    injected_dex: str | None = None
+    if enable_pif:
         payload_dex = spoof_dir / "bin/classes.dex"
         if not payload_dex.is_file():
             raise RuntimeError(f"NativeSpoofHook classes.dex not found at {payload_dex}")
@@ -566,71 +661,13 @@ def patch_framework(
                 f"{payload_dex} must ONLY contain android/security/spoof/* classes "
                 "(found com/android/settings/*, which breaks Settings.apk via BootClassLoader!)"
             )
-        shutil.copyfile(payload_dex, unpacked / "classes7.dex")
-        print(f"[+] Injected classes7.dex: {sha256_file(unpacked / 'classes7.dex')}")
-    else:
-        untouched.extend(["classes.dex", "classes3.dex"])
+        injected_dex = next_dex_name(unpacked, existing_marker_class="Landroid/security/spoof/NativeSpoofHook;")
+        shutil.copyfile(payload_dex, unpacked / injected_dex)
+        print(f"[+] Injected {injected_dex}: {sha256_file(unpacked / injected_dex)}")
 
-    if enable_flag_secure:
-        print("\n[*] Disassembling classes4.dex (SurfaceView / SurfaceControl FLAG_SECURE)...")
-        smali_c4 = fw_work / "smali_classes4"
-        disassemble_dex(unpacked / "classes4.dex", smali_c4)
-
-        for rel, sig, preg, desc in [
-            ("android/view/SurfaceView.smali", ".method public whitelist setSecure(Z)V", "p1", "SurfaceView.setSecure"),
-            ("android/view/SurfaceControl$Transaction.smali", ".method public greylist-max-o setSecure(Landroid/view/SurfaceControl;Z)Landroid/view/SurfaceControl$Transaction;", "p2", "SurfaceControl$Transaction.setSecure"),
-        ]:
-            fp = smali_c4 / "smali" / rel
-            orig = fp.read_text(encoding="utf-8")
-            patched = patch_disable_secure_param(orig, sig, preg, "0x0", desc.replace(".", "_").replace("$", "_"), desc)
-            fp.write_text(patched, encoding="utf-8")
-            diffs.append(make_diff(rel, orig, patched))
-
-        scb_rel = "android/view/SurfaceControl$Builder.smali"
-        scb_fp = smali_c4 / "smali" / scb_rel
-        scb_orig = scb_fp.read_text(encoding="utf-8")
-        scb_patched = patch_disable_secure_param(
-            scb_orig,
-            ".method public greylist-max-o setSecure(Z)Landroid/view/SurfaceControl$Builder;",
-            "p1",
-            "0x0",
-            "SurfaceControl_Builder_setSecure",
-            "SurfaceControl$Builder.setSecure",
-        )
-        scb_patched = patch_clear_secure_bit_param(
-            scb_patched,
-            ".method public greylist-max-o setFlags(I)Landroid/view/SurfaceControl$Builder;",
-            "p1",
-            "SurfaceControl_Builder_setFlags",
-            "SurfaceControl$Builder.setFlags",
-        )
-        scb_fp.write_text(scb_patched, encoding="utf-8")
-        diffs.append(make_diff(scb_rel, scb_orig, scb_patched))
-
-        assemble_smali(smali_c4, unpacked / "classes4.dex")
-        print(f"[+] Patched classes4.dex: {sha256_file(unpacked / 'classes4.dex')}")
-
-        print("\n[*] Disassembling classes5.dex (ScreenCapture policy bypass)...")
-        smali_c5 = fw_work / "smali_classes5"
-        disassemble_dex(unpacked / "classes5.dex", smali_c5)
-
-        for rel, sig, desc in [
-            ("android/window/ScreenCaptureInternal$CaptureArgs$Builder.smali", ".method public blacklist setSecureContentPolicy(I)Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder;", "ScreenCaptureInternal.setSecureContentPolicy"),
-            ("android/window/ScreenCapture$ScreenCaptureParams$Builder.smali", ".method public blacklist setSecureContentPolicy(I)Landroid/window/ScreenCapture$ScreenCaptureParams$Builder;", "ScreenCaptureParams.setSecureContentPolicy"),
-        ]:
-            fp = smali_c5 / "smali" / rel
-            orig = fp.read_text(encoding="utf-8")
-            patched = patch_disable_secure_param(orig, sig, "p1", "0x1", desc.replace(".", "_"), desc)
-            fp.write_text(patched, encoding="utf-8")
-            diffs.append(make_diff(rel, orig, patched))
-
-        assemble_smali(smali_c5, unpacked / "classes5.dex")
-        print(f"[+] Patched classes5.dex: {sha256_file(unpacked / 'classes5.dex')}")
-    else:
-        untouched.extend(["classes4.dex", "classes5.dex"])
-
+    untouched = [d for d in stock_hashes if d not in touched and d != injected_dex]
     print("\n[*] Verifying untouched framework DEX splits...")
-    for u in sorted(untouched):
+    for u in untouched:
         curr = sha256_file(unpacked / u)
         assert curr == stock_hashes[u], f"Hash mismatch on untouched {u}!"
         print(f"    [OK] {u} untouched: {curr}")
@@ -642,6 +679,25 @@ def patch_framework(
     diff_path = patches_dir / "framework_hooks.diff"
     diff_path.write_text("".join(diffs), encoding="utf-8")
     print(f"[+] Saved framework diff to {diff_path}")
+
+
+def _patch_window_state_all(content: str) -> str:
+    patched = patch_window_state(content)
+    return patch_disable_secure_param(
+        patched, ".method setSecureLocked(Z)V", "p1", "0x0", "spoof_ws_set_sec", "WindowState.setSecureLocked"
+    )
+
+
+def _patch_wms_all(content: str) -> str:
+    patched = patch_window_manager_service(content)
+    return patch_disable_secure_param(
+        patched,
+        ".method getCaptureArgs(ILandroid/window/ScreenCaptureInternal$CaptureArgs;I)Landroid/window/ScreenCaptureInternal$LayerCaptureArgs;",
+        "p3",
+        "0x0",
+        "spoof_wms_cap_err",
+        "WindowManagerService.getCaptureArgs",
+    )
 
 
 def patch_services(
@@ -667,30 +723,27 @@ def patch_services(
         zf.extractall(unpacked)
 
     stock_hashes = {}
-    for d in sorted(unpacked.glob("classes*.dex")):
+    for d in list_dex_files(unpacked):
         stock_hashes[d.name] = sha256_file(d)
         print(f"[*] Stock services {d.name}: {stock_hashes[d.name]}")
 
-    diffs: list[str] = []
-    untouched = ["classes2.dex", "classes3.dex"]
-
+    tasks: list[tuple[str, object]] = []
     if enable_keybox_vault:
         if spoof_dir is None:
             raise RuntimeError("spoof_dir is required when enable_keybox_vault=True")
-        print("\n[*] Disassembling services classes.dex (ActivityManagerService KeyboxVault IPC & Boot Hook)...")
-        smali_c1 = srv_work / "smali_classes1"
-        disassemble_dex(unpacked / "classes.dex", smali_c1)
+        tasks.append(("com/android/server/am/ActivityManagerService.smali", patch_ams_keybox_vault))
+    if enable_flag_secure:
+        tasks.extend([
+            ("com/android/server/wm/WindowState.smali", _patch_window_state_all),
+            ("com/android/server/wm/WindowManagerService.smali", _patch_wms_all),
+        ])
 
-        ams_file = smali_c1 / "smali/com/android/server/am/ActivityManagerService.smali"
-        print("[*] Patching ActivityManagerService.smali (onTransact '_KBV', finishBooting)...")
-        orig_ams = ams_file.read_text(encoding="utf-8")
-        patched_ams = patch_ams_keybox_vault(orig_ams)
-        ams_file.write_text(patched_ams, encoding="utf-8")
-        diffs.append(make_diff("com/android/server/am/ActivityManagerService.smali", orig_ams, patched_ams))
+    diffs: list[str] = []
+    touched = _apply_dex_tasks(unpacked, srv_work, tasks, diffs) if tasks else set()
 
-        assemble_smali(smali_c1, unpacked / "classes.dex")
-        print(f"[+] Patched services classes.dex: {sha256_file(unpacked / 'classes.dex')}")
-
+    injected_dex: str | None = None
+    if enable_keybox_vault:
+        assert spoof_dir is not None
         vault_dex = spoof_dir / "bin/services_keybox_vault.dex"
         if not vault_dex.is_file():
             raise RuntimeError(f"KeyboxVaultService DEX not found at {vault_dex}")
@@ -699,48 +752,13 @@ def patch_services(
             raise RuntimeError(f"{vault_dex} must ONLY contain com/android/server/spoof/* classes!")
         if b"Lcom/android/server/spoof/KeyboxVaultService;" not in vault_bytes:
             raise RuntimeError(f"{vault_dex} is missing KeyboxVaultService!")
-        shutil.copyfile(vault_dex, unpacked / "classes5.dex")
-        print(f"[+] Injected services classes5.dex: {sha256_file(unpacked / 'classes5.dex')}")
-    else:
-        untouched.append("classes.dex")
+        injected_dex = next_dex_name(unpacked, existing_marker_class="Lcom/android/server/spoof/KeyboxVaultService;")
+        shutil.copyfile(vault_dex, unpacked / injected_dex)
+        print(f"[+] Injected services {injected_dex}: {sha256_file(unpacked / injected_dex)}")
 
-    if enable_flag_secure:
-        print("\n[*] Disassembling services classes4.dex (WindowState / WindowManagerService FLAG_SECURE)...")
-        smali_c4 = srv_work / "smali_classes4"
-        disassemble_dex(unpacked / "classes4.dex", smali_c4)
-
-        ws_file = smali_c4 / "smali/com/android/server/wm/WindowState.smali"
-        print("[*] Patching WindowState.smali (isSecureLocked, setSecureLocked)...")
-        orig_ws = ws_file.read_text(encoding="utf-8")
-        patched_ws = patch_window_state(orig_ws)
-        patched_ws = patch_disable_secure_param(
-            patched_ws, ".method setSecureLocked(Z)V", "p1", "0x0", "spoof_ws_set_sec", "WindowState.setSecureLocked"
-        )
-        ws_file.write_text(patched_ws, encoding="utf-8")
-        diffs.append(make_diff("com/android/server/wm/WindowState.smali", orig_ws, patched_ws))
-
-        wms_file = smali_c4 / "smali/com/android/server/wm/WindowManagerService.smali"
-        print("[*] Patching WindowManagerService.smali (getDisableSecureWindows, getCaptureArgs)...")
-        orig_wms = wms_file.read_text(encoding="utf-8")
-        patched_wms = patch_window_manager_service(orig_wms)
-        patched_wms = patch_disable_secure_param(
-            patched_wms,
-            ".method getCaptureArgs(ILandroid/window/ScreenCaptureInternal$CaptureArgs;I)Landroid/window/ScreenCaptureInternal$LayerCaptureArgs;",
-            "p3",
-            "0x0",
-            "spoof_wms_cap_err",
-            "WindowManagerService.getCaptureArgs",
-        )
-        wms_file.write_text(patched_wms, encoding="utf-8")
-        diffs.append(make_diff("com/android/server/wm/WindowManagerService.smali", orig_wms, patched_wms))
-
-        assemble_smali(smali_c4, unpacked / "classes4.dex")
-        print(f"[+] Patched services classes4.dex: {sha256_file(unpacked / 'classes4.dex')}")
-    else:
-        untouched.append("classes4.dex")
-
+    untouched = [d for d in stock_hashes if d not in touched and d != injected_dex]
     print("\n[*] Verifying untouched services DEX splits...")
-    for u in sorted(untouched):
+    for u in untouched:
         curr = sha256_file(unpacked / u)
         assert curr == stock_hashes[u], f"Hash mismatch on untouched {u} in services.jar!"
         print(f"    [OK] {u} untouched: {curr}")
@@ -767,18 +785,17 @@ def patch_miui_services_secure(miui_in: Path, miui_out: Path, patches_dir: Path,
     with zipfile.ZipFile(miui_in, "r") as zf:
         zf.extractall(unpacked)
 
-    c2_hash = sha256_file(unpacked / "classes2.dex")
-    smali_c1 = ms_work / "smali_c1"
-    disassemble_dex(unpacked / "classes.dex", smali_c1)
+    stock_hashes = {d.name: sha256_file(d) for d in list_dex_files(unpacked)}
+    diffs: list[str] = []
+    touched = _apply_dex_tasks(
+        unpacked,
+        ms_work,
+        [("com/android/server/wm/WindowManagerServiceImpl.smali", patch_miui_wms_impl)],
+        diffs,
+    )
 
-    wms_impl = smali_c1 / "smali/com/android/server/wm/WindowManagerServiceImpl.smali"
-    print("[*] Patching WindowManagerServiceImpl.smali (notAllowCaptureDisplay, onSecureChangedListener)...")
-    orig = wms_impl.read_text(encoding="utf-8")
-    patched = patch_miui_wms_impl(orig)
-    wms_impl.write_text(patched, encoding="utf-8")
-
-    assemble_smali(smali_c1, unpacked / "classes.dex")
-    assert sha256_file(unpacked / "classes2.dex") == c2_hash, "classes2.dex mismatch!"
+    for u in [d for d in stock_hashes if d not in touched]:
+        assert sha256_file(unpacked / u) == stock_hashes[u], f"Untouched {u} mismatch in miui-services.jar!"
 
     tmp_out = ms_work / "miui-services.jar"
     repack_archive(unpacked, miui_in, tmp_out)
@@ -787,8 +804,5 @@ def patch_miui_services_secure(miui_in: Path, miui_out: Path, patches_dir: Path,
     print(f"[+] Generated miui-services.jar (SHA-256: {sha256_file(miui_out)})")
 
     diff_path = patches_dir / "miui_services_secure_hooks.diff"
-    diff_path.write_text(
-        make_diff("com/android/server/wm/WindowManagerServiceImpl.smali", orig, patched),
-        encoding="utf-8",
-    )
+    diff_path.write_text("".join(diffs), encoding="utf-8")
     print(f"[+] Saved miui-services secure diff to {diff_path}")

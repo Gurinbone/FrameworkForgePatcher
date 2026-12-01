@@ -8,6 +8,7 @@ import hashlib
 import os
 import re
 import shutil
+import struct
 import subprocess
 import zipfile
 from pathlib import Path
@@ -69,6 +70,43 @@ def replace_any_once(content: str, patterns: list[str], replacement: str, desc: 
     raise ValueError(f"Anchor not found for [{desc}]")
 
 
+def replace_regex_once(content: str, pattern: str | re.Pattern[str], repl, desc: str) -> str:
+    rx = re.compile(pattern) if isinstance(pattern, str) else pattern
+    matches = list(rx.finditer(content))
+    if not matches:
+        raise ValueError(f"Anchor not found for [{desc}]")
+    if len(matches) != 1:
+        raise ValueError(f"Expected 1 occurrence for [{desc}], found {len(matches)}")
+    m = matches[0]
+    rendered = repl(m) if callable(repl) else m.expand(repl)
+    return content[: m.start()] + rendered + content[m.end() :]
+
+
+def _find_method_header(content: str, method_sig: str) -> int:
+    idx = content.find(method_sig)
+    if idx != -1:
+        return idx
+    # Fallback: tolerate hidden-API flag differences (whitelist/blacklist/greylist*) across A17 ROMs
+    parts = method_sig.strip().split()
+    if len(parts) >= 2 and parts[0] == ".method":
+        name_and_desc = parts[-1]
+        is_static = "static" in parts[1:-1]
+        if is_static:
+            rx = re.compile(
+                rf"^\.method(?: [a-z0-9\-]+)* static(?: [a-z0-9\-]+)* {re.escape(name_and_desc)}\s*$",
+                re.MULTILINE,
+            )
+        else:
+            rx = re.compile(
+                rf"^\.method(?: (?!static\b)[a-z0-9\-]+)* {re.escape(name_and_desc)}\s*$",
+                re.MULTILINE,
+            )
+        m = rx.search(content)
+        if m:
+            return m.start()
+    return -1
+
+
 def inject_after_prologue(
     content: str,
     method_sig: str,
@@ -76,7 +114,7 @@ def inject_after_prologue(
     desc: str,
     min_locals: int | None = None,
 ) -> str:
-    idx = content.find(method_sig)
+    idx = _find_method_header(content, method_sig)
     if idx == -1:
         raise ValueError(f"Could not find {method_sig} ({desc})")
     end_idx = content.find(".end method", idx)
@@ -111,6 +149,75 @@ def inject_after_prologue(
     pos = insert_pos + offset
     new_body = body[:pos] + hook_smali + body[pos:]
     return content[:idx] + new_body + content[end_idx:]
+
+
+def list_dex_files(unpacked_dir: Path) -> list[Path]:
+    dexes: list[tuple[int, Path]] = []
+    for p in unpacked_dir.iterdir():
+        if not p.is_file():
+            continue
+        m = re.fullmatch(r"classes(\d*)\.dex", p.name)
+        if m:
+            dexes.append((int(m.group(1) or "1"), p))
+    dexes.sort(key=lambda item: item[0])
+    return [p for _, p in dexes]
+
+
+def dex_defined_classes(dex_path: Path) -> set[str]:
+    data = dex_path.read_bytes()
+    if len(data) < 112 or data[:4] != b"dex\n":
+        return set()
+    _, str_off = struct.unpack_from("<II", data, 56)
+    _, typ_off = struct.unpack_from("<II", data, 64)
+    cls_cnt, cls_off = struct.unpack_from("<II", data, 96)
+    out: set[str] = set()
+    for i in range(cls_cnt):
+        class_idx = struct.unpack_from("<I", data, cls_off + i * 32)[0]
+        desc_idx = struct.unpack_from("<I", data, typ_off + class_idx * 4)[0]
+        s_off = struct.unpack_from("<I", data, str_off + desc_idx * 4)[0]
+        p = s_off
+        while data[p] & 0x80:
+            p += 1
+        p += 1
+        end = data.index(0, p)
+        out.add(data[p:end].decode("utf-8", errors="replace"))
+    return out
+
+
+def smali_rel_to_descriptor(rel_smali: str) -> str:
+    norm = rel_smali.replace("\\", "/")
+    if norm.endswith(".smali"):
+        norm = norm[:-6]
+    return f"L{norm};"
+
+
+def map_classes_to_dex(unpacked_dir: Path, rel_smali_paths: list[str]) -> dict[str, str]:
+    wanted = {smali_rel_to_descriptor(rel): rel for rel in rel_smali_paths}
+    found: dict[str, str] = {}
+    for dex_path in list_dex_files(unpacked_dir):
+        if len(found) == len(wanted):
+            break
+        defined = dex_defined_classes(dex_path)
+        for desc, rel in wanted.items():
+            if rel not in found and desc in defined:
+                found[rel] = dex_path.name
+    missing = [rel for rel in rel_smali_paths if rel not in found]
+    if missing:
+        raise RuntimeError(f"Target class(es) not found in any DEX of {unpacked_dir.name}: {', '.join(missing)}")
+    return found
+
+
+def next_dex_name(unpacked_dir: Path, existing_marker_class: str | None = None) -> str:
+    dex_paths = list_dex_files(unpacked_dir)
+    max_num = 1
+    for p in dex_paths:
+        m = re.fullmatch(r"classes(\d*)\.dex", p.name)
+        num = int(m.group(1) or "1") if m else 1
+        if num > max_num:
+            max_num = num
+        if existing_marker_class and existing_marker_class in dex_defined_classes(p):
+            return p.name
+    return f"classes{max_num + 1}.dex"
 
 
 def disassemble_dex(dex_path: Path, out_dir: Path):

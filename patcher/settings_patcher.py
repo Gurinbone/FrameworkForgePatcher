@@ -35,44 +35,110 @@ def filter_spoof_settings_xml(xml_content: str, include_flag_secure: bool) -> st
     return filtered
 
 
+_XML_PROLOG_SKIP_RE = re.compile(
+    r"^(?:\ufeff)?(?:\s+|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[\s\S]*?>)*"
+)
+_XML_OPEN_TAG_RE = re.compile(r"<([A-Za-z_][\w.:-]*)([^<>]*?)(\s*/?)>", re.DOTALL)
+_RES_AUTO_NS_RE = re.compile(
+    r'xmlns:([A-Za-z_][\w.-]*)\s*=\s*(["\'])http://schemas\.android\.com/apk/res-auto\2'
+)
+_ANY_XMLNS_PREFIX_RE = re.compile(r"xmlns:([A-Za-z_][\w.-]*)\s*=")
+_SPECIAL_CAT_OPEN_RE = re.compile(
+    r'<PreferenceCategory\b[^>]*\bandroid:key=(["\'])special_feature_category\1[^>]*(?<!/)>',
+    re.DOTALL,
+)
+
+
+def _find_root_open_tag(xml_content: str) -> re.Match[str]:
+    prolog_m = _XML_PROLOG_SKIP_RE.match(xml_content)
+    start = prolog_m.end() if prolog_m else 0
+    root_m = _XML_OPEN_TAG_RE.match(xml_content, start)
+    if not root_m:
+        raise ValueError("Could not locate XML root element opening tag")
+    if root_m.group(3).strip() == "/":
+        raise ValueError(f"Root element <{root_m.group(1)} ... /> is self-closing and cannot host children")
+    return root_m
+
+
+def _ensure_res_auto_prefix(xml_content: str) -> tuple[str, str]:
+    root_m = _find_root_open_tag(xml_content)
+    root_attrs = root_m.group(2)
+    ns_m = _RES_AUTO_NS_RE.search(root_attrs)
+    if ns_m:
+        return xml_content, ns_m.group(1)
+
+    used_prefixes = set(_ANY_XMLNS_PREFIX_RE.findall(root_attrs))
+    chosen = next((cand for cand in ("app", "settings", "resauto") if cand not in used_prefixes), None)
+    if chosen is None:
+        idx = 1
+        while f"ffp{idx}" in used_prefixes:
+            idx += 1
+        chosen = f"ffp{idx}"
+
+    insert_at = root_m.end(2)
+    decl = f' xmlns:{chosen}="http://schemas.android.com/apk/res-auto"'
+    updated = xml_content[:insert_at] + decl + xml_content[insert_at:]
+    return updated, chosen
+
+
+def _find_element_end_by_key(xml_content: str, key: str) -> int | None:
+    tag_re = re.compile(
+        rf'<([A-Za-z_][\w.:-]*)\b[^>]*\bandroid:key=(["\']){re.escape(key)}\2[^>]*>',
+        re.DOTALL,
+    )
+    m = tag_re.search(xml_content)
+    if not m:
+        return None
+    if m.group(0).rstrip().endswith("/>"):
+        return m.end()
+    close_tag = f"</{m.group(1)}>"
+    close_idx = xml_content.find(close_tag, m.end())
+    if close_idx == -1:
+        raise ValueError(f"Could not find closing {close_tag} for android:key=\"{key}\"")
+    return close_idx + len(close_tag)
+
+
 def patch_other_personal_settings_xml(xml_content: str) -> str:
     if "device_spoof_pif_settings" in xml_content:
         return xml_content
-    marker = 'android:key="special_feature_category">'
-    idx = xml_content.find(marker)
-    if idx == -1:
-        idx = xml_content.find(">")
-        marker = ">"
-    insert_pos = idx + len(marker)
+    xml_content, res_auto_prefix = _ensure_res_auto_prefix(xml_content)
+    cat_m = _SPECIAL_CAT_OPEN_RE.search(xml_content)
+    if cat_m:
+        insert_pos = cat_m.end()
+    else:
+        insert_pos = _find_root_open_tag(xml_content).end()
     entry = (
         '\n        <com.android.settingslib.miuisettings.preference.Preference '
         'android:title="Spoofing &amp; integrity" '
         'android:key="device_spoof_pif_settings" '
         'android:summary="Manage device profiles, Play Integrity certification, and app spoofing" '
         'android:fragment="com.android.settings.spoof.SpoofSettingsFragment" '
-        'settings:showRightArrow="true" />'
+        f'{res_auto_prefix}:showRightArrow="true" />'
     )
-    return xml_content[:insert_pos] + entry + xml_content[insert_pos:]
+    patched = xml_content[:insert_pos] + entry + xml_content[insert_pos:]
+    ET.fromstring(patched)
+    return patched
 
 
 def patch_notification_status_bar_xml(xml_content: str) -> str:
     if "cn_notif_fix_settings" in xml_content:
         return xml_content
-    marker = 'android:key="ai_notification_settings"'
-    idx = xml_content.find(marker)
-    if idx == -1:
-        raise ValueError("Could not find ai_notification_settings in notification_status_bar_settings.xml")
-    end_pref = xml_content.find("</Preference>", idx)
-    if end_pref == -1:
-        raise ValueError("Could not find closing </Preference> after ai_notification_settings")
-    insert_pos = end_pref + len("</Preference>")
+    insert_pos = None
+    for anchor_key in ("ai_notification_settings", "notification_style_settings", "notification_managing"):
+        insert_pos = _find_element_end_by_key(xml_content, anchor_key)
+        if insert_pos is not None:
+            break
+    if insert_pos is None:
+        insert_pos = _find_root_open_tag(xml_content).end()
     entry = (
         '\n        <Preference android:title="CN notification fix" '
         'android:key="cn_notif_fix_settings" '
         'android:summary="Keep GMS/FCM push active and bypass CN background restrictions" '
         'android:fragment="com.android.settings.notiffix.NotifFixSettingsFragment" />'
     )
-    return xml_content[:insert_pos] + entry + xml_content[insert_pos:]
+    patched = xml_content[:insert_pos] + entry + xml_content[insert_pos:]
+    ET.fromstring(patched)
+    return patched
 
 
 def _next_smali_classes_dir(decoded: Path, pkg_rel: str) -> Path:
