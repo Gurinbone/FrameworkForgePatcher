@@ -378,6 +378,7 @@ def main():
                 work_dir=work_dir,
                 include_spoof_ui=enable_spoof_ui,
                 include_notif_ui=enable_notif_ui,
+                include_flag_secure=enable_secure,
             )
             built_artifacts.add("Settings.apk")
 

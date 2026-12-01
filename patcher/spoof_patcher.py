@@ -370,7 +370,7 @@ def patch_disable_secure_param(
     hook = (
         "\n    # --- Native Spoof Disable Secure Window Override ---\n"
         '    const-string v0, "persist.sys.spoof.disable_secure_window"\n\n'
-        "    const/4 v1, 0x0\n\n"
+        "    const/4 v1, 0x1\n\n"
         "    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z\n\n"
         "    move-result v0\n\n"
         f"    if-eqz v0, :cond_{label_tag}\n\n"
@@ -381,11 +381,32 @@ def patch_disable_secure_param(
     return inject_after_prologue(content, method_sig, hook, desc, min_locals=2)
 
 
+def patch_clear_secure_bit_param(
+    content: str,
+    method_sig: str,
+    param_reg: str,
+    label_tag: str,
+    desc: str,
+) -> str:
+    hook = (
+        "\n    # --- Native Spoof Strip SurfaceControl.SECURE (0x80) Bit ---\n"
+        '    const-string v0, "persist.sys.spoof.disable_secure_window"\n\n'
+        "    const/4 v1, 0x1\n\n"
+        "    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z\n\n"
+        "    move-result v0\n\n"
+        f"    if-eqz v0, :cond_{label_tag}\n\n"
+        f"    and-int/lit16 {param_reg}, {param_reg}, -0x81\n\n"
+        f"    :cond_{label_tag}\n"
+        "    # -----------------------------------------------------------\n"
+    )
+    return inject_after_prologue(content, method_sig, hook, desc, min_locals=2)
+
+
 def patch_window_state(content: str) -> str:
     hook_ws = """
     # --- Native Spoof Disable Secure Window Hook ---
     const-string v0, "persist.sys.spoof.disable_secure_window"
-    const/4 v1, 0x0
+    const/4 v1, 0x1
     invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
     move-result v0
     if-eqz v0, :cond_spoof_secure_continue
@@ -401,7 +422,7 @@ def patch_window_manager_service(content: str) -> str:
     hook_wms = """
     # --- Native Spoof Disable Secure Window Hook ---
     const-string v0, "persist.sys.spoof.disable_secure_window"
-    const/4 v1, 0x0
+    const/4 v1, 0x1
     invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
     move-result v0
     if-eqz v0, :cond_spoof_wms_continue
@@ -417,7 +438,7 @@ def patch_miui_wms_impl(content: str) -> str:
     hook_cap = (
         "\n    # --- Native Spoof Disable Secure Capture Bypass ---\n"
         '    const-string v0, "persist.sys.spoof.disable_secure_window"\n\n'
-        "    const/4 v1, 0x0\n\n"
+        "    const/4 v1, 0x1\n\n"
         "    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z\n\n"
         "    move-result v0\n\n"
         "    if-eqz v0, :cond_spoof_miui_cap_continue\n\n"
@@ -428,9 +449,9 @@ def patch_miui_wms_impl(content: str) -> str:
     )
     content = inject_after_prologue(
         content,
-        ".method private synthetic lambda$notAllowCaptureDisplay$14(Lcom/android/server/wm/WindowState;)Z",
+        ".method public notAllowCaptureDisplay(Lcom/android/server/wm/RootWindowContainer;I)Z",
         hook_cap,
-        "WindowManagerServiceImpl.lambda$notAllowCaptureDisplay$14",
+        "WindowManagerServiceImpl.notAllowCaptureDisplay",
         min_locals=2,
     )
 
@@ -450,7 +471,7 @@ def patch_miui_wms_impl(content: str) -> str:
         "    :goto_0\n"
         "    if-eqz v0, :cond_spoof_miui_sec_done\n\n"
         '    const-string v3, "persist.sys.spoof.disable_secure_window"\n\n'
-        "    invoke-static {v3, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z\n\n"
+        "    invoke-static {v3, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z\n\n"
         "    move-result v3\n\n"
         "    if-eqz v3, :cond_spoof_miui_sec_done\n\n"
         "    const/4 v0, 0x0\n\n"
@@ -557,7 +578,6 @@ def patch_framework(
 
         for rel, sig, preg, desc in [
             ("android/view/SurfaceView.smali", ".method public whitelist setSecure(Z)V", "p1", "SurfaceView.setSecure"),
-            ("android/view/SurfaceControl$Builder.smali", ".method public greylist-max-o setSecure(Z)Landroid/view/SurfaceControl$Builder;", "p1", "SurfaceControl$Builder.setSecure"),
             ("android/view/SurfaceControl$Transaction.smali", ".method public greylist-max-o setSecure(Landroid/view/SurfaceControl;Z)Landroid/view/SurfaceControl$Transaction;", "p2", "SurfaceControl$Transaction.setSecure"),
         ]:
             fp = smali_c4 / "smali" / rel
@@ -565,6 +585,27 @@ def patch_framework(
             patched = patch_disable_secure_param(orig, sig, preg, "0x0", desc.replace(".", "_").replace("$", "_"), desc)
             fp.write_text(patched, encoding="utf-8")
             diffs.append(make_diff(rel, orig, patched))
+
+        scb_rel = "android/view/SurfaceControl$Builder.smali"
+        scb_fp = smali_c4 / "smali" / scb_rel
+        scb_orig = scb_fp.read_text(encoding="utf-8")
+        scb_patched = patch_disable_secure_param(
+            scb_orig,
+            ".method public greylist-max-o setSecure(Z)Landroid/view/SurfaceControl$Builder;",
+            "p1",
+            "0x0",
+            "SurfaceControl_Builder_setSecure",
+            "SurfaceControl$Builder.setSecure",
+        )
+        scb_patched = patch_clear_secure_bit_param(
+            scb_patched,
+            ".method public greylist-max-o setFlags(I)Landroid/view/SurfaceControl$Builder;",
+            "p1",
+            "SurfaceControl_Builder_setFlags",
+            "SurfaceControl$Builder.setFlags",
+        )
+        scb_fp.write_text(scb_patched, encoding="utf-8")
+        diffs.append(make_diff(scb_rel, scb_orig, scb_patched))
 
         assemble_smali(smali_c4, unpacked / "classes4.dex")
         print(f"[+] Patched classes4.dex: {sha256_file(unpacked / 'classes4.dex')}")

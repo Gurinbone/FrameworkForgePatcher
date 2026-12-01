@@ -14091,6 +14091,10 @@
 
     .line 237
     :cond_4
+    iget-object p1, p0, Lcom/android/settings/spoof/SpoofSettingsFragment;->mSecureWindowPref:Lcom/android/settingslib/miuisettings/preference/CheckBoxPreference;
+
+    if-eqz p1, :cond_5
+
     const-string p1, "persist.sys.spoof.disable_secure_window"
 
     invoke-static {p1, p2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;

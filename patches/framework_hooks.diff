@@ -305,3 +305,180 @@
      .line 182
      invoke-static {p0, p1}, Landroid/os/SystemProperties;->native_get_int(Ljava/lang/String;I)I
  
+--- a/android/view/SurfaceView.smali
++++ b/android/view/SurfaceView.smali
+@@ -6090,10 +6090,26 @@
+ .end method
+ 
+ .method public whitelist setSecure(Z)V
+-    .locals 1
++    .locals 2
+     .param p1, "isSecure"    # Z
+ 
+     .line 1241
++
++    # --- Native Spoof Disable Secure Window Override ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x1
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_SurfaceView_setSecure
++
++    const/4 p1, 0x0
++
++    :cond_SurfaceView_setSecure
++    # -------------------------------------------------
+     nop
+ 
+     .line 1244
+--- a/android/view/SurfaceControl$Transaction.smali
++++ b/android/view/SurfaceControl$Transaction.smali
+@@ -8000,6 +8000,22 @@
+     .param p2, "isSecure"    # Z
+ 
+     .line 5415
++
++    # --- Native Spoof Disable Secure Window Override ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x1
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_SurfaceControl_Transaction_setSecure
++
++    const/4 p2, 0x0
++
++    :cond_SurfaceControl_Transaction_setSecure
++    # -------------------------------------------------
+     invoke-virtual {p0, p1}, Landroid/view/SurfaceControl$Transaction;->checkPreconditions(Landroid/view/SurfaceControl;)V
+ 
+     .line 5416
+--- a/android/view/SurfaceControl$Builder.smali
++++ b/android/view/SurfaceControl$Builder.smali
+@@ -423,10 +423,26 @@
+ .end method
+ 
+ .method public greylist-max-o setFlags(I)Landroid/view/SurfaceControl$Builder;
+-    .locals 0
++    .locals 2
+     .param p1, "flags"    # I
+ 
+     .line 1956
++
++    # --- Native Spoof Strip SurfaceControl.SECURE (0x80) Bit ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x1
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_SurfaceControl_Builder_setFlags
++
++    and-int/lit16 p1, p1, -0x81
++
++    :cond_SurfaceControl_Builder_setFlags
++    # -----------------------------------------------------------
+     iput p1, p0, Landroid/view/SurfaceControl$Builder;->mFlags:I
+ 
+     .line 1957
+@@ -615,10 +631,26 @@
+ .end method
+ 
+ .method public greylist-max-o setSecure(Z)Landroid/view/SurfaceControl$Builder;
+-    .locals 1
++    .locals 2
+     .param p1, "secure"    # Z
+ 
+     .line 1795
++
++    # --- Native Spoof Disable Secure Window Override ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x1
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_SurfaceControl_Builder_setSecure
++
++    const/4 p1, 0x0
++
++    :cond_SurfaceControl_Builder_setSecure
++    # -------------------------------------------------
+     nop
+ 
+     .line 1798
+--- a/android/window/ScreenCaptureInternal$CaptureArgs$Builder.smali
++++ b/android/window/ScreenCaptureInternal$CaptureArgs$Builder.smali
+@@ -654,7 +654,7 @@
+ .end method
+ 
+ .method public blacklist setSecureContentPolicy(I)Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder;
+-    .locals 1
++    .locals 2
+     .param p1, "secureContentPolicy"    # I
+     .annotation system Ldalvik/annotation/Signature;
+         value = {
+@@ -664,6 +664,22 @@
+ 
+     .line 614
+     .local p0, "this":Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder;, "Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder<TT;>;"
++
++    # --- Native Spoof Disable Secure Window Override ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x1
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_ScreenCaptureInternal_setSecureContentPolicy
++
++    const/4 p1, 0x1
++
++    :cond_ScreenCaptureInternal_setSecureContentPolicy
++    # -------------------------------------------------
+     iput p1, p0, Landroid/window/ScreenCaptureInternal$CaptureArgs$Builder;->mSecureContentPolicy:I
+ 
+     .line 615
+--- a/android/window/ScreenCapture$ScreenCaptureParams$Builder.smali
++++ b/android/window/ScreenCapture$ScreenCaptureParams$Builder.smali
+@@ -159,10 +159,26 @@
+ .end method
+ 
+ .method public blacklist setSecureContentPolicy(I)Landroid/window/ScreenCapture$ScreenCaptureParams$Builder;
+-    .locals 0
++    .locals 2
+     .param p1, "secureContentPolicy"    # I
+ 
+     .line 385
++
++    # --- Native Spoof Disable Secure Window Override ---
++    const-string v0, "persist.sys.spoof.disable_secure_window"
++
++    const/4 v1, 0x1
++
++    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_ScreenCaptureParams_setSecureContentPolicy
++
++    const/4 p1, 0x1
++
++    :cond_ScreenCaptureParams_setSecureContentPolicy
++    # -------------------------------------------------
+     iput p1, p0, Landroid/window/ScreenCapture$ScreenCaptureParams$Builder;->mSecureContentPolicy:I
+ 
+     .line 386

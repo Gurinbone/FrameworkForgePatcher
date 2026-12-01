@@ -4,10 +4,35 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .common import make_diff, run_cmd, sanitize_smali_dir, sha256_file
+
+_SECURE_WINDOW_PREF_RE = re.compile(
+    r'\n[ \t]*<[^<]*android:key="persist\.sys\.spoof\.disable_secure_window"[^>]*/>[ \t]*\n?',
+    re.DOTALL,
+)
+
+
+def filter_spoof_settings_xml(xml_content: str, include_flag_secure: bool) -> str:
+    if include_flag_secure:
+        if 'android:key="persist.sys.spoof.disable_secure_window"' not in xml_content:
+            raise ValueError("device_spoof_pif_settings.xml is missing disable_secure_window preference")
+        ET.fromstring(xml_content)
+        return xml_content
+
+    filtered, count = _SECURE_WINDOW_PREF_RE.subn("", xml_content)
+    if count != 1:
+        raise ValueError(
+            f"Expected 1 disable_secure_window preference in device_spoof_pif_settings.xml, stripped {count}"
+        )
+    if "persist.sys.spoof.disable_secure_window" in filtered:
+        raise ValueError("disable_secure_window reference still present after XML filtering")
+    ET.fromstring(filtered)
+    return filtered
 
 
 def patch_other_personal_settings_xml(xml_content: str) -> str:
@@ -71,8 +96,11 @@ def patch_settings(
     work_dir: Path,
     include_spoof_ui: bool = True,
     include_notif_ui: bool = True,
+    include_flag_secure: bool = True,
 ):
-    labels = (["SPOOF UI"] if include_spoof_ui else []) + (["CN NOTIF FIX UI"] if include_notif_ui else [])
+    labels = (
+        [f"SPOOF UI (flag-secure={'ON' if include_flag_secure else 'OFF'})"] if include_spoof_ui else []
+    ) + (["CN NOTIF FIX UI"] if include_notif_ui else [])
     if not labels:
         print("[i] Skipping Settings.apk (no UI features selected).")
         return
@@ -92,11 +120,22 @@ def patch_settings(
 
     if include_spoof_ui:
         os.makedirs(decoded / "res/xml", exist_ok=True)
-        shutil.copy2(
-            spoof_dir / "res/xml/device_spoof_pif_settings.xml",
-            decoded / "res/xml/device_spoof_pif_settings.xml",
+        spoof_xml_src = spoof_dir / "res/xml/device_spoof_pif_settings.xml"
+        orig_spoof_xml = spoof_xml_src.read_text(encoding="utf-8")
+        rendered_spoof_xml = filter_spoof_settings_xml(orig_spoof_xml, include_flag_secure=include_flag_secure)
+        (decoded / "res/xml/device_spoof_pif_settings.xml").write_text(rendered_spoof_xml, encoding="utf-8")
+        print(
+            "[+] Injected res/xml/device_spoof_pif_settings.xml "
+            f"(disable_secure_window toggle: {'INCLUDED' if include_flag_secure else 'OMITTED'})"
         )
-        print("[+] Injected res/xml/device_spoof_pif_settings.xml")
+        spoof_xml_diff = patches_dir / "settings_spoof_xml.diff"
+        if rendered_spoof_xml != orig_spoof_xml:
+            spoof_xml_diff.write_text(
+                make_diff("res/xml/device_spoof_pif_settings.xml", orig_spoof_xml, rendered_spoof_xml),
+                encoding="utf-8",
+            )
+        elif spoof_xml_diff.exists():
+            spoof_xml_diff.unlink()
 
         ops_xml_file = decoded / "res/xml/other_personal_settings.xml"
         orig_ops = ops_xml_file.read_text(encoding="utf-8")

@@ -1,14 +1,14 @@
 --- a/com/android/server/wm/WindowManagerServiceImpl.smali
 +++ b/com/android/server/wm/WindowManagerServiceImpl.smali
-@@ -4777,6 +4777,24 @@
-     .param p1, "w"    # Lcom/android/server/wm/WindowState;
+@@ -12042,6 +12042,24 @@
+ .method public notAllowCaptureDisplay(Lcom/android/server/wm/RootWindowContainer;I)Z
+     .locals 4
  
-     .line 2379
 +
 +    # --- Native Spoof Disable Secure Capture Bypass ---
 +    const-string v0, "persist.sys.spoof.disable_secure_window"
 +
-+    const/4 v1, 0x0
++    const/4 v1, 0x1
 +
 +    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
 +
@@ -22,18 +22,18 @@
 +
 +    :cond_spoof_miui_cap_continue
 +    # --------------------------------------------------
-     invoke-virtual {p1}, Lcom/android/server/wm/WindowState;->isVisible()Z
+     invoke-static {}, Landroid/os/Binder;->getCallingUid()I
  
      move-result v0
-@@ -15142,6 +15160,19 @@
-     .line 1840
-     .local v0, "hasSecure":Z
+@@ -13171,6 +13189,19 @@
+     move v0, v2
+ 
      :goto_0
 +    if-eqz v0, :cond_spoof_miui_sec_done
 +
 +    const-string v3, "persist.sys.spoof.disable_secure_window"
 +
-+    invoke-static {v3, v2}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++    invoke-static {v3, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
 +
 +    move-result v3
 +

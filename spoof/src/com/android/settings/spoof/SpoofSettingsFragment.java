@@ -234,7 +234,7 @@ public class SpoofSettingsFragment extends MiuiSettingsPreferenceFragment implem
                     if (SystemProperties.get(PROP_PHOTOS_SWITCH, "").isEmpty()) {
                         setPropSafe(PROP_PHOTOS_SWITCH, "true");
                     }
-                    if (SystemProperties.get(PROP_DISABLE_SECURE_WINDOW, "").isEmpty()) {
+                    if (mSecureWindowPref != null && SystemProperties.get(PROP_DISABLE_SECURE_WINDOW, "").isEmpty()) {
                         setPropSafe(PROP_DISABLE_SECURE_WINDOW, "true");
                     }
                 }
