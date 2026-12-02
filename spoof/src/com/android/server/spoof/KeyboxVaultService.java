@@ -5,11 +5,13 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
+import android.hardware.security.keymint.Tag;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Parcel;
 import android.os.SystemProperties;
 import android.provider.Settings;
+import android.security.KeyStore2;
 import android.system.Os;
 import android.util.Base64;
 import android.util.Log;
@@ -36,8 +38,12 @@ import com.android.internal.org.bouncycastle.asn1.pkcs.RSAPrivateKey;
 import com.android.internal.org.bouncycastle.asn1.sec.ECPrivateKey;
 import com.android.internal.org.bouncycastle.asn1.x500.X500Name;
 import com.android.internal.org.bouncycastle.asn1.x509.AlgorithmIdentifier;
+import com.android.internal.org.bouncycastle.asn1.x509.AuthorityKeyIdentifier;
+import com.android.internal.org.bouncycastle.asn1.x509.BasicConstraints;
 import com.android.internal.org.bouncycastle.asn1.x509.Extension;
+import com.android.internal.org.bouncycastle.asn1.x509.Extensions;
 import com.android.internal.org.bouncycastle.asn1.x509.KeyUsage;
+import com.android.internal.org.bouncycastle.asn1.x509.SubjectKeyIdentifier;
 import com.android.internal.org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import com.android.internal.org.bouncycastle.asn1.x9.X9ObjectIdentifiers;
 import com.android.internal.org.bouncycastle.cert.X509CertificateHolder;
@@ -133,6 +139,7 @@ public final class KeyboxVaultService {
     private static final String PROP_KEYBOX_CHECKED = "persist.sys.spoof.keybox_checked";
     private static final String PROP_KEYBOX_SRV_STATUS = "persist.sys.spoof.keybox_srv_status";
     private static final String PROP_SPOOF_PATCH = "persist.sys.spoof.patch";
+    private static final String PROP_VBMETA_DIGEST = "persist.sys.spoof.vbmeta_digest";
 
     private static final String MIRROR_HTTPS = "https://evoker.qzz.io";
     private static final String MIRROR_HTTP = "http://evoker.qzz.io";
@@ -144,9 +151,12 @@ public final class KeyboxVaultService {
     private static final ASN1ObjectIdentifier OID_KEY_USAGE =
             new ASN1ObjectIdentifier("2.5.29.15");
 
-    // KeyMint Algorithm constants (android.hardware.security.keymint.Algorithm)
+    // KeyMint Algorithm & Purpose constants (android.hardware.security.keymint)
     private static final int KM_ALG_RSA = 1;
     private static final int KM_ALG_EC = 3;
+    private static final int KM_PURPOSE_ENCRYPT = 0;
+    private static final int KM_PURPOSE_DECRYPT = 1;
+    private static final int KM_PURPOSE_ATTEST_KEY = 7;
 
     // Core always-attested packages
     private static final Set<String> CORE_TARGET_PKGS = new HashSet<>(Arrays.asList(
@@ -169,18 +179,38 @@ public final class KeyboxVaultService {
     private static ParsedKeybox sParsedKeybox;
     private static long sKeyboxMtime = -1L;
 
+    // Cached Android 16/17 KeyMint 4 MODULE_HASH (SHA-256 of KeyStore2 supplementary CBOR)
+    private static volatile byte[] sCachedModuleHash = null;
+    private static volatile boolean sModuleHashChecked = false;
+
     // Cached configured apps JSON (avoids re-parsing Settings.Global on every attestation check)
     private static volatile String sCachedAppsRaw = null;
     private static volatile JSONObject sCachedAppsJson = null;
 
-    // Bounded LRU cache: "uid:alias" -> [leafDer, caChainDer]
-    private static final int MAX_CHAIN_CACHE = 256;
-    private static final Map<String, byte[][]> sChainCache = new LinkedHashMap<String, byte[][]>(64, 0.75f, true) {
+    // Bounded LRU cache keyed by uid:a:<alias>, uid:id:<keyId>, uid:spki:<sha256>
+    private static final int MAX_CHAIN_CACHE = 512;
+    private static final Map<String, ChainCacheEntry> sChainCache = new LinkedHashMap<String, ChainCacheEntry>(128, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, byte[][]> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, ChainCacheEntry> eldest) {
             return size() > MAX_CHAIN_CACHE;
         }
     };
+
+    private static final class ChainCacheEntry {
+        final byte[] leaf;
+        final byte[] chain;
+        final int osVersion;
+        final int osPatchLevel;
+        final int vendorBootPatchLevel;
+
+        ChainCacheEntry(byte[] leaf, byte[] chain, int osVersion, int osPatchLevel, int vendorBootPatchLevel) {
+            this.leaf = leaf;
+            this.chain = chain;
+            this.osVersion = osVersion;
+            this.osPatchLevel = osPatchLevel;
+            this.vendorBootPatchLevel = vendorBootPatchLevel;
+        }
+    }
 
     private static final class KeyMaterial {
         PrivateKey privateKey;
@@ -238,7 +268,13 @@ public final class KeyboxVaultService {
             if (sBootScheduled) return;
             sBootScheduled = true;
         }
-        Log.i(TAG, "SystemServer KeyboxVault initialized (rootless in-framework mode).");
+        Log.i(TAG, "SystemServer KeyboxVault initialized (rootless in-framework v2.1 RKP/KeyMint4 mode).");
+
+        // Synchronize non-zero vbmeta digest prop and warm KeyMint 4 MODULE_HASH at boot
+        try {
+            ensureSyncedVbmetaDigestProp();
+            getModuleHashBytes();
+        } catch (Throwable ignored) {}
 
         // Ensure existing keybox.xml is locked 0600 system:system and warmed into memory
         try {
@@ -390,6 +426,34 @@ public final class KeyboxVaultService {
         boolean noAuthRequired = data.readInt() != 0;
         int requestedSecLevel = data.readInt();
 
+        long keyId = 0L;
+        String spkiSha256Hex = "";
+        Map<Integer, byte[]> attestIds = null;
+        boolean hasAttestKey = false;
+        if (data.dataAvail() > 0) {
+            keyId = data.readLong();
+            if (data.dataAvail() > 0) {
+                String s = data.readString();
+                if (s != null) spkiSha256Hex = s;
+            }
+            if (data.dataAvail() > 0) {
+                int idCount = data.readInt();
+                if (idCount > 0 && idCount <= 16) {
+                    attestIds = new TreeMap<>();
+                    for (int i = 0; i < idCount; i++) {
+                        int tagNo = data.readInt();
+                        byte[] val = data.createByteArray();
+                        if (val != null && val.length > 0 && ((tagNo >= 710 && tagNo <= 717) || tagNo == 723)) {
+                            attestIds.put(tagNo, val);
+                        }
+                    }
+                }
+            }
+            if (data.dataAvail() > 0) {
+                hasAttestKey = data.readInt() != 0;
+            }
+        }
+
         final long token = Binder.clearCallingIdentity();
         try {
             if (!isMasterEnabled() || "1".equals(SystemProperties.get(PROP_KEYBOX_CLEARED, "0"))) {
@@ -421,14 +485,18 @@ public final class KeyboxVaultService {
                 return;
             }
 
+            boolean isAttestKeyPurpose = hasPurpose(purposes, KM_PURPOSE_ATTEST_KEY);
             byte[] forgedLeaf = null;
+            boolean usedResign = false;
             if (origLeafDer != null && origLeafDer.length > 0) {
-                forgedLeaf = resignLeafHack(origLeafDer, signerMat, challenge, requestedSecLevel);
+                forgedLeaf = resignLeafHack(origLeafDer, signerMat, challenge, requestedSecLevel,
+                        attestIds, isAttestKeyPurpose);
+                if (forgedLeaf != null) usedResign = true;
             }
             if (forgedLeaf == null && fallbackPubKeyDer != null && fallbackPubKeyDer.length > 0) {
                 forgedLeaf = buildSyntheticLeaf(callingUid, fallbackPubKeyDer, signerMat, challenge,
                         algorithm, keySize, ecCurve, purposes, digests, paddings, blockModes,
-                        noAuthRequired, requestedSecLevel);
+                        noAuthRequired, requestedSecLevel, attestIds);
             }
 
             if (forgedLeaf == null) {
@@ -437,21 +505,34 @@ public final class KeyboxVaultService {
                 return;
             }
 
-            if (alias != null && !alias.isEmpty()) {
-                String cacheKey = callingUid + ":" + alias;
-                synchronized (sChainCache) {
-                    sChainCache.put(cacheKey, new byte[][] { forgedLeaf, signerMat.caChainConcatDer });
-                }
+            int osVer = getOsVersionInt();
+            int[] patchInts = getActivePatchInts();
+            int osPatch = patchInts[0];
+            int vbPatch = patchInts[1];
+
+            if (spkiSha256Hex.isEmpty()) {
+                spkiSha256Hex = extractSpkiSha256Hex(forgedLeaf);
             }
+            ChainCacheEntry entry = new ChainCacheEntry(
+                    forgedLeaf, signerMat.caChainConcatDer, osVer, osPatch, vbPatch);
+            putChainCache(callingUid, alias, keyId, spkiSha256Hex, entry);
 
             Log.i(TAG, "Attested uid=" + callingUid + " alg=" + (wantRsa ? "RSA" : "EC")
-                    + " mode=" + (origLeafDer != null ? "leaf-hack" : "synthetic")
+                    + " secLvl=" + requestedSecLevel
+                    + " attestKey=" + hasAttestKey
+                    + " mode=" + (usedResign ? "leaf-resign" : "synthetic")
+                    + " attestIds=" + (attestIds != null ? attestIds.size() : 0)
+                    + " modHash=" + (getModuleHashBytes() != null)
+                    + " keyId=" + keyId
                     + " certs=" + (signerMat.certCount + 1));
 
             reply.writeNoException();
             reply.writeInt(0); // success
             reply.writeByteArray(forgedLeaf);
             reply.writeByteArray(signerMat.caChainConcatDer);
+            reply.writeInt(osVer);
+            reply.writeInt(osPatch);
+            reply.writeInt(vbPatch);
         } catch (Throwable t) {
             Log.e(TAG, "handleSignAttestation failed for uid=" + callingUid + ": " + t.getMessage(), t);
             reply.writeNoException();
@@ -463,25 +544,150 @@ public final class KeyboxVaultService {
 
     private static void handleGetCachedChain(int callingUid, Parcel data, Parcel reply) {
         String alias = data.readString();
-        if (alias == null || alias.isEmpty() || !isMasterEnabled()
-                || "1".equals(SystemProperties.get(PROP_KEYBOX_CLEARED, "0"))) {
+        long keyId = 0L;
+        String spkiSha256Hex = "";
+        byte[] origLeafDer = null;
+        int requestedSecLevel = 1;
+        if (data.dataAvail() > 0) {
+            keyId = data.readLong();
+            if (data.dataAvail() > 0) {
+                String s = data.readString();
+                if (s != null) spkiSha256Hex = s;
+            }
+            if (data.dataAvail() > 0) {
+                origLeafDer = data.createByteArray();
+            }
+            if (data.dataAvail() > 0) {
+                requestedSecLevel = data.readInt();
+            }
+        }
+
+        final long token = Binder.clearCallingIdentity();
+        try {
+            if (!isMasterEnabled() || "1".equals(SystemProperties.get(PROP_KEYBOX_CLEARED, "0"))) {
+                reply.writeNoException();
+                reply.writeInt(1);
+                return;
+            }
+
+            ChainCacheEntry cached = lookupChainCache(callingUid, alias, keyId, spkiSha256Hex);
+            if (cached == null && origLeafDer != null && origLeafDer.length > 0
+                    && isUidEligibleForAttestation(callingUid)) {
+                ParsedKeybox kb = getOrLoadKeybox();
+                if (kb != null && (kb.ecKey != null || kb.rsaKey != null)) {
+                    X509CertificateHolder origHolder = null;
+                    try {
+                        origHolder = new X509CertificateHolder(origLeafDer);
+                    } catch (Throwable ignored) {}
+                    if (origHolder != null && origHolder.getExtension(OID_KEY_ATTESTATION) != null) {
+                        boolean wantRsa = isRsaSubjectPublicKey(origHolder);
+                        KeyMaterial signerMat = wantRsa
+                                ? (kb.rsaKey != null ? kb.rsaKey : kb.ecKey)
+                                : (kb.ecKey != null ? kb.ecKey : kb.rsaKey);
+                        if (signerMat != null && signerMat.privateKey != null && signerMat.issuerHolder != null) {
+                            X500Name origIssuer = origHolder.getIssuer();
+                            X500Name kbIssuer = signerMat.issuerHolder.getSubject();
+                            if (origIssuer == null || kbIssuer == null || !origIssuer.equals(kbIssuer)) {
+                                byte[] forged = resignLeafHack(origLeafDer, signerMat, null,
+                                        requestedSecLevel, null, false);
+                                if (forged != null) {
+                                    int osVer = getOsVersionInt();
+                                    int[] patchInts = getActivePatchInts();
+                                    cached = new ChainCacheEntry(
+                                            forged, signerMat.caChainConcatDer, osVer, patchInts[0], patchInts[1]);
+                                    if (spkiSha256Hex.isEmpty()) {
+                                        spkiSha256Hex = extractSpkiSha256Hex(forged);
+                                    }
+                                    putChainCache(callingUid, alias, keyId, spkiSha256Hex, cached);
+                                    Log.i(TAG, "Re-attested getKeyEntry uid=" + callingUid
+                                            + " keyId=" + keyId + " secLvl=" + requestedSecLevel
+                                            + " certs=" + (signerMat.certCount + 1));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (cached != null && cached.leaf != null && cached.chain != null) {
+                reply.writeNoException();
+                reply.writeInt(0);
+                reply.writeByteArray(cached.leaf);
+                reply.writeByteArray(cached.chain);
+                reply.writeInt(cached.osVersion);
+                reply.writeInt(cached.osPatchLevel);
+                reply.writeInt(cached.vendorBootPatchLevel);
+            } else {
+                reply.writeNoException();
+                reply.writeInt(1);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "handleGetCachedChain error: " + t.getMessage());
             reply.writeNoException();
             reply.writeInt(1);
-            return;
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
-        byte[][] cached;
+    }
+
+    private static void putChainCache(int uid, String alias, long keyId, String spkiSha256Hex, ChainCacheEntry entry) {
         synchronized (sChainCache) {
-            cached = sChainCache.get(callingUid + ":" + alias);
+            if (alias != null && !alias.isEmpty()) {
+                sChainCache.put(uid + ":a:" + alias, entry);
+            }
+            if (keyId != 0L) {
+                sChainCache.put(uid + ":id:" + keyId, entry);
+            }
+            if (spkiSha256Hex != null && !spkiSha256Hex.isEmpty()) {
+                sChainCache.put(uid + ":spki:" + spkiSha256Hex, entry);
+            }
         }
-        if (cached != null && cached.length == 2 && cached[0] != null && cached[1] != null) {
-            reply.writeNoException();
-            reply.writeInt(0);
-            reply.writeByteArray(cached[0]);
-            reply.writeByteArray(cached[1]);
-        } else {
-            reply.writeNoException();
-            reply.writeInt(1);
+    }
+
+    private static ChainCacheEntry lookupChainCache(int uid, String alias, long keyId, String spkiSha256Hex) {
+        synchronized (sChainCache) {
+            ChainCacheEntry e = null;
+            if (alias != null && !alias.isEmpty()) {
+                e = sChainCache.get(uid + ":a:" + alias);
+            }
+            if (e == null && keyId != 0L) {
+                e = sChainCache.get(uid + ":id:" + keyId);
+            }
+            if (e == null && spkiSha256Hex != null && !spkiSha256Hex.isEmpty()) {
+                e = sChainCache.get(uid + ":spki:" + spkiSha256Hex);
+            }
+            return e;
         }
+    }
+
+    private static boolean hasPurpose(int[] purposes, int target) {
+        if (purposes == null) return false;
+        for (int p : purposes) {
+            if (p == target) return true;
+        }
+        return false;
+    }
+
+    private static boolean isRsaSubjectPublicKey(X509CertificateHolder holder) {
+        try {
+            SubjectPublicKeyInfo spki = holder.getSubjectPublicKeyInfo();
+            if (spki != null && spki.getAlgorithm() != null) {
+                return PKCSObjectIdentifiers.rsaEncryption.equals(spki.getAlgorithm().getAlgorithm());
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static String extractSpkiSha256Hex(byte[] certDer) {
+        if (certDer == null || certDer.length == 0) return "";
+        try {
+            X509CertificateHolder holder = new X509CertificateHolder(certDer);
+            SubjectPublicKeyInfo spki = holder.getSubjectPublicKeyInfo();
+            if (spki != null) {
+                return bytesToHex(sha256Bytes(spki.getEncoded()));
+            }
+        } catch (Throwable ignored) {}
+        return "";
     }
 
     /**
@@ -491,7 +697,9 @@ public final class KeyboxVaultService {
      * VERIFIED/deviceLocked=true + active security patch levels, and re-signs with keybox.xml.
      */
     private static byte[] resignLeafHack(byte[] origLeafDer, KeyMaterial signer,
-                                         byte[] challenge, int requestedSecLevel) {
+                                         byte[] challenge, int requestedSecLevel,
+                                         Map<Integer, byte[]> extraAttestIds,
+                                         boolean isAttestKeyPurpose) {
         try {
             X509CertificateHolder origHolder = new X509CertificateHolder(origLeafDer);
             Extension origAttestExt = origHolder.getExtension(OID_KEY_ATTESTATION);
@@ -519,7 +727,9 @@ public final class KeyboxVaultService {
             int kmSecLvl = origKmSec.intValueExact();
             if (kmSecLvl < 1) kmSecLvl = secLvl;
 
-            ASN1Sequence patchedTee = patchHardwareEnforced(teeEnforced);
+            int verInt = 300;
+            try { verInt = attestVer.intValueExact(); } catch (Throwable ignored) {}
+            ASN1Sequence patchedTee = patchHardwareEnforced(teeEnforced, extraAttestIds, verInt >= 400);
 
             ASN1EncodableVector newDescVec = new ASN1EncodableVector();
             newDescVec.add(attestVer);
@@ -563,11 +773,32 @@ public final class KeyboxVaultService {
             X509v3CertificateBuilder builder = new X509v3CertificateBuilder(
                     issuerDn, serial, notBefore, notAfter, subjectDn, spki);
 
+            // Copy only standard KeyMint leaf extensions; strip RKP CA-specific extensions
             Extension origKu = origHolder.getExtension(OID_KEY_USAGE);
             if (origKu != null) {
                 builder.addExtension(origKu);
             } else {
-                builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature));
+                int kuBits = isAttestKeyPurpose ? KeyUsage.keyCertSign : KeyUsage.digitalSignature;
+                builder.addExtension(Extension.keyUsage, true, new KeyUsage(kuBits));
+            }
+            Extension origBc = origHolder.getExtension(Extension.basicConstraints);
+            if (origBc != null) {
+                try {
+                    BasicConstraints bc = BasicConstraints.getInstance(origBc.getParsedValue());
+                    if (bc != null && bc.isCA()) {
+                        builder.addExtension(origBc);
+                    }
+                } catch (Throwable ignored) {}
+            } else if (isAttestKeyPurpose) {
+                builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(true));
+            }
+            Extension origSki = origHolder.getExtension(Extension.subjectKeyIdentifier);
+            if (origSki != null) {
+                builder.addExtension(origSki);
+            }
+            byte[] issuerSki = extractSubjectKeyId(signer.issuerHolder);
+            if (issuerSki != null && issuerSki.length > 0) {
+                builder.addExtension(Extension.authorityKeyIdentifier, false, new AuthorityKeyIdentifier(issuerSki));
             }
             builder.addExtension(OID_KEY_ATTESTATION, false, newKeyDesc);
 
@@ -580,11 +811,9 @@ public final class KeyboxVaultService {
         }
     }
 
-    /**
-     * Rebuilds hardwareEnforced AuthorizationList in strictly ascending canonical DER tag order,
-     * replacing RootOfTrust (704) with VERIFIED/deviceLocked=true and updating patch levels (706/718/719).
-     */
-    private static ASN1Sequence patchHardwareEnforced(ASN1Sequence origTee) {
+    private static ASN1Sequence patchHardwareEnforced(ASN1Sequence origTee,
+                                                      Map<Integer, byte[]> extraAttestIds,
+                                                      boolean includeModuleHash) {
         TreeMap<Integer, ASN1Encodable> tags = new TreeMap<>();
         byte[] origVbk = null;
         byte[] origVbh = null;
@@ -624,6 +853,21 @@ public final class KeyboxVaultService {
             tags.put(718, new ASN1Integer(patchInts[1]));
             tags.put(719, new ASN1Integer(patchInts[1]));
         }
+        // Merge any requested ATTESTATION_ID_* tags (710-717, 723) if absent
+        if (extraAttestIds != null) {
+            for (Map.Entry<Integer, byte[]> e : extraAttestIds.entrySet()) {
+                if (!tags.containsKey(e.getKey()) && e.getValue() != null && e.getValue().length > 0) {
+                    tags.put(e.getKey(), new DEROctetString(e.getValue()));
+                }
+            }
+        }
+        // KeyMint 4 (Android 16/17): preserve existing tag 724 or populate MODULE_HASH
+        if (includeModuleHash && !tags.containsKey(724)) {
+            byte[] modHash = getModuleHashBytes();
+            if (modHash != null && modHash.length == 32) {
+                tags.put(724, new DEROctetString(modHash));
+            }
+        }
 
         ASN1EncodableVector out = new ASN1EncodableVector();
         for (Map.Entry<Integer, ASN1Encodable> e : tags.entrySet()) {
@@ -638,7 +882,8 @@ public final class KeyboxVaultService {
     private static byte[] buildSyntheticLeaf(int callingUid, byte[] pubKeyDer, KeyMaterial signer,
                                              byte[] challenge, int algorithm, int keySize, int ecCurve,
                                              int[] purposes, int[] digests, int[] paddings,
-                                             int[] blockModes, boolean noAuthRequired, int requestedSecLevel) {
+                                             int[] blockModes, boolean noAuthRequired, int requestedSecLevel,
+                                             Map<Integer, byte[]> attestIds) {
         try {
             TreeMap<Integer, ASN1Encodable> swTags = new TreeMap<>();
             swTags.put(701, new ASN1Integer(System.currentTimeMillis())); // creationDateTime
@@ -665,6 +910,21 @@ public final class KeyboxVaultService {
                 teeTags.put(718, new ASN1Integer(patchInts[1]));
                 teeTags.put(719, new ASN1Integer(patchInts[1]));
             }
+            if (attestIds != null) {
+                for (Map.Entry<Integer, byte[]> e : attestIds.entrySet()) {
+                    if (e.getValue() != null && e.getValue().length > 0) {
+                        teeTags.put(e.getKey(), new DEROctetString(e.getValue()));
+                    }
+                }
+            }
+            byte[] modHash = getModuleHashBytes();
+            int kmVersion = 300;
+            if (modHash != null && modHash.length == 32) {
+                teeTags.put(724, new DEROctetString(modHash));
+                if (Build.VERSION.SDK_INT >= 36) {
+                    kmVersion = 400;
+                }
+            }
 
             ASN1EncodableVector swVec = new ASN1EncodableVector();
             for (Map.Entry<Integer, ASN1Encodable> e : swTags.entrySet()) {
@@ -677,9 +937,9 @@ public final class KeyboxVaultService {
 
             int secLvl = (requestedSecLevel == 2) ? 2 : 1;
             ASN1EncodableVector descVec = new ASN1EncodableVector();
-            descVec.add(new ASN1Integer(300)); // KeyMint 3 attestationVersion
+            descVec.add(new ASN1Integer(kmVersion));
             descVec.add(new ASN1Enumerated(secLvl));
-            descVec.add(new ASN1Integer(300)); // KeyMint 3 keyMintVersion
+            descVec.add(new ASN1Integer(kmVersion));
             descVec.add(new ASN1Enumerated(secLvl));
             descVec.add(new DEROctetString(challenge != null ? challenge : new byte[0]));
             descVec.add(new DEROctetString(new byte[0])); // uniqueId
@@ -705,7 +965,21 @@ public final class KeyboxVaultService {
                     notAfter,
                     new X500Name("CN=Android Keystore Key"),
                     spki);
-            builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature));
+            boolean isAttestKey = hasPurpose(purposes, KM_PURPOSE_ATTEST_KEY);
+            if (isAttestKey) {
+                builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(true));
+                builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.keyCertSign));
+            } else {
+                int kuBits = KeyUsage.digitalSignature;
+                if (hasPurpose(purposes, KM_PURPOSE_ENCRYPT) || hasPurpose(purposes, KM_PURPOSE_DECRYPT)) {
+                    kuBits |= KeyUsage.keyEncipherment;
+                }
+                builder.addExtension(Extension.keyUsage, true, new KeyUsage(kuBits));
+            }
+            byte[] issuerSki = extractSubjectKeyId(signer.issuerHolder);
+            if (issuerSki != null && issuerSki.length > 0) {
+                builder.addExtension(Extension.authorityKeyIdentifier, false, new AuthorityKeyIdentifier(issuerSki));
+            }
             builder.addExtension(OID_KEY_ATTESTATION, false, new DERSequence(descVec));
 
             String sigAlg = signer.isEc ? "SHA256withECDSA" : "SHA256withRSA";
@@ -715,6 +989,48 @@ public final class KeyboxVaultService {
             Log.w(TAG, "buildSyntheticLeaf failed: " + t.getMessage());
             return null;
         }
+    }
+
+    private static byte[] extractSubjectKeyId(X509CertificateHolder holder) {
+        if (holder == null) return null;
+        try {
+            Extensions exts = holder.getExtensions();
+            if (exts != null) {
+                SubjectKeyIdentifier ski = SubjectKeyIdentifier.fromExtensions(exts);
+                if (ski != null && ski.getKeyIdentifier() != null && ski.getKeyIdentifier().length > 0) {
+                    return ski.getKeyIdentifier();
+                }
+            }
+            SubjectPublicKeyInfo spki = holder.getSubjectPublicKeyInfo();
+            if (spki != null && spki.getPublicKeyData() != null) {
+                byte[] pubBytes = spki.getPublicKeyData().getBytes();
+                if (pubBytes != null && pubBytes.length > 0) {
+                    return MessageDigest.getInstance("SHA-1").digest(pubBytes);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static byte[] getModuleHashBytes() {
+        byte[] cached = sCachedModuleHash;
+        if (cached != null) return cached;
+        if (sModuleHashChecked) return null;
+        sModuleHashChecked = true;
+        try {
+            byte[] cbor = KeyStore2.getInstance().getSupplementaryAttestationInfo(Tag.MODULE_HASH);
+            if (cbor != null && cbor.length > 0) {
+                byte[] hash = sha256Bytes(cbor);
+                if (hash != null && hash.length == 32) {
+                    sCachedModuleHash = hash;
+                    Log.i(TAG, "Cached KeyMint 4 MODULE_HASH (" + bytesToHex(hash).substring(0, 12) + "...)");
+                    return hash;
+                }
+            }
+        } catch (Throwable t) {
+            Log.d(TAG, "getSupplementaryAttestationInfo(MODULE_HASH) unavailable: " + t.getMessage());
+        }
+        return null;
     }
 
     private static DERSet intArrayToDerSet(int[] vals) {
@@ -767,6 +1083,21 @@ public final class KeyboxVaultService {
         }
     }
 
+    private static void ensureSyncedVbmetaDigestProp() {
+        byte[] stock = hexTo32Bytes(SystemProperties.get("ro.boot.vbmeta.digest", ""));
+        if (isNonZero32(stock)) {
+            return;
+        }
+        byte[] existing = hexTo32Bytes(SystemProperties.get(PROP_VBMETA_DIGEST, ""));
+        if (isNonZero32(existing)) {
+            return;
+        }
+        byte[] derived = sha256Bytes(("FrameworkForge:vbh:" + Build.FINGERPRINT).getBytes(StandardCharsets.UTF_8));
+        if (isNonZero32(derived)) {
+            setPropSafe(PROP_VBMETA_DIGEST, bytesToHex(derived));
+        }
+    }
+
     private static DERSequence buildRootOfTrust(byte[] origVbk, byte[] origVbh) {
         byte[] vbk = isNonZero32(origVbk)
                 ? origVbk
@@ -774,9 +1105,15 @@ public final class KeyboxVaultService {
 
         byte[] vbh = hexTo32Bytes(SystemProperties.get("ro.boot.vbmeta.digest", ""));
         if (!isNonZero32(vbh)) {
-            vbh = isNonZero32(origVbh)
-                    ? origVbh
-                    : sha256Bytes(("FrameworkForge:vbh:" + Build.FINGERPRINT).getBytes(StandardCharsets.UTF_8));
+            vbh = hexTo32Bytes(SystemProperties.get(PROP_VBMETA_DIGEST, ""));
+            if (!isNonZero32(vbh)) {
+                vbh = isNonZero32(origVbh)
+                        ? origVbh
+                        : sha256Bytes(("FrameworkForge:vbh:" + Build.FINGERPRINT).getBytes(StandardCharsets.UTF_8));
+                if (isNonZero32(vbh)) {
+                    setPropSafe(PROP_VBMETA_DIGEST, bytesToHex(vbh));
+                }
+            }
         }
 
         ASN1EncodableVector rot = new ASN1EncodableVector();

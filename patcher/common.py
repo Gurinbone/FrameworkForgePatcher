@@ -254,32 +254,42 @@ def repack_archive(unpacked_dir: Path, orig_archive: Path, out_archive: Path):
     if out_archive.exists():
         out_archive.unlink()
     out_archive.parent.mkdir(parents=True, exist_ok=True)
+    tmp_unaligned = out_archive.with_name(f"{out_archive.name}.unaligned")
+    if tmp_unaligned.exists():
+        tmp_unaligned.unlink()
 
-    with zipfile.ZipFile(out_archive, "w") as out_zf:
-        written = set()
-        for name in orig_entries:
-            file_path = unpacked_dir / name
-            if file_path.is_file():
-                compress = (
-                    zipfile.ZIP_STORED
-                    if name.startswith("classes") and name.endswith(".dex")
-                    else zipfile.ZIP_DEFLATED
-                )
-                out_zf.write(file_path, arcname=name, compress_type=compress)
-                written.add(name)
-
-        for root, _, files in os.walk(unpacked_dir):
-            for file in sorted(files):
-                rel = os.path.relpath(os.path.join(root, file), unpacked_dir)
-                if rel not in written:
+    try:
+        with zipfile.ZipFile(tmp_unaligned, "w") as out_zf:
+            written = set()
+            for name in orig_entries:
+                file_path = unpacked_dir / name
+                if file_path.is_file():
                     compress = (
                         zipfile.ZIP_STORED
-                        if rel.startswith("classes") and rel.endswith(".dex")
+                        if name.startswith("classes") and name.endswith(".dex")
                         else zipfile.ZIP_DEFLATED
                     )
-                    out_zf.write(unpacked_dir / rel, arcname=rel, compress_type=compress)
-                    written.add(rel)
+                    out_zf.write(file_path, arcname=name, compress_type=compress)
+                    written.add(name)
 
+            for root, _, files in os.walk(unpacked_dir):
+                for file in sorted(files):
+                    rel = os.path.relpath(os.path.join(root, file), unpacked_dir)
+                    if rel not in written:
+                        compress = (
+                            zipfile.ZIP_STORED
+                            if rel.startswith("classes") and rel.endswith(".dex")
+                            else zipfile.ZIP_DEFLATED
+                        )
+                        out_zf.write(unpacked_dir / rel, arcname=rel, compress_type=compress)
+                        written.add(rel)
+
+        run_cmd(["zipalign", "-f", "4", str(tmp_unaligned), str(out_archive)])
+    finally:
+        if tmp_unaligned.exists():
+            tmp_unaligned.unlink()
+
+    run_cmd(["zipalign", "-c", "4", str(out_archive)])
     run_cmd(["unzip", "-tq", str(out_archive)])
 
 
