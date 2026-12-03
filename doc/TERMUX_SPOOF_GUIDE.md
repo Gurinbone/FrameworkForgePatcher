@@ -1,24 +1,35 @@
 # Complete FrameworkForgePatcher Guide (Beginner to Advanced)
 
-A practical, end-to-end guide for setting up and running **FrameworkForgePatcher v2.0** on an **Android 17 / HyperOS 4 (ARM64 / `aarch64`)** device directly in **Termux** — covering the mandatory Termux environment setup required to rebuild **`Settings.apk`** cleanly, the **Pure-JAR Rootless In-SystemServer Keybox Vault** architecture, a complete reference of **all 9 modular features** and **CLI flags**, ready-to-use build recipes, installation & verification steps, and troubleshooting.
+A practical, end-to-end guide for setting up and running **FrameworkForgePatcher v2.1.3** on an **Android 17 / HyperOS 4 (ARM64 / `aarch64`)** device directly in **Termux** — covering the mandatory Termux environment setup required to rebuild **`Settings.apk`** cleanly, choosing between **Default Pure-JAR Rootless** (non-RKP devices) and **`--native`** (modern RKP / StrongBox / KeyMint 3+ devices), a complete reference of **all 9 modular features** and **CLI flags**, ready-to-use build recipes, installation & verification steps, and troubleshooting.
 
 ---
 
 ## 1. Overview
 
-**FrameworkForgePatcher** is a modular Python binary patcher (`patcher.py`) for Android 17 / HyperOS 4 system files built around a **Pure-JAR, rootless-ready v2.0 architecture** (zero background daemons, zero `init.rc`, zero SELinux CIL policies, and zero `resetprop` binaries in default builds):
+**FrameworkForgePatcher** is a modular Python binary patcher (`patcher.py`) for Android 17 / HyperOS 4 system files offering **two Play Integrity attestation modes** — a **Pure-JAR, rootless-ready default** (zero background daemons, zero `init.rc`, zero SELinux CIL policies, and zero `resetprop` binaries) and a one-flag **`--native`** stack (`TEESimulator-RS` + global `resetprop`):
 
-1. **Play Integrity (`DEVICE` / `STRONG`) & Play Store Certification WITHOUT Zygisk or Root Daemons** — combining three pure-framework layers:
-   - **Framework Spoofing (`pif`)**: `NativeSpoofHook` (`framework.jar` + `libnativespoof.so`) delivering PIFork-aligned `first_api_level` handling (`ro.board.first_api_level <= 32`, model-accurate `ro.product.first_api_level` & `DEVICE_INITIAL_SDK_INT`), Play Store fingerprint-only spoofing, rootless Java/JNI Verified Boot & bootloader property spoofing (`green` / `locked` / `enforcing`), KeyStore2 Vault IPC client hooks, Google Photos Pixel XL unlimited backup, and per-app device profiles.
-   - **Rootless In-SystemServer Keybox Vault (`keybox-vault`)**: Runs directly inside `system_server` (`services.jar` `classes5.dex`, hooked via `ActivityManagerService.onTransact('_KBV')` and `finishBooting()`). Stores `/data/system/keybox.xml` at `0600 system:system` so private keys never leave `system_server`, synthesizes/resigns X.509 hardware attestation chains, and performs **AlwaysStrong mirror + live Google CRL** validation & auto-fetching on boot and daily.
+1. **Play Integrity (`DEVICE` / `STRONG`) & Play Store Certification**:
+   - **Framework Spoofing (`pif`)**: `NativeSpoofHook` (`framework.jar` + `libnativespoof.so`) delivering PIFork-aligned `first_api_level` handling (`ro.board.first_api_level <= 32`, model-accurate `ro.product.first_api_level` & `DEVICE_INITIAL_SDK_INT`), Play Store fingerprint-only spoofing, rootless Java/JNI Verified Boot & bootloader property spoofing (`green` / `locked` / `enforcing`, partition `build.tags`/`build.type`, isolated processes & `com.google.android.gsf`), KeyStore2 Vault IPC client hooks, Google Photos Pixel XL unlimited backup, and per-app device profiles.
+   - **Rootless In-SystemServer Keybox Vault (`keybox-vault`) — *Default for Non-RKP Devices***: Runs directly inside `system_server` (`services.jar` `classes5.dex`, hooked via `ActivityManagerService.onTransact('_KBV')` and `finishBooting()`). Stores `/data/system/keybox.xml` at `0600 system:system` so private keys never leave `system_server`, synthesizes sterile/resigned X.509 hardware attestation chains, and performs **AlwaysStrong mirror + live Google CRL** validation & auto-fetching on boot and daily.
    - **Native Settings UI (`spoof-ui`)**: Built-in **Spoofing & integrity** menu inside stock **Settings**, featuring **Auto-fetch keybox**, **Fetch keybox** (with live Google CRL validation), official 23-model Google Pixel Canary/Beta fetcher, custom `pif.json`/`pif.prop` & `keybox.xml` importers, initial SDK toggle, TEE auto-target toggle, and per-app profile manager.
 2. **Complete `FLAG_SECURE` & Screen-Capture Bypass (`flag-secure`)** — 12 coordinated hooks across `framework.jar`, `services.jar`, and `miui-services.jar` allowing screenshots and screen recording in protected apps (default `ON` on boot, toggleable in Settings). The *Disable secure window flag* preference is **only injected into `Settings.apk` when `flag-secure` is included** in the build.
 3. **CN HyperOS Notification Fix (`notif-core`, `powerkeeper`, `notif-ui`)** — keeps FCM/GMS push services alive without altering the stock CN HyperOS UI (`ro.miui.build.region=cn`).
-4. **Optional Legacy / Global Stacks (`teesim`, `boot-props`)** — detached from default presets to keep builds pure-JAR and rootless, but still selectable via `--with-teesim`, `--with-boot-props`, or `--only`.
+4. **Native Attestation & Global BootProps Stack (`teesim`, `boot-props`) — `--native` *(Required for RKP / KeyMint 3+ Devices)*** — enabled in one flag via `--native` (aliases `--legacy`, `--legacy-daemon`), or granularly via `--with-teesim`, `--with-boot-props`, or `--only`.
+
+### Choosing the Right Mode for Your Device (Default Rootless vs `--native`)
+
+> **IMPORTANT — Modern RKP / KeyMint 3+ Devices Require `--native`:**
+>
+> | Device Hardware Profile | How to Check (`getprop`) | Example Devices | Required Mode for Play Protect Certified |
+> | :--- | :--- | :--- | :--- |
+> | **Non-RKP / KeyMint <= 2** (launched on Android <= 12, no StrongBox / no RKP) | `ro.product.first_api_level <= 32` | POCO F3 (`alioth`), POCO F4 (`munch`), POCO F4 GT (`ingres`), POCO X4 GT (`xaga`), Xiaomi 12 / 12 Pro / 12S / 12T Pro (`cupid`/`zeus`/`diting`), Redmi K40 / K50 series, and other Android <= 12 launch devices | **Default (Pure-JAR Rootless)** (`--mode spoof` / `--mode both`) |
+> | **Modern RKP / StrongBox / KeyMint 3–5** (launched on Android 13+) | `ro.product.first_api_level >= 33` or `ro.vendor.api_level >= 33` / `202404+` | POCO F5 / F5 Pro (`marble`/`mondrian`), POCO F6 / F6 Pro (`peridot`/`vermeer`), POCO F7 / F7 Pro / F7 Ultra (`onyx`/`zorn`/`miro`), POCO X6 Pro / X7 Pro (`duchamp`/`rodin`), Xiaomi 13 / 14 / 15 series (`fuxi`/`houji`/`dada`), Redmi K60 / K70 / K80 & Turbo 3 / 4 series, and other Android 13+ launch devices | **`--native`** *(aliases: `--legacy`, `--legacy-daemon`)* — **mandatory for Certified** |
+>
+> **Why?** On Android 13+ launch devices with **RKP (Remote Key Provisioning), StrongBox, and KeyMint 3/4/5**, Play Integrity / DroidGuard enforces modern hardware-backed verification that communicates directly with the native `/system/bin/keystore2` Binder service (including `KeyMetadata.authorizations` in `keystore2`'s database) and checks global Verified Boot properties outside the Java/ART framework layer. Because `keybox-vault` and `[PROP-VIRT]` cannot intercept direct C++ `keystore2` transactions or create/delete global system properties, these devices remain at `MEETS_BASIC_INTEGRITY` in default mode and **require `--native` (`TEESimulator-RS` + global `resetprop`)** to pass **Certified (`MEETS_DEVICE_INTEGRITY`)**.
 
 Build outputs are ready for **three deployment methods out of the box**:
-- **Flashable Root Module ZIP** (`out/FrameworkForge_<mode>_module.zip`, built by default) — install systemlessly via **KernelSU / APatch / Magisk** (safe even on read-only EROFS partitions).
-- **1-Tap Flashable TWRP / OrangeFox Recovery ZIP** (`out/FrameworkForge_<mode>_twrp.zip`, built by default) — installs directly into RW `/system` & `/system_ext` with automatic backup + `rollback_rom_patches.sh` (works **100% rootless** for Pure-JAR v2.0 builds!).
+- **Flashable Root Module ZIP** (`out/FrameworkForge_<mode>[_native]_module.zip`, built by default) — install systemlessly via **KernelSU / APatch / Magisk** (safe even on read-only EROFS partitions).
+- **1-Tap Flashable TWRP / OrangeFox Recovery ZIP** (`out/FrameworkForge_<mode>[_native]_twrp.zip`, built by default) — installs directly into RW `/system` & `/system_ext` with automatic backup + `rollback_rom_patches.sh` (works **100% rootless** for default Pure-JAR builds!).
 - **Direct Partition Scripts & ROM Kitchen Deployment** (`out/apply_rom_patches.sh`, `out/rollback_rom_patches.sh`, and `--kitchen-dir`) — for ROM porters and maintainers.
 
 ---
@@ -121,23 +132,23 @@ ls -lh ~/.local/share/apktool/framework/1.apk
 
 ## 3. Complete Guide to All 9 Modular Features (`--list-features`)
 
-`patcher.py` provides **9 independent, composable features**: **7 Pure-JAR rootless default features** plus **2 detached optional legacy/global features**.
+`patcher.py` provides **9 independent, composable features**: **7 Pure-JAR rootless default features** plus **2 native stack features (`teesim`, `boot-props`)** enabled via `--native` (required on modern RKP / StrongBox / KeyMint 3+ devices).
 
 ### Feature Matrix & Required Inputs
 
 | Feature | Included in Preset | Description | Stock Files Needed in `rom_targets/` | Primary Outputs |
 | :--- | :--- | :--- | :--- | :--- |
 | **`pif`** | `spoof`, `both` | Framework spoofing (`NativeSpoofHook` in `framework.jar` + `libnativespoof.so`): PIFork-aligned GMS DroidGuard spoofing, Play Store fingerprint-only spoofing, rootless Java/JNI Verified Boot & bootloader prop spoofing, KeyStore2 Vault IPC client hooks, Google Photos Pixel XL unlimited backup, and per-app profiles. | `framework.jar` | `out/framework.jar`, `out/libnativespoof.so` |
-| **`keybox-vault`** | `spoof`, `both` | **Rootless In-SystemServer Keybox Vault** injected into `services.jar` (`classes5.dex` + AMS `onTransact('_KBV')` & `finishBooting()`): `0600 system:system` `/data/system/keybox.xml` vault, X.509 attestation leaf builder/resigner, and AlwaysStrong mirror + live Google CRL boot/daily auto-fetcher (**0 daemons, 0 `init.rc`, 0 SELinux CIL**). | `services.jar` | `out/services.jar` |
+| **`keybox-vault`** | `spoof`, `both` *(disabled by `--native`)* | **Rootless In-SystemServer Keybox Vault** injected into `services.jar` (`classes5.dex` + AMS `onTransact('_KBV')` & `finishBooting()`): `0600 system:system` `/data/system/keybox.xml` vault, sterile/resigned X.509 attestation leaf builder, and AlwaysStrong mirror + live Google CRL boot/daily auto-fetcher (**0 daemons, 0 `init.rc`, 0 SELinux CIL**; for non-RKP / KeyMint <= 2 devices). | `services.jar` | `out/services.jar` |
 | **`flag-secure`** | `spoof`, `both` | Complete `FLAG_SECURE` & screen-capture bypass (12 hooks across `SurfaceView`, `SurfaceControl`, `ScreenCapture`, `WindowState`, `WindowManagerService`, and HyperOS `WindowManagerServiceImpl.notAllowCaptureDisplay`/`onSecureChangedListener`, all `default=true`). Controls conditional injection of the *Disable secure window flag* toggle in `Settings.apk`. | `framework.jar`, `services.jar`, `miui-services.jar` | `out/framework.jar`, `out/services.jar`, `out/miui-services.jar` |
 | **`spoof-ui`** | `spoof`, `both` | Injects the **Spoofing & integrity** screen into *Settings → Additional settings* (master & target switches, conditional `flag-secure` toggle, official 23-model Pixel Canary/Beta fetcher, **Auto-fetch keybox** & **Fetch keybox** with Google CRL check, custom `pif.json`/`keybox.xml` import, SDK/TEE toggles, per-app spoof manager). | `Settings.apk` | `out/Settings.apk` |
 | **`notif-core`** | `notif`, `both` | Fixes delayed notifications on CN HyperOS ROMs (Greeze/Aurogon, WakePath, AutoStart, JobScheduler, and Recents swipe push-process protection). | `miui-services.jar` | `out/miui-services.jar` |
 | **`powerkeeper`** | `notif`, `both` | Lifts GMS background network and Doze restrictions inside `PowerKeeper.apk`. | `PowerKeeper.apk` | `out/PowerKeeper.apk` |
 | **`notif-ui`** | `notif`, `both` | Injects the **CN notification fix** preference screen into *Settings → Notifications & status bar*. | `Settings.apk` | `out/Settings.apk` |
-| **`teesim`** | *Opt-in only* (`--with-teesim`) | *[Optional legacy]* External **TEESimulator-RS** + `teesim_sync` daemon stack injecting into `keystore2` via `/system_ext` or root module. Detached from defaults now that `keybox-vault` runs rootlessly inside `services.jar`. | *(None — bundled under `teesim/`)* | `out/system_ext/etc/teesim/*`, `libcertgen.so`, `init.teesim.rc`, SELinux CIL |
-| **`boot-props`** | *Opt-in only* (`--with-boot-props`) | *[Optional global]* Standalone `resetprop` + dual-stage `bootprops_spoof.sh` + `init.bootprops.rc` / `init.secureboot.rc` for global native/C-level bootloader property spoofing outside Java/JNI. | *(None — bundled under `teesim/`)* | `out/system_ext/bin/{resetprop,bootprops_spoof.sh}`, `init.bootprops.rc`, SELinux CIL |
+| **`teesim`** | `--native` *(or `--with-teesim`)* | *[Native stack]* External **TEESimulator-RS** + `teesim_sync` daemon stack injecting directly into `/system/bin/keystore2` via `/system_ext` or root module. **Required (together with `boot-props`) for Certified on modern RKP / StrongBox / KeyMint 3+ devices (`first_api_level >= 33`).** | *(None — bundled under `teesim/`)* | `out/system_ext/etc/teesim/*`, `lib64/{libTEESimulator.so,libcertgen.so}`, `init.teesim.rc`, SELinux CIL |
+| **`boot-props`** | `--native` *(or `--with-boot-props`)* | *[Native stack]* Standalone `resetprop` + dual-stage `bootprops_spoof.sh` + `init.bootprops.rc` / `init.secureboot.rc` for global native/C-level Verified Boot & bootloader property spoofing across every process. **Required (together with `teesim`) on RKP / StrongBox / KeyMint 3+ devices.** | *(None — bundled under `teesim/`)* | `out/system_ext/bin/{resetprop,bootprops_spoof.sh}`, `init.bootprops.rc`, SELinux CIL |
 
-### How Pure-JAR Rootless v2.0 (`pif` + `keybox-vault` + `spoof-ui`) Works Together
+### How Default Pure-JAR Rootless (`pif` + `keybox-vault` + `spoof-ui`) Works Together
 
 1. **`pif` (`framework.jar` + `libnativespoof.so`)**:
    - Spoofs the chosen Pixel profile in `com.google.android.gms.unstable` (DroidGuard) with PIFork-compatible API levels: when **Spoof initial SDK (`<= 32`)** is ON, `ro.board.first_api_level` is capped to `32` while `ro.product.first_api_level` and `Build.VERSION.DEVICE_INITIAL_SDK_INT` match the chosen Pixel model's real launch SDK (`32` for Pixel 6a, `33` for Pixel 7/7a/Fold/Tablet, `34` for Pixel 8/9, `35` for Pixel 9a/10a, `36` for Pixel 10, `37` for Pixel 11), and `ro.board.api_level` remains stock.
@@ -172,8 +183,8 @@ ls -lh ~/.local/share/apktool/framework/1.apk
 | `--no-keybox-vault` | `False` | Disable `keybox-vault` in `services.jar`. |
 | `--no-flag-secure` | `False` | Disable `flag-secure` *(skips `miui-services.jar`, skips `FLAG_SECURE` patches in `framework.jar`/`services.jar`, and omits the **Disable secure window flag** toggle from `Settings.apk`)*. |
 | `--no-spoof-ui` | `False` | Disable `Settings.apk` spoofing UI injection. |
-| `--legacy` / `--legacy-daemon` | `False` | **One-flag switch to legacy stack**: enables `teesim` + `boot-props` and automatically disables `keybox-vault` to prevent conflicts. |
-| `--with-teesim` | `False` | Granular opt-in for legacy `teesim` (`TEESimulator-RS` + `teesim_sync` daemon). |
+| `--native` *(aliases: `--legacy`, `--legacy-daemon`)* | `False` | **One-flag switch to native stack** (required for **RKP / StrongBox / KeyMint 3+ devices**, `first_api_level >= 33`): enables `teesim` + `boot-props`, automatically disables `keybox-vault` to prevent conflicts, and exports `FrameworkForge_<mode>_native_{module,twrp}.zip`. |
+| `--with-teesim` | `False` | Granular opt-in for native `teesim` (`TEESimulator-RS` + `teesim_sync` daemon). |
 | `--with-boot-props` | `False` | Granular opt-in for global `boot-props` (`resetprop` + `init.bootprops.rc`, can also be combined with `keybox-vault`). |
 | `--no-teesim` | `False` | Explicitly exclude `teesim`. |
 | `--no-boot-props` | `False` | Explicitly exclude `boot-props`. |
@@ -187,8 +198,8 @@ ls -lh ~/.local/share/apktool/framework/1.apk
 | :--- | :--- | :--- |
 | `--input-dir <dir>` | `./rom_targets` | Directory containing stock ROM inputs (`framework.jar`, `services.jar`, `Settings.apk`, `miui-services.jar`, `PowerKeeper.apk`). |
 | `--output-dir <dir>` | `./out` | Destination directory for build outputs. *(Automatically disables kitchen deployment unless `--deploy` is also passed.)* |
-| `--system-ext-dir <dir>` | *(auto-detect)* | *(Only used with `--with-teesim` / `--with-boot-props`)* Stock `/system_ext` root path for merging SELinux CIL / `file_contexts` / `init.secureboot.rc`. |
-| `--skip-secilc` | `False` | *(Only used with `--with-teesim` / `--with-boot-props`)* Skip `/system/bin/secilc` SELinux policy check (useful when cross-building on a non-Android host). |
+| `--system-ext-dir <dir>` | *(auto-detect)* | *(Only used with `--native` / `--with-teesim` / `--with-boot-props`)* Stock `/system_ext` root path for merging SELinux CIL / `file_contexts` / `init.secureboot.rc`. |
+| `--skip-secilc` | `False` | *(Only used with `--native` / `--with-teesim` / `--with-boot-props`)* Skip `/system/bin/secilc` SELinux policy check (useful when cross-building on a non-Android host). |
 | `--kitchen-dir <dir>` | `../hos_4dash`, `../hos4_dash` | Target ROM kitchen directory for deployment (repeatable). Copies patched artifacts, cleans stale oat/vdex, and registers `fs_config` / `file_contexts` entries. |
 | `--no-deploy` | `False` | **Recommended in Termux**: skip automatic deployment to ROM kitchen directories. |
 | `--deploy` | `False` | Force deployment to `--kitchen-dir` even when using a custom `--output-dir`. |
@@ -205,11 +216,11 @@ By default, every build automatically generates **both** flashable ZIPs in `out/
 | `--no-module-zip` | `False` | Skip exporting `*_module.zip` (still builds `*_twrp.zip`). |
 | `--no-twrp-zip` | `False` | Skip exporting `*_twrp.zip` (still builds `*_module.zip`). |
 | `--pack-only` | `False` | **Time-saver (~15s):** skips rebuilding JARs/APKs and immediately repacks existing outputs in `out/` into fresh `apply/rollback` scripts + both ZIPs. |
-| `--module-zip <path.zip>` | `out/FrameworkForge_<mode>_module.zip` | Custom output path for the root module ZIP. |
-| `--twrp-zip <path.zip>` | `out/FrameworkForge_<mode>_twrp.zip` | Custom output path for the TWRP/OrangeFox recovery ZIP. |
+| `--module-zip <path.zip>` | `out/FrameworkForge_<mode>[_native]_module.zip` | Custom output path for the root module ZIP. |
+| `--twrp-zip <path.zip>` | `out/FrameworkForge_<mode>[_native]_twrp.zip` | Custom output path for the TWRP/OrangeFox recovery ZIP. |
 | `--module-id <id>` | `frameworkforge_patcher` | Override `id=` in `module.prop` and `kam.toml`. |
 | `--module-name <name>` | `FrameworkForge HyperOS Patcher` | Override `name=` displayed in your root manager. |
-| `--module-version <ver>` | `v2.0.0` | Override `version=` in `module.prop` and TWRP installer banner. |
+| `--module-version <ver>` | `v2.1.3` | Override `version=` in `module.prop` and TWRP installer banner. |
 | `--module-author <author>` | `jefino9488` | Override `author=` in `module.prop`. |
 
 ---
@@ -295,22 +306,29 @@ Keep `keybox-vault` and add native C-level global bootloader property spoofing:
 python3 patcher.py --mode spoof --with-boot-props --no-deploy
 ```
 
-### Recipe 6 — Legacy Daemon Stack (`--legacy` = `teesim` + `boot-props`, auto-disables `keybox-vault`)
-If you prefer the external `keystore2` injector daemon (`TEESimulator-RS`) + global `resetprop` instead of in-SystemServer `keybox-vault`:
+### Recipe 6 — Modern RKP / StrongBox / KeyMint 3+ Devices (`--native` = `teesim` + `boot-props`, auto-disables `keybox-vault`)
+**Required for Play Protect Certified** on devices launching on **Android 13+ (`first_api_level >= 33` / `ro.vendor.api_level >= 33`, e.g. POCO F5/F6/F7, POCO X6 Pro/X7 Pro, Xiaomi 13/14/15 series, Redmi K60/K70/K80 & Turbo 3/4 series)** that use RKP / StrongBox / KeyMint 3–5. Runs native `TEESimulator-RS` inside `/system/bin/keystore2` alongside global `resetprop` (`bootprops_spoof.sh`):
 ```bash
-# Full spoof using legacy daemon stack in one flag
-python3 patcher.py --mode spoof --legacy --no-deploy
+# Spoof + Settings UI using native stack (exports FrameworkForge_spoof_native_{module,twrp}.zip)
+python3 patcher.py --mode spoof --native --no-deploy
+
+# Spoof WITHOUT flag-secure using native stack (requires only framework.jar & Settings.apk in rom_targets/)
+python3 patcher.py --mode spoof --no-flag-secure --native --no-deploy
+
+# Full spoof + CN notification fix using native stack
+python3 patcher.py --mode both --native --no-deploy
 
 # Or standalone teesim + boot-props only (no rom_targets/ needed, ~2 seconds)
 python3 patcher.py --only teesim,boot-props --no-deploy --module-zip out/TEESim_BootProps_module.zip --twrp-zip out/TEESim_BootProps_twrp.zip
 ```
+*(Note: `--legacy` and `--legacy-daemon` remain fully supported as backwards-compatible aliases for `--native`.)*
 
 ### Recipe 7 — 1-Tap Rootless Direct Installation via TWRP / OrangeFox (No Root Required!)
 Every build produces **`out/FrameworkForge_<mode>_twrp.zip`** automatically:
 1. Copy `out/FrameworkForge_spoof_twrp.zip` to `/sdcard/Download/`.
 2. Reboot to **TWRP / OrangeFox Recovery** -> **Install** -> select `FrameworkForge_spoof_twrp.zip` -> swipe to flash.
    - Automatically detects active A/B slot, checks RW access (fails safely without modifying anything if the ROM partition is read-only EROFS), backs up original files + saves `rollback_rom_patches.sh` to `/sdcard/FrameworkForge_backup/`, installs all selected files, cleans stale OAT/VDEX & dalvik/package caches, and sets SELinux contexts.
-3. Reboot — works **100% unrooted** for Pure-JAR v2.0 builds!
+3. Reboot — works **100% unrooted** for default Pure-JAR builds (on non-RKP / `first_api_level <= 32` devices)!
 4. To undo anytime from TWRP Terminal: `sh /sdcard/FrameworkForge_backup/rollback_rom_patches.sh`.
 
 ### Recipe 8 — Instant ZIP Repack (`--pack-only`) or Single-ZIP Export
@@ -379,7 +397,7 @@ Open **Settings -> Additional settings -> Spoofing & integrity**:
 
 ### 7.4 Runtime Health Check After Reboot
 
-**Default Pure-JAR Rootless v2.0 (`keybox-vault`) Health Check:**
+**Default Pure-JAR Rootless (`keybox-vault`) Health Check:**
 ```bash
 su -c '
 echo "=== KeyboxVault & NativeSpoof logs ==="
@@ -391,12 +409,12 @@ getprop | grep "persist.sys.spoof"
 '
 ```
 Healthy indicators:
-- `logcat` shows `KeyboxVault: SystemServer KeyboxVault initialized (rootless in-framework mode).`
+- `logcat` shows `KeyboxVault: SystemServer KeyboxVault initialized (...)`.
 - `/data/system/keybox.xml` exists with permissions `-rw-------` (`1000:1000` / `system:system`).
 - `persist.sys.spoof.keybox_status` reports `valid` after fetching/importing a keybox, and `KeyboxVault: Attested uid=...` appears when running Play Integrity / Key Attestation checks.
 - Zero extra background daemon processes running.
 
-*(If you explicitly opted into legacy `--with-teesim` / `--with-boot-props`, check `ps -AZ | grep -E "TEESimulator|supervisor|teesim_sync"`, `grep libTEESimulator /proc/$(pidof keystore2)/maps`, and `getprop ro.boot.verifiedbootstate`.)*
+*(If built with `--native` / `--with-teesim` / `--with-boot-props`, check `ps -AZ | grep -E "TEESimulator|supervisor|teesim_sync"`, `grep libTEESimulator /proc/$(pidof keystore2)/maps`, and `getprop ro.boot.verifiedbootstate`.)*
 
 ---
 
@@ -406,12 +424,13 @@ Healthy indicators:
 | :--- | :--- | :--- |
 | `W: error: resource 'drawable/$$...' has invalid entry name '$$...'` | `$PREFIX/bin/aapt2` is still stock Termux `aapt2` (or was overwritten by `pkg upgrade`). | Re-run **Step 2.3** to install the patched ARM64 `aapt2`. |
 | `java.lang.OutOfMemoryError: Java heap space` while rebuilding `Settings.apk` | `apktool` heap limit is still `1024M`. | Run `sed -i 's/-Xmx1024M/-Xmx2048M/' "$PREFIX/bin/apktool"` (**Step 2.4**) and ensure >= 2 GB free RAM. |
-| `FileNotFoundError: .../rom_targets/services.jar` on `--mode spoof` | Starting in v2.0, `keybox-vault` is ON by default in `--mode spoof` and patches `services.jar`. | Pull `/system/framework/services.jar` into `rom_targets/services.jar` (**Section 5**), or pass `--no-keybox-vault` if you intentionally don't want it. |
+| `FileNotFoundError: .../rom_targets/services.jar` on `--mode spoof` | Starting in v2.0, `keybox-vault` is ON by default in `--mode spoof` and patches `services.jar`. | Pull `/system/framework/services.jar` into `rom_targets/services.jar` (**Section 5**), pass `--native` (for modern RKP / KeyMint 3+ devices — disables `keybox-vault`), or pass `--no-keybox-vault`. |
 | `PermissionError` reading `rom_targets/` or writing `out/` | Files were copied via root explorer or `/sdcard` with non-Termux ownership. | Run `su -c "chown -R $(id -u):$(id -g) rom_targets out && chmod 644 rom_targets/*"`. |
 | `zipalign: command not found` | The `aapt` package is not installed in Termux. | Run `pkg install -y aapt`. |
 | `Settings.apk` crashes or fails to load after flashing | `Settings.apk` is rebuilt with `--copy-original` (preserving original `META-INF` without re-signing), which requires system APK signature verification to be disabled in the ROM. | Ensure your ROM disables APK signature verification (e.g., `services.jar` patch or CorePatch) and wipe `/data/system/package_cache/*`. |
 | `KeyboxVault` shows offline / CRL check failed right after boot | Network wasn't ready yet when `finishBooting()` ran, or mirror/Google CRL is unreachable. | `KeyboxVaultService` automatically retries up to 3 times (every 5 minutes); you can also tap **Fetch keybox** manually once online. |
 | *Disable secure window flag* toggle not visible in Settings | Built with `--no-flag-secure` or `--skip flag-secure` (working as intended). | Rebuild without `--no-flag-secure` (with `miui-services.jar` in `rom_targets/`) to include `flag-secure` and its toggle. |
+| Stays `MEETS_BASIC_INTEGRITY` / Uncertified on a newer RKP device (`first_api_level >= 33`, KeyMint 3–5 / StrongBox, e.g. POCO F5/F6/F7, Xiaomi 13/14/15, Redmi K60/K70/K80) using default mode | Modern Android 13+ launch devices with RKP / StrongBox / KeyMint 3+ invoke native C++ `keystore2` paths and global boot-prop checks that bypass Java `framework.jar` / `keybox-vault`. | Rebuild with **`--native`** (`python3 patcher.py --mode spoof --native --no-deploy`, or add `--no-flag-secure`), which enables both native `TEESimulator-RS` and global `resetprop` (`bootprops_spoof.sh`). |
 | Play Store stays Uncertified after flashing in KernelSU | System-mount metamodule (`meta-overlayfs` / `Hybrid Mount`) is inactive, keybox is revoked/missing, or Play Store cached an old verdict. | Confirm your KernelSU metamodule is active, tap **Fetch keybox** (or import an unrevoked `keybox.xml`), keep **Spoof initial SDK (`<= 32`)** ON, clear **Google Play Store** data, and reboot. |
 | Restore original Termux `aapt2` | — | Run `cp "$PREFIX/bin/aapt2.orig" "$PREFIX/bin/aapt2"`. |
 
