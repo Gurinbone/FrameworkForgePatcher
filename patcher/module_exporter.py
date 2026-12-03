@@ -506,7 +506,7 @@ def export_root_module(
             (sext_dir / "etc/teesim/supervisor", teesim_fallback_dir / "prebuilt/supervisor" if teesim_fallback_dir else None, "teesim/supervisor", True),
             (sext_dir / "etc/teesim/teesim_sync", teesim_fallback_dir / "prebuilt/teesim_sync" if teesim_fallback_dir else None, "teesim/teesim_sync", True),
             (sext_dir / "etc/teesim/inject", teesim_fallback_dir / "prebuilt/inject" if teesim_fallback_dir else None, "teesim/inject", True),
-            (sext_dir / "etc/teesim/libTEESimulator.so", teesim_fallback_dir / "prebuilt/libTEESimulator.so" if teesim_fallback_dir else None, "teesim/libTEESimulator.so", False),
+            (sext_dir / "lib64/libTEESimulator.so", teesim_fallback_dir / "prebuilt/libTEESimulator.so" if teesim_fallback_dir else None, "teesim/libTEESimulator.so", False),
             (sext_dir / "etc/teesim/tee_classes.dex", teesim_fallback_dir / "prebuilt/tee_classes.dex" if teesim_fallback_dir else None, "teesim/tee_classes.dex", False),
             (sext_dir / "etc/teesim/keybox_fetch.dex", teesim_fallback_dir / "prebuilt/keybox_fetch.dex" if teesim_fallback_dir else None, "teesim/keybox_fetch.dex", False),
             (sext_dir / "lib64/libcertgen.so", teesim_fallback_dir / "prebuilt/libcertgen.so" if teesim_fallback_dir else None, "system/system_ext/lib64/libcertgen.so", False),

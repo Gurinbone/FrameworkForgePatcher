@@ -28,12 +28,12 @@ TEESIM_FS_ENTRIES: tuple[tuple[str, int, int, str, str, bool], ...] = (
     ("etc/teesim/teesim_sync", 0, 2000, "0755", "u:object_r:teesim_exec:s0", False),
     ("etc/teesim/daemon", 0, 2000, "0755", "u:object_r:system_file:s0", False),
     ("etc/teesim/inject", 0, 2000, "0755", "u:object_r:system_file:s0", False),
-    ("etc/teesim/libTEESimulator.so", 0, 0, "0644", "u:object_r:system_lib_file:s0", False),
     ("etc/teesim/tee_classes.dex", 0, 0, "0644", "u:object_r:system_file:s0", False),
     ("etc/teesim/keybox_fetch.dex", 0, 0, "0644", "u:object_r:system_file:s0", False),
     ("etc/teesim/default_target.txt", 0, 0, "0644", "u:object_r:system_file:s0", False),
     ("etc/teesim/default_security_patch.txt", 0, 0, "0644", "u:object_r:system_file:s0", False),
     ("lib64/libcertgen.so", 0, 0, "0644", "u:object_r:system_lib_file:s0", False),
+    ("lib64/libTEESimulator.so", 0, 0, "0644", "u:object_r:system_lib_file:s0", False),
     ("etc/init/init.teesim.rc", 0, 0, "0644", "u:object_r:system_file:s0", False),
 )
 
@@ -198,12 +198,12 @@ def stage_teesim_and_bootprops(
             (teesim_dir / "prebuilt/teesim_sync", sext_out / "etc/teesim/teesim_sync", 0o755),
             (teesim_dir / "scripts/daemon", sext_out / "etc/teesim/daemon", 0o755),
             (teesim_dir / "prebuilt/inject", sext_out / "etc/teesim/inject", 0o755),
-            (teesim_dir / "prebuilt/libTEESimulator.so", sext_out / "etc/teesim/libTEESimulator.so", 0o644),
             (teesim_dir / "prebuilt/tee_classes.dex", sext_out / "etc/teesim/tee_classes.dex", 0o644),
             (teesim_dir / "prebuilt/keybox_fetch.dex", sext_out / "etc/teesim/keybox_fetch.dex", 0o644),
             (teesim_dir / "config/default_target.txt", sext_out / "etc/teesim/default_target.txt", 0o644),
             (teesim_dir / "config/default_security_patch.txt", sext_out / "etc/teesim/default_security_patch.txt", 0o644),
             (teesim_dir / "prebuilt/libcertgen.so", sext_out / "lib64/libcertgen.so", 0o644),
+            (teesim_dir / "prebuilt/libTEESimulator.so", sext_out / "lib64/libTEESimulator.so", 0o644),
             (teesim_dir / "init/init.teesim.rc", sext_out / "etc/init/init.teesim.rc", 0o644),
         ]
         for src, dst, mode in teesim_map:
@@ -328,6 +328,15 @@ def deploy_teesim_to_kitchen(
             os.chmod(dst, int(mode_str, 8))
             copied += 1
 
+    if enable_teesim:
+        # Symlink /system_ext/etc/teesim/libTEESimulator.so -> /system_ext/lib64/libTEESimulator.so
+        # so keystore2's Bionic linker permits dlopen() via /system_ext/lib64
+        lib_link = sext_dst / "etc/teesim/libTEESimulator.so"
+        lib_link.parent.mkdir(parents=True, exist_ok=True)
+        if lib_link.exists() or lib_link.is_symlink():
+            lib_link.unlink()
+        os.symlink("/system_ext/lib64/libTEESimulator.so", lib_link)
+
     # Merge SELinux directly into kitchen's own system_ext/etc/selinux files so we never overwrite
     # kitchen-specific edits from another ROM source.
     k_fc = sext_dst / "etc/selinux/system_ext_file_contexts"
@@ -358,6 +367,10 @@ def deploy_teesim_to_kitchen(
             key = f"system_ext/{rel}"
             if key not in existing_keys:
                 add_fs.append(f"{key} {uid} {gid} {mode_str}")
+        if enable_teesim:
+            link_key = "system_ext/etc/teesim/libTEESimulator.so"
+            if link_key not in existing_keys:
+                add_fs.append(f"{link_key} 0 0 0644 /system_ext/lib64/libTEESimulator.so")
         if add_fs:
             fs_cfg.write_text(txt.rstrip("\n") + "\n" + "\n".join(add_fs) + "\n", encoding="utf-8")
             print(f"[+] Registered {len(add_fs)} entries in {fs_cfg}")
@@ -371,6 +384,10 @@ def deploy_teesim_to_kitchen(
             escaped = f"/system_ext/{rel}".replace(".", r"\.")
             if escaped not in existing_fc:
                 add_fc.append(f"{escaped} {secontext}")
+        if enable_teesim:
+            link_fc = r"/system_ext/etc/teesim/libTEESimulator\.so"
+            if link_fc not in existing_fc:
+                add_fc.append(f"{link_fc} u:object_r:system_file:s0")
         if add_fc:
             fc_cfg.write_text(txt.rstrip("\n") + "\n" + "\n".join(add_fc) + "\n", encoding="utf-8")
             print(f"[+] Registered {len(add_fc)} entries in {fc_cfg}")
