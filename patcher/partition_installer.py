@@ -3,10 +3,10 @@
 
 Generates `apply_rom_patches.sh` and `rollback_rom_patches.sh` tailored strictly to
 the artifacts and features actually built in a given run:
-- Pure-JAR Rootless v2.0 builds touch ONLY the selected JARs/APKs/lib + OAT cleanup
+- Pure-JAR Rootless builds touch ONLY the selected JARs/APKs/lib + OAT cleanup
   (zero daemons, zero init.rc, zero SELinux CIL).
-- Optional Legacy / Global stacks (`--legacy`, `--with-teesim`, `--with-boot-props`)
-  conditionally include their `/system_ext` files, per-feature SELinux fragments,
+- Native Attestation / Global BootProps stack (`--native`, alias `--legacy`, `--with-teesim`, `--with-boot-props`)
+  conditionally includes its `/system_ext` files, per-feature SELinux fragments,
   dynamic `plat_sepolicy_vers.txt` pre-flight `secilc`, and SHA-256 recomputation.
 
 Also packages `FrameworkForge_<mode>_twrp.zip` for 1-tap TWRP/OrangeFox flashing
@@ -231,6 +231,85 @@ ensure_rw() {
     exit 1
 }
 
+detect_vend_dst() {
+    for d in /vendor /system_root/vendor; do
+        if [ -d "$d/etc/selinux" ]; then
+            printf '%s' "$d"
+            return
+        fi
+    done
+    mount -o ro /vendor 2>/dev/null || mount /vendor 2>/dev/null || true
+    for d in /vendor /system_root/vendor; do
+        if [ -d "$d/etc/selinux" ]; then
+            printf '%s' "$d"
+            return
+        fi
+    done
+    printf '%s' "/vendor"
+}
+
+detect_prod_dst() {
+    for d in /product /system_root/product /system/product; do
+        if [ -d "$d/etc/selinux" ]; then
+            printf '%s' "$d"
+            return
+        fi
+    done
+    mount -o ro /product 2>/dev/null || mount /product 2>/dev/null || true
+    for d in /product /system_root/product /system/product; do
+        if [ -d "$d/etc/selinux" ]; then
+            printf '%s' "$d"
+            return
+        fi
+    done
+    printf '%s' "/product"
+}
+
+detect_sepol_ver() {
+    local sext_dir="$1"
+    local vend_dir="$2"
+    local v=""
+    if [ -r "$vend_dir/etc/selinux/plat_sepolicy_vers.txt" ]; then
+        v="$(tr -d ' \r\n' < "$vend_dir/etc/selinux/plat_sepolicy_vers.txt" 2>/dev/null || true)"
+    fi
+    if [ -z "$v" ] && [ -d "$sext_dir/etc/selinux/mapping" ]; then
+        for mf in "$sext_dir"/etc/selinux/mapping/*.cil; do
+            [ -f "$mf" ] || continue
+            case "$mf" in
+                *.compat.cil) continue ;;
+            esac
+            local base="${mf##*/}"
+            v="${base%.cil}"
+        done
+    fi
+    printf '%s' "${v:-31.0}"
+}
+
+file_kb() {
+    if [ -f "$1" ]; then
+        local b
+        b="$(wc -c < "$1" 2>/dev/null || echo 0)"
+        b="$(echo "$b" | tr -dc '0-9')"
+        [ -z "$b" ] && b=0
+        echo $(( (b + 1023) / 1024 ))
+    else
+        echo 0
+    fi
+}
+
+avail_kb() {
+    if command -v df >/dev/null 2>&1; then
+        local av
+        av="$(df -Pk "$1" 2>/dev/null | awk 'END {print $4}')"
+        case "$av" in
+            ''|*[!0-9]*) echo -1 ;;
+            *) echo "$av" ;;
+        esac
+    else
+        echo -1
+    fi
+}
+
 backup_file() {
     local dst_root="$1"
     local bk_sub="$2"
@@ -270,31 +349,176 @@ def build_apply_rom_patches_script(
             'log "[*] System_ext target : $SEXT_DST"',
         ])
 
-    # Pre-flight secilc (ONLY when legacy SELinux is merged!)
-    secilc_block = ""
-    if has_legacy and has_merged_selinux:
-        secilc_block = r"""
-if [ -x /system/bin/secilc ] && [ -f /system/etc/selinux/plat_sepolicy.cil ] && [ -f /vendor/etc/selinux/vendor_sepolicy.cil ]; then
-    SEPOL_VER="31.0"
-    if [ -r /vendor/etc/selinux/plat_sepolicy_vers.txt ]; then
-        V_READ="$(tr -d ' \r\n' < /vendor/etc/selinux/plat_sepolicy_vers.txt 2>/dev/null || true)"
-        [ -n "$V_READ" ] && SEPOL_VER="$V_READ"
+    # Pre-flight free-space delta check (applies to BOTH rootless in-framework & --native!)
+    space_lines: list[str] = ['if [ "$IS_DEVICE_TARGET" = "1" ]; then']
+    if needs_sys:
+        space_lines.append('    SYS_DELTA_KB=4096')
+        for name in core_selected:
+            part, rel, _, _, _, _, _ = CORE_ARTIFACT_MAP[name]
+            if part == "system":
+                space_lines.append(
+                    f'    _sk="$(file_kb "$SRC/{name}")"; _dk="$(file_kb "$SYS_DST/{rel}")"; [ "$_sk" -gt "$_dk" ] && SYS_DELTA_KB=$((SYS_DELTA_KB + _sk - _dk))'
+                )
+        space_lines.extend([
+            '    SYS_AVAIL_KB="$(avail_kb "$SYS_DST")"',
+            '    if [ "$SYS_AVAIL_KB" -ge 0 ] && [ "$SYS_AVAIL_KB" -lt "$SYS_DELTA_KB" ]; then',
+            '        log "[ERR] Insufficient free space on $SYS_DST (need ${SYS_DELTA_KB} KB, avail ${SYS_AVAIL_KB} KB)."',
+            '        log "[ERR] Aborting BEFORE modifying any ROM file."',
+            '        exit 1',
+            '    fi',
+        ])
+    if needs_sext:
+        space_lines.append('    SEXT_DELTA_KB=4096')
+        for name in core_selected:
+            part, rel, _, _, _, _, _ = CORE_ARTIFACT_MAP[name]
+            if part == "system_ext":
+                space_lines.append(
+                    f'    _sk="$(file_kb "$SRC/{name}")"; _dk="$(file_kb "$SEXT_DST/{rel}")"; [ "$_sk" -gt "$_dk" ] && SEXT_DELTA_KB=$((SEXT_DELTA_KB + _sk - _dk))'
+                )
+        if has_legacy:
+            for rel, _, _, _, _, is_dir in list(TEESIM_FS_ENTRIES if enable_teesim else ()) + list(BOOTPROPS_FS_ENTRIES if enable_boot_props else ()):
+                if not is_dir:
+                    space_lines.append(
+                        f'    _sk="$(file_kb "$SEXT_SRC/{rel}")"; _dk="$(file_kb "$SEXT_DST/{rel}")"; [ "$_sk" -gt "$_dk" ] && SEXT_DELTA_KB=$((SEXT_DELTA_KB + _sk - _dk))'
+                    )
+        space_lines.extend([
+            '    SEXT_AVAIL_KB="$(avail_kb "$SEXT_DST")"',
+            '    if [ "$SEXT_AVAIL_KB" -ge 0 ] && [ "$SEXT_AVAIL_KB" -lt "$SEXT_DELTA_KB" ]; then',
+            '        log "[ERR] Insufficient free space on $SEXT_DST (need ${SEXT_DELTA_KB} KB, avail ${SEXT_AVAIL_KB} KB)."',
+            '        log "[ERR] Aborting BEFORE modifying any ROM file."',
+            '        exit 1',
+            '    fi',
+        ])
+    space_lines.append('fi')
+    space_check_block = "\n".join(space_lines)
+
+    # Pre-flight custom *_exec chcon probe + secilc verification (ONLY for --native: teesim / boot-props!)
+    native_preflight_block = ""
+    if has_legacy:
+        probe_ctxs: list[str] = []
+        if enable_teesim:
+            probe_ctxs.append("u:object_r:teesim_exec:s0")
+        if enable_boot_props:
+            probe_ctxs.append("u:object_r:bootprops_spoof_exec:s0")
+        probe_ctx_str = " ".join(probe_ctxs)
+
+        if has_merged_selinux:
+            prepare_test_cil = '    cp -f "$SEXT_SRC/etc/selinux/system_ext_sepolicy.cil" "$TEST_CIL"'
+        else:
+            frag_prep: list[str] = [
+                '    if [ -f "$SEXT_DST/etc/selinux/system_ext_sepolicy.cil" ]; then',
+                '        cp -f "$SEXT_DST/etc/selinux/system_ext_sepolicy.cil" "$TEST_CIL"',
+            ]
+            if enable_teesim:
+                frag_prep.append(
+                    f'        if [ -f "$SEXT_SRC/etc/selinux/teesim_sepolicy.cil.fragment" ]; then grep -qF "{SELINUX_MARKER_TEESIM}" "$TEST_CIL" || {{ printf "\\n" >> "$TEST_CIL"; cat "$SEXT_SRC/etc/selinux/teesim_sepolicy.cil.fragment" >> "$TEST_CIL"; }}; fi'
+                )
+            if enable_boot_props:
+                frag_prep.append(
+                    f'        if [ -f "$SEXT_SRC/etc/selinux/bootprops_sepolicy.cil.fragment" ]; then grep -qF "{SELINUX_MARKER_BOOTPROPS}" "$TEST_CIL" || {{ printf "\\n" >> "$TEST_CIL"; cat "$SEXT_SRC/etc/selinux/bootprops_sepolicy.cil.fragment" >> "$TEST_CIL"; }}; fi'
+                )
+            frag_prep.append('    fi')
+            prepare_test_cil = "\n".join(frag_prep)
+
+        native_preflight_block = f"""
+VEND_DST=""
+PROD_DST=""
+SEPOL_VER="31.0"
+if [ "$IS_DEVICE_TARGET" = "1" ]; then
+    VEND_DST="$(detect_vend_dst)"
+    PROD_DST="$(detect_prod_dst)"
+    SEPOL_VER="$(detect_sepol_ver "$SEXT_DST" "$VEND_DST")"
+    log "[*] Detected SEPolicy ver : $SEPOL_VER"
+
+    # 1. Zero-touch pre-flight chcon *_exec probe (Option A strict safety — before modifying any ROM file!)
+    if ! command -v chcon >/dev/null 2>&1; then
+        if [ "${{FF_ALLOW_CHCON_FALLBACK:-0}}" != "1" ]; then
+            log "[ERR] 'chcon' binary not found in this recovery environment."
+            log "[ERR] Cannot label custom *_exec binaries safely; aborting BEFORE modifying ROM."
+            log "[i] Use FrameworkForge_*_native_module.zip (KSU/APatch/Magisk) or ROM Kitchen repack."
+            exit 1
+        fi
+        log "[!] 'chcon' missing (FF_ALLOW_CHCON_FALLBACK=1 override active)."
+    else
+        PROBE_FILE="$SEXT_DST/.ff_chcon_probe"
+        : > "$PROBE_FILE"
+        for _ctx in {probe_ctx_str}; do
+            if chcon "$_ctx" "$PROBE_FILE" 2>/dev/null; then
+                log "[+] Pre-flight chcon probe OK: $_ctx"
+            else
+                rm -f "$PROBE_FILE" 2>/dev/null || true
+                if [ "${{FF_ALLOW_CHCON_FALLBACK:-0}}" = "1" ]; then
+                    log "[!] Pre-flight chcon $_ctx rejected by recovery; continuing via system_file fallback (FF_ALLOW_CHCON_FALLBACK=1)."
+                else
+                    log "[ERR] Recovery kernel rejected chcon $_ctx (no mac_admin support)."
+                    log "[ERR] Aborting BEFORE modifying any ROM file (Option A strict guard)."
+                    log "[i] Use FrameworkForge_*_native_module.zip (KSU/APatch/Magisk) or ROM Kitchen repack."
+                    log "[i] (Override: FF_ALLOW_CHCON_FALLBACK=1 to test system_file fallback.)"
+                    exit 1
+                fi
+            fi
+        done
+        rm -f "$PROBE_FILE" 2>/dev/null || true
     fi
-    if [ -f "/system/etc/selinux/mapping/${SEPOL_VER}.cil" ] && [ -f "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.cil" ]; then
-        log "[*] Verifying merged SELinux CIL with secilc (vers=$SEPOL_VER)..."
-        /system/bin/secilc -m -M true -G -N -c 30 \
-          /system/etc/selinux/plat_sepolicy.cil \
-          "/system/etc/selinux/mapping/${SEPOL_VER}.cil" \
-          "/system/etc/selinux/mapping/${SEPOL_VER}.compat.cil" \
-          "$SEXT_SRC/etc/selinux/system_ext_sepolicy.cil" \
-          "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.cil" \
-          "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.compat.cil" \
-          /product/etc/selinux/product_sepolicy.cil \
-          "/product/etc/selinux/mapping/${SEPOL_VER}.cil" \
-          /vendor/etc/selinux/vendor_sepolicy.cil \
-          /vendor/etc/selinux/plat_pub_versioned.cil \
-          -o /dev/null -f /dev/null
-        log "    -> secilc OK"
+
+    # 2. Zero-touch pre-flight secilc policy verification on temporary merged CIL (anti-bootloop!)
+    TEST_CIL="/tmp/ff_test_sepolicy.cil"
+    rm -f "$TEST_CIL"
+{prepare_test_cil}
+    if [ -s "$TEST_CIL" ]; then
+        SECILC_MODE=""
+        SYS_PRE="${{SYS_DST:-$(detect_sys_dst "")}}"
+        if [ -x /system/bin/secilc ]; then
+            _src=0; /system/bin/secilc -h >/dev/null 2>&1 || _src=$?
+            [ "$_src" -ne 126 ] && [ "$_src" -ne 127 ] && SECILC_MODE="direct_sys"
+        fi
+        if [ -z "$SECILC_MODE" ] && [ -x "$SYS_PRE/bin/secilc" ]; then
+            _src=0; "$SYS_PRE/bin/secilc" -h >/dev/null 2>&1 || _src=$?
+            if [ "$_src" -ne 126 ] && [ "$_src" -ne 127 ]; then
+                SECILC_MODE="direct_dst"
+            elif [ -x "$SYS_PRE/bin/linker64" ] && [ -d "$SYS_PRE/lib64" ]; then
+                _src=0; "$SYS_PRE/bin/linker64" --library-path "$SYS_PRE/lib64" "$SYS_PRE/bin/secilc" -h >/dev/null 2>&1 || _src=$?
+                [ "$_src" -ne 126 ] && [ "$_src" -ne 127 ] && SECILC_MODE="linker64"
+            fi
+        fi
+
+        if [ -n "$SECILC_MODE" ] \\
+           && [ -f "$SYS_PRE/etc/selinux/plat_sepolicy.cil" ] \\
+           && [ -f "$SYS_PRE/etc/selinux/mapping/${{SEPOL_VER}}.cil" ] \\
+           && [ -f "$SEXT_DST/etc/selinux/mapping/${{SEPOL_VER}}.cil" ] \\
+           && [ -f "$VEND_DST/etc/selinux/vendor_sepolicy.cil" ] \\
+           && [ -f "$VEND_DST/etc/selinux/plat_pub_versioned.cil" ]; then
+            log "[*] Verifying merged SELinux CIL with secilc (mode=$SECILC_MODE, vers=$SEPOL_VER)..."
+            set -- -m -M true -G -N -c 30 \\
+                "$SYS_PRE/etc/selinux/plat_sepolicy.cil" \\
+                "$SYS_PRE/etc/selinux/mapping/${{SEPOL_VER}}.cil"
+            [ -f "$SYS_PRE/etc/selinux/mapping/${{SEPOL_VER}}.compat.cil" ] && set -- "$@" "$SYS_PRE/etc/selinux/mapping/${{SEPOL_VER}}.compat.cil"
+            set -- "$@" "$TEST_CIL" "$SEXT_DST/etc/selinux/mapping/${{SEPOL_VER}}.cil"
+            [ -f "$SEXT_DST/etc/selinux/mapping/${{SEPOL_VER}}.compat.cil" ] && set -- "$@" "$SEXT_DST/etc/selinux/mapping/${{SEPOL_VER}}.compat.cil"
+            if [ -f "$PROD_DST/etc/selinux/product_sepolicy.cil" ] && [ -f "$PROD_DST/etc/selinux/mapping/${{SEPOL_VER}}.cil" ]; then
+                set -- "$@" "$PROD_DST/etc/selinux/product_sepolicy.cil" "$PROD_DST/etc/selinux/mapping/${{SEPOL_VER}}.cil"
+            fi
+            set -- "$@" "$VEND_DST/etc/selinux/vendor_sepolicy.cil" "$VEND_DST/etc/selinux/plat_pub_versioned.cil" -o /dev/null -f /dev/null
+
+            _cil_rc=0
+            if [ "$SECILC_MODE" = "direct_sys" ]; then
+                /system/bin/secilc "$@" || _cil_rc=$?
+            elif [ "$SECILC_MODE" = "direct_dst" ]; then
+                "$SYS_PRE/bin/secilc" "$@" || _cil_rc=$?
+            else
+                "$SYS_PRE/bin/linker64" --library-path "$SYS_PRE/lib64" "$SYS_PRE/bin/secilc" "$@" || _cil_rc=$?
+            fi
+            rm -f "$TEST_CIL" 2>/dev/null || true
+            if [ "$_cil_rc" -ne 0 ]; then
+                log "[ERR] secilc policy verification FAILED (rc=$_cil_rc)!"
+                log "[ERR] Aborting BEFORE modifying any ROM file (anti-bootloop protection)."
+                exit 1
+            fi
+            log "[+] Pre-flight secilc verification OK"
+        else
+            rm -f "$TEST_CIL" 2>/dev/null || true
+            log "[i] Skipping live secilc check (host secilc or partition CIL files unavailable in recovery)."
+        fi
     fi
 fi
 """
@@ -356,10 +580,19 @@ fi
             perm_lines.append(f'chown {uid}:{gid} "$SEXT_DST/{rel}" && chmod {mode} "$SEXT_DST/{rel}"')
             if secontext in ("u:object_r:teesim_exec:s0", "u:object_r:bootprops_spoof_exec:s0"):
                 chcon_lines.append(
-                    f'chcon {secontext} "$SEXT_DST/{rel}" 2>/dev/null || chcon u:object_r:system_file:s0 "$SEXT_DST/{rel}" 2>/dev/null || true'
+                    f'if chcon {secontext} "$SEXT_DST/{rel}" 2>/dev/null; then log "    -> chcon OK: {rel} ({secontext})"; '
+                    f'elif [ "${{FF_ALLOW_CHCON_FALLBACK:-0}}" = "1" ]; then log "    [!] chcon fallback -> system_file: {rel}"; chcon u:object_r:system_file:s0 "$SEXT_DST/{rel}" 2>/dev/null || true; '
+                    f'else log "[ERR] chcon {secontext} failed on {rel} — triggering auto-rollback!"; exit 1; fi'
                 )
             else:
                 chcon_lines.append(f'chcon {secontext} "$SEXT_DST/{rel}" 2>/dev/null || true')
+
+        if enable_teesim:
+            # Symlink /system_ext/etc/teesim/libTEESimulator.so -> /system_ext/lib64/libTEESimulator.so
+            # so keystore2's Bionic linker permits dlopen() from /system_ext/lib64
+            copy_lines.append('rm -f "$SEXT_DST/etc/teesim/libTEESimulator.so" && ln -sf /system_ext/lib64/libTEESimulator.so "$SEXT_DST/etc/teesim/libTEESimulator.so"')
+            chcon_lines.append('chcon -h u:object_r:system_file:s0 "$SEXT_DST/etc/teesim/libTEESimulator.so" 2>/dev/null || true')
+            chcon_lines.append('chcon u:object_r:system_lib_file:s0 "$SEXT_DST/lib64/libTEESimulator.so" 2>/dev/null || true')
 
         if has_merged_selinux:
             for rel, ctx in [
@@ -386,18 +619,21 @@ fi
                     f'    grep -qF "{marker}" "$SEXT_DST/etc/selinux/system_ext_sepolicy.cil" || {{ printf "\\n" >> "$SEXT_DST/etc/selinux/system_ext_sepolicy.cil"; cat "$SEXT_SRC/etc/selinux/{fkey}_sepolicy.cil.fragment" >> "$SEXT_DST/etc/selinux/system_ext_sepolicy.cil"; }}',
                     'fi',
                 ])
-            # Recompute system_ext_sepolicy_and_mapping.sha256 if sha256sum is available
+            if enable_teesim:
+                copy_lines.extend([
+                    'if [ -f "$SEXT_DST/etc/selinux/system_ext_file_contexts" ]; then',
+                    '    grep -qF "lib64/libTEESimulator" "$SEXT_DST/etc/selinux/system_ext_file_contexts" || printf "\\n/(system_ext|system/system_ext)/lib64/libTEESimulator\\\\.so               u:object_r:system_lib_file:s0\\n" >> "$SEXT_DST/etc/selinux/system_ext_file_contexts"',
+                    'fi',
+                ])
+            # Recompute system_ext_sepolicy_and_mapping.sha256 using detected SEPOL_VER
             copy_lines.append(r"""if command -v sha256sum >/dev/null 2>&1 && [ -f "$SEXT_DST/etc/selinux/system_ext_sepolicy.cil" ] && [ -d "$SEXT_DST/etc/selinux/mapping" ]; then
-    SEPOL_VER="31.0"
-    if [ -r /vendor/etc/selinux/plat_sepolicy_vers.txt ]; then
-        V_READ="$(tr -d ' \r\n' < /vendor/etc/selinux/plat_sepolicy_vers.txt 2>/dev/null || true)"
-        [ -n "$V_READ" ] && SEPOL_VER="$V_READ"
-    fi
+    SEPOL_VER="${SEPOL_VER:-$(detect_sepol_ver "$SEXT_DST" "${VEND_DST:-/vendor}")}"
     {
         cat "$SEXT_DST/etc/selinux/system_ext_sepolicy.cil"
         [ -f "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.cil" ] && cat "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.cil"
         [ -f "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.compat.cil" ] && cat "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.compat.cil"
     } | sha256sum | awk '{print $1}' > "$SEXT_DST/etc/selinux/system_ext_sepolicy_and_mapping.sha256"
+    log "    -> updated system_ext_sepolicy_and_mapping.sha256 (vers=$SEPOL_VER)"
 fi""")
             for rel, ctx in [
                 ("etc/selinux/system_ext_file_contexts", "u:object_r:file_contexts_file:s0"),
@@ -509,6 +745,13 @@ fi
     )
     offline_perm_lines = [re.sub(r'chown\s+\S+\s+"[^"]+"\s*&&\s*', "", ln) for ln in perm_lines]
 
+    native_cleanup_lines = (
+        '    [ -n "${SEXT_DST:-}" ] && rm -f "$SEXT_DST/.ff_chcon_probe" 2>/dev/null || true\n'
+        '    rm -f /tmp/ff_test_sepolicy.cil 2>/dev/null || true\n'
+        if has_legacy
+        else ""
+    )
+
     return f"""#!/system/bin/sh
 # FrameworkForge Direct-Partition Installer [{label}]
 # Usage:
@@ -520,6 +763,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SRC="${{FF_SRC_DIR:-$SCRIPT_DIR}}"
 SEXT_SRC="$SRC/system_ext"
 BK="${{FF_BACKUP_DIR:-$SCRIPT_DIR/backup_original}}"
+ROLLBACK_SCRIPT="${{FF_ROLLBACK_SCRIPT:-$SCRIPT_DIR/rollback_rom_patches.sh}}"
 {arg_parse_block}
 
 IS_DEVICE_TARGET="1"
@@ -531,6 +775,23 @@ if [ -n "$ARG_SYS" ] || [ -n "$ARG_SEXT" ]; then
 fi
 [ "${{FF_OFFLINE:-0}}" = "1" ] && IS_DEVICE_TARGET="0"
 {_common_shell_helpers()}
+PATCH_STARTED="0"
+PATCH_DONE="0"
+on_exit_cleanup() {{
+    _exit_rc=$?
+{native_cleanup_lines}    if [ "$_exit_rc" -ne 0 ] && [ "$PATCH_STARTED" = "1" ] && [ "$PATCH_DONE" != "1" ]; then
+        log "[!] Error detected during installation (exit=$_exit_rc) — triggering AUTOMATIC ROLLBACK..."
+        if [ -f "$ROLLBACK_SCRIPT" ]; then
+            FF_BACKUP_DIR="$BK" FF_OUTFD="${{FF_OUTFD:-}}" FF_OFFLINE="${{FF_OFFLINE:-0}}" \\
+                sh "$ROLLBACK_SCRIPT" "$ARG_SYS" "$ARG_SEXT" || log "[ERR] Auto-rollback reported errors!"
+        else
+            log "[ERR] Rollback script not found at: $ROLLBACK_SCRIPT"
+        fi
+    fi
+    return $_exit_rc
+}}
+trap 'on_exit_cleanup' EXIT
+
 log "============================================="
 log " FrameworkForge Direct-Partition Installer"
 log " Features: {label}"
@@ -538,10 +799,13 @@ log "============================================="
 
 {chr(10).join(src_checks)}
 {chr(10).join(preflight_lines)}
-{secilc_block}
 log "[*] Checking partition RW access..."
 {chr(10).join(rw_checks)}
+log "[*] Running zero-touch pre-flight checks..."
+{space_check_block}
+{native_preflight_block}
 {backup_block}
+PATCH_STARTED="1"
 log "[*] Installing patched files..."
 {chr(10).join(copy_lines)}
 {oat_block}
@@ -558,6 +822,7 @@ else
 fi
 {data_block}
 sync 2>/dev/null || true
+PATCH_DONE="1"
 log "[+] Applied [{label}] successfully. Reboot to activate."
 """
 
@@ -599,7 +864,7 @@ def build_rollback_rom_patches_script(
     if enable_teesim:
         rm_lines.extend([
             'rm -rf "$SEXT_DST/etc/teesim"',
-            'rm -f "$SEXT_DST/lib64/libcertgen.so" "$SEXT_DST/etc/init/init.teesim.rc"',
+            'rm -f "$SEXT_DST/lib64/libcertgen.so" "$SEXT_DST/lib64/libTEESimulator.so" "$SEXT_DST/etc/init/init.teesim.rc"',
         ])
     if enable_boot_props:
         rm_lines.append('rm -f "$SEXT_DST/bin/resetprop" "$SEXT_DST/bin/bootprops_spoof.sh" "$SEXT_DST/etc/init/init.bootprops.rc"')
@@ -736,6 +1001,8 @@ def _build_twrp_update_binary(label: str, version: str) -> str:
 # FrameworkForge TWRP / OrangeFox Flashable Recovery Installer [{label}] ({version})
 set -e
 
+export PATH="/sbin:/system/bin:/system/xbin:/vendor/bin:/bin:/usr/bin:${{PATH:-}}"
+
 OUTFD="$2"
 ZIPFILE="$3"
 TMPDIR="/tmp/frameworkforge_twrp"
@@ -746,6 +1013,114 @@ ui_print() {{
     else
         echo "$1"
     fi
+}}
+
+cleanup_tmp() {{
+    rm -rf "$TMPDIR" 2>/dev/null || true
+}}
+trap 'cleanup_tmp' EXIT
+
+find_getevent_mode() {{
+    local cand=""
+    for cand in "$(command -v getevent 2>/dev/null || true)" /sbin/getevent /system/bin/getevent /system_root/system/bin/getevent /vendor/bin/getevent; do
+        if [ -n "$cand" ] && [ -x "$cand" ]; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done
+    if command -v toolbox >/dev/null 2>&1; then
+        printf '%s' "TOOLBOX"
+        return 0
+    fi
+    return 1
+}}
+
+choose_action_volkey() {{
+    local timeout_sec="${{1:-15}}"
+    local choice_file="$TMPDIR/.volkey_choice"
+    local kc_out=""
+    local ge_mode=""
+    rm -f "$choice_file"
+    if [ -n "${{FF_TWRP_ACTION:-}}" ]; then
+        case "$FF_TWRP_ACTION" in
+            1|install|INSTALL)   printf '%s' "INSTALL"; return 0 ;;
+            2|rollback|ROLLBACK) printf '%s' "ROLLBACK"; return 0 ;;
+        esac
+    fi
+
+    # Priority 1: Bundled static ARM64 ff_keycheck (zero dependency on getevent / libc.so)
+    if [ -x "$TMPDIR/ff_keycheck" ]; then
+        if [ -n "${{FF_KEYCHECK_EVENT:-}}" ]; then
+            kc_out="$("$TMPDIR/ff_keycheck" "$timeout_sec" "$FF_KEYCHECK_EVENT" 2>/dev/null || true)"
+        else
+            kc_out="$("$TMPDIR/ff_keycheck" "$timeout_sec" 2>/dev/null || true)"
+        fi
+        case "$kc_out" in
+            INSTALL|ROLLBACK|TIMEOUT)
+                printf '%s' "$kc_out"
+                return 0
+                ;;
+        esac
+    fi
+
+    # Priority 2: Fallback to recovery getevent / toolbox getevent (e.g. non-ARM64 recovery)
+    ge_mode="$(find_getevent_mode || true)"
+    if [ -z "$ge_mode" ]; then
+        printf '%s' "NO_INPUT"
+        return 0
+    fi
+    (
+        empty_hits=0
+        while [ ! -f "$choice_file" ]; do
+            if [ "$ge_mode" = "TOOLBOX" ]; then
+                ev="$(toolbox getevent -lqc 1 2>/dev/null || true)"
+            else
+                ev="$("$ge_mode" -lqc 1 2>/dev/null || true)"
+            fi
+            if [ -z "$ev" ]; then
+                empty_hits=$((empty_hits + 1))
+                [ "$empty_hits" -ge 5 ] && break
+                sleep 1
+                continue
+            fi
+            empty_hits=0
+            case "$ev" in
+                *KEY_VOLUMEUP*DOWN*|*" 0073 00000001"*)
+                    echo "INSTALL" > "$choice_file"
+                    break
+                    ;;
+                *KEY_VOLUMEDOWN*DOWN*|*" 0072 00000001"*)
+                    echo "ROLLBACK" > "$choice_file"
+                    break
+                    ;;
+            esac
+        done
+    ) &
+    local rpid=$!
+    local elapsed=0
+    while [ "$elapsed" -lt "$timeout_sec" ]; do
+        [ -s "$choice_file" ] && break
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+    if [ ! -s "$choice_file" ]; then
+        kill "$rpid" 2>/dev/null || true
+        for p in /proc/[0-9]*/cmdline; do
+            case "$(tr '\\0' ' ' < "$p" 2>/dev/null || true)" in
+                *getevent*-lqc*1*)
+                    gp="${{p#/proc/}}"; gp="${{gp%/cmdline}}"
+                    kill "$gp" 2>/dev/null || true
+                    ;;
+            esac
+        done
+    fi
+    wait "$rpid" 2>/dev/null || true
+    if [ -s "$choice_file" ]; then
+        cat "$choice_file"
+    else
+        printf '%s' "TIMEOUT"
+    fi
+    rm -f "$choice_file" 2>/dev/null || true
 }}
 
 ui_print "============================================="
@@ -759,29 +1134,74 @@ mkdir -p "$TMPDIR"
 ui_print "[*] Extracting payload..."
 unzip -oq "$ZIPFILE" -d "$TMPDIR"
 chmod 0755 "$TMPDIR/apply_rom_patches.sh" "$TMPDIR/rollback_rom_patches.sh"
+[ -f "$TMPDIR/ff_keycheck" ] && chmod 0755 "$TMPDIR/ff_keycheck" 2>/dev/null || true
 
-# Choose persistent backup directory for easy rollback later
+# Resolve persistent backup directory (do NOT overwrite existing rollback script yet!)
 mount /data 2>/dev/null || true
 if [ -d /data/media/0 ]; then
     BK_ROOT="/data/media/0/FrameworkForge_backup"
 elif [ -d /data/local ]; then
     BK_ROOT="/data/local/FrameworkForge_backup"
 else
-    BK_ROOT="$TMPDIR/backup_original"
+    BK_ROOT="$TMPDIR/backup_root"
 fi
-mkdir -p "$BK_ROOT"
-cp -f "$TMPDIR/rollback_rom_patches.sh" "$BK_ROOT/rollback_rom_patches.sh" 2>/dev/null || true
-chmod 0755 "$BK_ROOT/rollback_rom_patches.sh" 2>/dev/null || true
+BK_DIR="$BK_ROOT/backup_original"
+
+if [ -d "$BK_DIR" ] && [ -n "$(ls -A "$BK_DIR" 2>/dev/null || true)" ]; then
+    BK_STATUS="FOUND ($BK_DIR)"
+else
+    BK_STATUS="None (fresh install)"
+fi
+
+ui_print "---------------------------------------------"
+ui_print " Backup status: $BK_STATUS"
+ui_print " Select Action (Press Volume Key within 15s):"
+ui_print "   [Vol +]  1. Install / Update patches (default)"
+ui_print "   [Vol -]  2. Rollback to original ROM backup"
+ui_print "---------------------------------------------"
+ui_print "[*] Waiting for volume key (15s)..."
+
+CHOICE="$(choose_action_volkey 15)"
 
 export FF_OUTFD="$OUTFD"
 export FF_SRC_DIR="$TMPDIR/payload"
-export FF_BACKUP_DIR="$BK_ROOT/backup_original"
+export FF_BACKUP_DIR="$BK_DIR"
+export FF_ROLLBACK_SCRIPT="$TMPDIR/rollback_rom_patches.sh"
 
+if [ "$CHOICE" = "ROLLBACK" ]; then
+    ui_print "[*] Selected: 2. Rollback"
+    if [ ! -d "$BK_DIR" ] || [ -z "$(ls -A "$BK_DIR" 2>/dev/null || true)" ]; then
+        ui_print "[ERR] No original ROM backup found at: $BK_DIR"
+        ui_print "[ERR] Cannot rollback without a prior backup."
+        exit 1
+    fi
+    RB_SCRIPT="$BK_ROOT/rollback_rom_patches.sh"
+    if [ ! -f "$RB_SCRIPT" ]; then
+        RB_SCRIPT="$TMPDIR/rollback_rom_patches.sh"
+    fi
+    ui_print "[*] Executing rollback script: $RB_SCRIPT"
+    sh "$RB_SCRIPT"
+    ui_print "[+] Rollback finished cleanly. Reboot to restore stock ROM."
+    exit 0
+fi
+
+if [ "$CHOICE" = "INSTALL" ]; then
+    ui_print "[*] Selected: 1. Install"
+elif [ "$CHOICE" = "NO_INPUT" ]; then
+    ui_print "[i] Key input unavailable -> proceeding with: 1. Install"
+else
+    ui_print "[i] Timeout (15s) -> defaulting to: 1. Install"
+fi
+
+mkdir -p "$BK_ROOT"
 sh "$TMPDIR/apply_rom_patches.sh"
+
+# Save matching rollback script only after installation succeeds
+cp -f "$TMPDIR/rollback_rom_patches.sh" "$BK_ROOT/rollback_rom_patches.sh" 2>/dev/null || true
+chmod 0755 "$BK_ROOT/rollback_rom_patches.sh" 2>/dev/null || true
 
 ui_print "[i] Backup & rollback script saved at:"
 ui_print "    $BK_ROOT/rollback_rom_patches.sh"
-rm -rf "$TMPDIR"
 exit 0
 """
 
@@ -851,6 +1271,15 @@ def export_twrp_zip(
         zf.writestr(_unix_zinfo("META-INF/com/google/android/update-binary", executable=True), update_bin.encode("utf-8"))
         zf.writestr(_unix_zinfo("apply_rom_patches.sh", executable=True), apply_content.encode("utf-8"))
         zf.writestr(_unix_zinfo("rollback_rom_patches.sh", executable=True), rollback_content.encode("utf-8"))
+        ff_keycheck_bin = Path(__file__).resolve().parent / "prebuilt" / "ff_keycheck"
+        if ff_keycheck_bin.is_file():
+            _write_file_stream(zf, ff_keycheck_bin, "ff_keycheck", executable=True)
+        if has_legacy:
+            doc_dir = Path(__file__).resolve().parent.parent / "doc"
+            for guide_name in ("ROM_INTEGRATION_GUIDE_bahasa.md", "ROM_INTEGRATION_GUIDE_eng.md"):
+                guide_path = doc_dir / guide_name
+                if guide_path.is_file():
+                    _write_file_stream(zf, guide_path, guide_name, executable=False)
         for src_path, arcname, is_exec in file_mappings:
             _write_file_stream(zf, src_path, arcname, executable=is_exec)
 
