@@ -142,12 +142,57 @@ def _partition_needs(
 
 def _common_shell_helpers() -> str:
     return r"""
+export PATH="/sbin:/system/bin:/system/xbin:/vendor/bin:/bin:/usr/bin:${PATH:-}"
+
 log() {
     if [ -n "${FF_OUTFD:-}" ] && [ -e "/proc/self/fd/$FF_OUTFD" ]; then
         printf "ui_print %s\nui_print\n" "$1" >> "/proc/self/fd/$FF_OUTFD" 2>/dev/null || echo "$1"
     else
         echo "$1"
     fi
+}
+
+has_chcon() {
+    command -v chcon >/dev/null 2>&1 && return 0
+    command -v toybox >/dev/null 2>&1 && toybox chcon --help >/dev/null 2>&1 && return 0
+    return 1
+}
+
+run_chcon() {
+    if command -v chcon >/dev/null 2>&1; then
+        chcon "$@"
+    elif command -v toybox >/dev/null 2>&1; then
+        toybox chcon "$@"
+    else
+        return 127
+    fi
+}
+
+run_blockdev_setrw() {
+    local dev="$1"
+    if command -v blockdev >/dev/null 2>&1; then
+        blockdev --setrw "$dev" 2>/dev/null && return 0
+    fi
+    if command -v toybox >/dev/null 2>&1; then
+        toybox blockdev --setrw "$dev" 2>/dev/null && return 0
+    fi
+    if command -v busybox >/dev/null 2>&1; then
+        busybox blockdev --setrw "$dev" 2>/dev/null && return 0
+    fi
+    return 1
+}
+
+sha256_stdin() {
+    local out=""
+    if command -v sha256sum >/dev/null 2>&1; then
+        out="$(sha256sum 2>/dev/null || true)"
+    elif command -v toybox >/dev/null 2>&1; then
+        out="$(toybox sha256sum 2>/dev/null || true)"
+    elif command -v busybox >/dev/null 2>&1; then
+        out="$(busybox sha256sum 2>/dev/null || true)"
+    fi
+    set -- $out
+    printf '%s' "${1:-}"
 }
 
 detect_slot() {
@@ -161,24 +206,81 @@ detect_slot() {
     printf '%s' "$s"
 }
 
+find_part_block() {
+    local part="$1"
+    local slot="${2:-$(detect_slot)}"
+    local fstab_dev=""
+    local cand=""
+    if [ -r /etc/recovery.fstab ]; then
+        fstab_dev="$(grep -v '^[[:space:]]*#' /etc/recovery.fstab 2>/dev/null | grep "[[:blank:]]/${part}[[:blank:]]" | tail -n1 | tr -s '[:blank:]' ' ' | cut -d' ' -f1 || true)"
+        if [ -z "$fstab_dev" ] && [ "$part" = "system" ]; then
+            fstab_dev="$(grep -v '^[[:space:]]*#' /etc/recovery.fstab 2>/dev/null | grep "[[:blank:]]/system_root[[:blank:]]" | tail -n1 | tr -s '[:blank:]' ' ' | cut -d' ' -f1 || true)"
+        fi
+        if [ -z "$fstab_dev" ] && [ "$part" = "system" ]; then
+            fstab_dev="$(grep -v '^[[:space:]]*#' /etc/recovery.fstab 2>/dev/null | grep "[[:blank:]]/[[:blank:]]" | tail -n1 | tr -s '[:blank:]' ' ' | cut -d' ' -f1 || true)"
+        fi
+    fi
+
+    for cand in \
+        "/dev/block/mapper/${part}${slot}" \
+        "/dev/block/mapper/${part}" \
+        "/dev/block/bootdevice/by-name/${part}${slot}" \
+        "/dev/block/bootdevice/by-name/${part}" \
+        "/dev/block/by-name/${part}${slot}" \
+        "/dev/block/by-name/${part}"; do
+        if [ -b "$cand" ]; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done
+
+    if [ -n "$fstab_dev" ]; then
+        for cand in \
+            "/dev/block/mapper/${fstab_dev}${slot}" \
+            "/dev/block/mapper/${fstab_dev}" \
+            "${fstab_dev}${slot}" \
+            "${fstab_dev}"; do
+            if [ -b "$cand" ]; then
+                printf '%s' "$cand"
+                return 0
+            fi
+        done
+    fi
+    return 1
+}
+
 detect_sys_dst() {
     if [ -n "$1" ]; then
         printf '%s' "$1"
         return
     fi
-    for d in /system_root/system /system/system /system; do
+    for d in /system_root/system /mnt/system/system /system/system /system /mnt/system; do
         if [ -d "$d/framework" ]; then
             printf '%s' "$d"
             return
         fi
     done
-    mount /system_root 2>/dev/null || mount /system 2>/dev/null || true
-    for d in /system_root/system /system/system /system; do
+    mount /system_root 2>/dev/null || mount /mnt/system 2>/dev/null || mount /system 2>/dev/null || true
+    for d in /system_root/system /mnt/system/system /system/system /system /mnt/system; do
         if [ -d "$d/framework" ]; then
             printf '%s' "$d"
             return
         fi
     done
+    # Direct dynamic/legacy block mount fallback (needed on modern TWRP/OFox like onyx)
+    local blk=""
+    blk="$(find_part_block "system" "$(detect_slot)" || true)"
+    if [ -n "$blk" ]; then
+        run_blockdev_setrw "$blk" || true
+        mkdir -p /mnt/system 2>/dev/null || true
+        mount -o rw "$blk" /mnt/system 2>/dev/null || mount -o ro "$blk" /mnt/system 2>/dev/null || true
+        for d in /mnt/system/system /mnt/system; do
+            if [ -d "$d/framework" ]; then
+                printf '%s' "$d"
+                return
+            fi
+        done
+    fi
     printf '%s' "/system"
 }
 
@@ -187,14 +289,34 @@ detect_sext_dst() {
         printf '%s' "$1"
         return
     fi
-    for d in /system_ext /system_root/system_ext /system/system_ext; do
+    for d in /system_ext /mnt/system_ext /system_root/system/system_ext /mnt/system/system/system_ext /system_root/system_ext /mnt/system/system_ext /system/system_ext; do
         if [ -d "$d/etc" ] || [ -d "$d/framework" ]; then
             printf '%s' "$d"
             return
         fi
     done
     mount /system_ext 2>/dev/null || true
-    for d in /system_ext /system_root/system_ext /system/system_ext; do
+    for d in /system_ext /mnt/system_ext; do
+        if [ -d "$d/etc" ] || [ -d "$d/framework" ]; then
+            printf '%s' "$d"
+            return
+        fi
+    done
+    # Direct dynamic/legacy block mount fallback (skip if system_ext is symlinked inside system)
+    if [ ! -L /mnt/system/system_ext ] && [ ! -L /system_root/system_ext ]; then
+        local blk=""
+        blk="$(find_part_block "system_ext" "$(detect_slot)" || true)"
+        if [ -n "$blk" ]; then
+            run_blockdev_setrw "$blk" || true
+            mkdir -p /system_ext 2>/dev/null || true
+            mount -o rw "$blk" /system_ext 2>/dev/null || mount -o ro "$blk" /system_ext 2>/dev/null || true
+            if [ -d /system_ext/etc ] || [ -d /system_ext/framework ]; then
+                printf '%s' "/system_ext"
+                return
+            fi
+        fi
+    fi
+    for d in /system_ext /mnt/system_ext /system_root/system/system_ext /mnt/system/system/system_ext /system_root/system_ext /mnt/system/system_ext /system/system_ext; do
         if [ -d "$d/etc" ] || [ -d "$d/framework" ]; then
             printf '%s' "$d"
             return
@@ -207,18 +329,29 @@ ensure_rw() {
     local dir="$1"
     local part="$2"
     local mnt="$dir"
-    if [ "$part" = "system" ] && [ "$dir" = "/system_root/system" ]; then
-        mnt="/system_root"
+    if [ "$part" = "system" ]; then
+        case "$dir" in
+            /system_root/system) mnt="/system_root" ;;
+            /mnt/system/system)  mnt="/mnt/system" ;;
+            /system/system)      mnt="/system" ;;
+        esac
     fi
+    # Stage 0: Fast path (already RW or offline directory)
     if touch "$dir/.ff_rw_probe" 2>/dev/null; then
         rm -f "$dir/.ff_rw_probe"
         return 0
     fi
-    local slot
+
+    # Stage 1: Standard blockdev --setrw + rw,remount (classic TWRP / ingres)
+    local slot blk
     slot="$(detect_slot)"
+    blk="$(find_part_block "$part" "$slot" || true)"
+    if [ -n "$blk" ]; then
+        run_blockdev_setrw "$blk" || true
+    fi
     for dev in "/dev/block/mapper/${part}${slot}" "/dev/block/mapper/${part}" "/dev/block/by-name/${part}${slot}" "/dev/block/by-name/${part}"; do
         if [ -e "$dev" ]; then
-            blockdev --setrw "$dev" 2>/dev/null || true
+            run_blockdev_setrw "$dev" || true
         fi
     done
     mount -o rw,remount "$mnt" 2>/dev/null || mount -o rw,remount "$dir" 2>/dev/null || true
@@ -226,42 +359,74 @@ ensure_rw() {
         rm -f "$dir/.ff_rw_probe"
         return 0
     fi
+
+    # Stage 2: GKI 6.x / modern Dynamic A/B reopen (umount -> blockdev --setrw -> fresh mount -o rw)
+    if [ "${IS_DEVICE_TARGET:-1}" = "1" ] && [ -n "$blk" ]; then
+        log "[*] Remount RW rejected on $mnt; re-mounting $blk (umount -> setrw -> mount -o rw)..."
+        umount "$mnt" 2>/dev/null || umount -l "$mnt" 2>/dev/null || true
+        run_blockdev_setrw "$blk" || true
+        mkdir -p "$mnt" 2>/dev/null || true
+        if mount -o rw "$blk" "$mnt" 2>/dev/null; then
+            if touch "$dir/.ff_rw_probe" 2>/dev/null; then
+                rm -f "$dir/.ff_rw_probe"
+                log "[+] Re-mounted $part ($blk) RW at $mnt"
+                return 0
+            fi
+        fi
+        # Restore RO mount cleanly if partition is truly EROFS / shared_blocks
+        mount -o ro "$blk" "$mnt" 2>/dev/null || true
+    fi
+
     log "[ERR] Partition $dir is Read-Only (likely EROFS or shared_blocks)."
     log "[ERR] Use FrameworkForge_*_module.zip (KernelSU/APatch/Magisk) or ROM kitchen instead."
     exit 1
 }
 
 detect_vend_dst() {
-    for d in /vendor /system_root/vendor; do
+    for d in /vendor /mnt/vendor /system_root/vendor /mnt/system/vendor; do
         if [ -d "$d/etc/selinux" ]; then
             printf '%s' "$d"
             return
         fi
     done
     mount -o ro /vendor 2>/dev/null || mount /vendor 2>/dev/null || true
-    for d in /vendor /system_root/vendor; do
+    for d in /vendor /mnt/vendor /system_root/vendor /mnt/system/vendor; do
         if [ -d "$d/etc/selinux" ]; then
             printf '%s' "$d"
             return
         fi
     done
+    local blk=""
+    blk="$(find_part_block "vendor" "$(detect_slot)" || true)"
+    if [ -n "$blk" ]; then
+        mkdir -p /vendor 2>/dev/null || true
+        mount -o ro "$blk" /vendor 2>/dev/null || true
+        [ -d /vendor/etc/selinux ] && { printf '%s' "/vendor"; return; }
+    fi
     printf '%s' "/vendor"
 }
 
 detect_prod_dst() {
-    for d in /product /system_root/product /system/product; do
+    for d in /product /mnt/product /system_root/product /mnt/system/product /system/product; do
         if [ -d "$d/etc/selinux" ]; then
             printf '%s' "$d"
             return
         fi
     done
     mount -o ro /product 2>/dev/null || mount /product 2>/dev/null || true
-    for d in /product /system_root/product /system/product; do
+    for d in /product /mnt/product /system_root/product /mnt/system/product /system/product; do
         if [ -d "$d/etc/selinux" ]; then
             printf '%s' "$d"
             return
         fi
     done
+    local blk=""
+    blk="$(find_part_block "product" "$(detect_slot)" || true)"
+    if [ -n "$blk" ]; then
+        mkdir -p /product 2>/dev/null || true
+        mount -o ro "$blk" /product 2>/dev/null || true
+        [ -d /product/etc/selinux ] && { printf '%s' "/product"; return; }
+    fi
     printf '%s' "/product"
 }
 
@@ -299,8 +464,17 @@ file_kb() {
 
 avail_kb() {
     if command -v df >/dev/null 2>&1; then
-        local av
-        av="$(df -Pk "$1" 2>/dev/null | awk 'END {print $4}')"
+        local line av
+        line="$(df -Pk "$1" 2>/dev/null | tail -n1 || true)"
+        [ -z "$line" ] && line="$(df -k "$1" 2>/dev/null | tail -n1 || true)"
+        set -- $line
+        if [ $# -ge 6 ]; then
+            av="$4"
+        elif [ $# -eq 5 ]; then
+            av="$3"
+        else
+            av=""
+        fi
         case "$av" in
             ''|*[!0-9]*) echo -1 ;;
             *) echo "$av" ;;
@@ -431,7 +605,7 @@ if [ "$IS_DEVICE_TARGET" = "1" ]; then
     log "[*] Detected SEPolicy ver : $SEPOL_VER"
 
     # 1. Zero-touch pre-flight chcon *_exec probe (Option A strict safety — before modifying any ROM file!)
-    if ! command -v chcon >/dev/null 2>&1; then
+    if ! has_chcon; then
         if [ "${{FF_ALLOW_CHCON_FALLBACK:-0}}" != "1" ]; then
             log "[ERR] 'chcon' binary not found in this recovery environment."
             log "[ERR] Cannot label custom *_exec binaries safely; aborting BEFORE modifying ROM."
@@ -443,7 +617,7 @@ if [ "$IS_DEVICE_TARGET" = "1" ]; then
         PROBE_FILE="$SEXT_DST/.ff_chcon_probe"
         : > "$PROBE_FILE"
         for _ctx in {probe_ctx_str}; do
-            if chcon "$_ctx" "$PROBE_FILE" 2>/dev/null; then
+            if run_chcon "$_ctx" "$PROBE_FILE" 2>/dev/null; then
                 log "[+] Pre-flight chcon probe OK: $_ctx"
             else
                 rm -f "$PROBE_FILE" 2>/dev/null || true
@@ -553,7 +727,7 @@ fi
             oat_clean_lines.append(f'rm -f "{dst_var}/{oat_rel}"')
         copy_lines.append(f'mkdir -p "$(dirname "{dst_var}/{rel}")" && cp -f "$SRC/{name}" "{dst_var}/{rel}"')
         perm_lines.append(f'chown {uid}:{gid} "{dst_var}/{rel}" && chmod {mode} "{dst_var}/{rel}"')
-        chcon_lines.append(f'chcon {secontext} "{dst_var}/{rel}" 2>/dev/null || true')
+        chcon_lines.append(f'run_chcon {secontext} "{dst_var}/{rel}" 2>/dev/null || true')
 
     if "Settings.apk" in core_selected:
         oat_clean_lines.append('rm -rf "$SEXT_DST/priv-app/Settings/oat"')
@@ -580,19 +754,19 @@ fi
             perm_lines.append(f'chown {uid}:{gid} "$SEXT_DST/{rel}" && chmod {mode} "$SEXT_DST/{rel}"')
             if secontext in ("u:object_r:teesim_exec:s0", "u:object_r:bootprops_spoof_exec:s0"):
                 chcon_lines.append(
-                    f'if chcon {secontext} "$SEXT_DST/{rel}" 2>/dev/null; then log "    -> chcon OK: {rel} ({secontext})"; '
-                    f'elif [ "${{FF_ALLOW_CHCON_FALLBACK:-0}}" = "1" ]; then log "    [!] chcon fallback -> system_file: {rel}"; chcon u:object_r:system_file:s0 "$SEXT_DST/{rel}" 2>/dev/null || true; '
+                    f'if run_chcon {secontext} "$SEXT_DST/{rel}" 2>/dev/null; then log "    -> chcon OK: {rel} ({secontext})"; '
+                    f'elif [ "${{FF_ALLOW_CHCON_FALLBACK:-0}}" = "1" ]; then log "    [!] chcon fallback -> system_file: {rel}"; run_chcon u:object_r:system_file:s0 "$SEXT_DST/{rel}" 2>/dev/null || true; '
                     f'else log "[ERR] chcon {secontext} failed on {rel} — triggering auto-rollback!"; exit 1; fi'
                 )
             else:
-                chcon_lines.append(f'chcon {secontext} "$SEXT_DST/{rel}" 2>/dev/null || true')
+                chcon_lines.append(f'run_chcon {secontext} "$SEXT_DST/{rel}" 2>/dev/null || true')
 
         if enable_teesim:
             # Symlink /system_ext/etc/teesim/libTEESimulator.so -> /system_ext/lib64/libTEESimulator.so
             # so keystore2's Bionic linker permits dlopen() from /system_ext/lib64
             copy_lines.append('rm -f "$SEXT_DST/etc/teesim/libTEESimulator.so" && ln -sf /system_ext/lib64/libTEESimulator.so "$SEXT_DST/etc/teesim/libTEESimulator.so"')
-            chcon_lines.append('chcon -h u:object_r:system_file:s0 "$SEXT_DST/etc/teesim/libTEESimulator.so" 2>/dev/null || true')
-            chcon_lines.append('chcon u:object_r:system_lib_file:s0 "$SEXT_DST/lib64/libTEESimulator.so" 2>/dev/null || true')
+            chcon_lines.append('run_chcon -h u:object_r:system_file:s0 "$SEXT_DST/etc/teesim/libTEESimulator.so" 2>/dev/null || true')
+            chcon_lines.append('run_chcon u:object_r:system_lib_file:s0 "$SEXT_DST/lib64/libTEESimulator.so" 2>/dev/null || true')
 
         if has_merged_selinux:
             for rel, ctx in [
@@ -602,7 +776,7 @@ fi
             ]:
                 copy_lines.append(f'[ -f "$SEXT_SRC/{rel}" ] && cp -f "$SEXT_SRC/{rel}" "$SEXT_DST/{rel}"')
                 perm_lines.append(f'[ -f "$SEXT_DST/{rel}" ] && chown 0:0 "$SEXT_DST/{rel}" && chmod 0644 "$SEXT_DST/{rel}"')
-                chcon_lines.append(f'[ -f "$SEXT_DST/{rel}" ] && chcon {ctx} "$SEXT_DST/{rel}" 2>/dev/null || true')
+                chcon_lines.append(f'[ -f "$SEXT_DST/{rel}" ] && run_chcon {ctx} "$SEXT_DST/{rel}" 2>/dev/null || true')
         else:
             # Independent per-feature fragment merges (fixes marker shadowing when adding features later)
             frag_specs: list[tuple[str, str]] = []
@@ -625,15 +799,18 @@ fi
                     '    grep -qF "lib64/libTEESimulator" "$SEXT_DST/etc/selinux/system_ext_file_contexts" || printf "\\n/(system_ext|system/system_ext)/lib64/libTEESimulator\\\\.so               u:object_r:system_lib_file:s0\\n" >> "$SEXT_DST/etc/selinux/system_ext_file_contexts"',
                     'fi',
                 ])
-            # Recompute system_ext_sepolicy_and_mapping.sha256 using detected SEPOL_VER
-            copy_lines.append(r"""if command -v sha256sum >/dev/null 2>&1 && [ -f "$SEXT_DST/etc/selinux/system_ext_sepolicy.cil" ] && [ -d "$SEXT_DST/etc/selinux/mapping" ]; then
+            # Recompute system_ext_sepolicy_and_mapping.sha256 using detected SEPOL_VER (no awk dependency)
+            copy_lines.append(r"""if [ -f "$SEXT_DST/etc/selinux/system_ext_sepolicy.cil" ] && [ -d "$SEXT_DST/etc/selinux/mapping" ]; then
     SEPOL_VER="${SEPOL_VER:-$(detect_sepol_ver "$SEXT_DST" "${VEND_DST:-/vendor}")}"
-    {
+    _new_sha="$({
         cat "$SEXT_DST/etc/selinux/system_ext_sepolicy.cil"
         [ -f "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.cil" ] && cat "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.cil"
         [ -f "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.compat.cil" ] && cat "$SEXT_DST/etc/selinux/mapping/${SEPOL_VER}.compat.cil"
-    } | sha256sum | awk '{print $1}' > "$SEXT_DST/etc/selinux/system_ext_sepolicy_and_mapping.sha256"
-    log "    -> updated system_ext_sepolicy_and_mapping.sha256 (vers=$SEPOL_VER)"
+    } | sha256_stdin)"
+    if [ -n "$_new_sha" ]; then
+        printf '%s\n' "$_new_sha" > "$SEXT_DST/etc/selinux/system_ext_sepolicy_and_mapping.sha256"
+        log "    -> updated system_ext_sepolicy_and_mapping.sha256 (vers=$SEPOL_VER)"
+    fi
 fi""")
             for rel, ctx in [
                 ("etc/selinux/system_ext_file_contexts", "u:object_r:file_contexts_file:s0"),
@@ -641,7 +818,7 @@ fi""")
                 ("etc/selinux/system_ext_sepolicy_and_mapping.sha256", "u:object_r:sepolicy_file:s0"),
             ]:
                 perm_lines.append(f'[ -f "$SEXT_DST/{rel}" ] && chown 0:0 "$SEXT_DST/{rel}" && chmod 0644 "$SEXT_DST/{rel}"')
-                chcon_lines.append(f'[ -f "$SEXT_DST/{rel}" ] && chcon {ctx} "$SEXT_DST/{rel}" 2>/dev/null || true')
+                chcon_lines.append(f'[ -f "$SEXT_DST/{rel}" ] && run_chcon {ctx} "$SEXT_DST/{rel}" 2>/dev/null || true')
 
     # 3. Runtime /data setup block (ONLY executed on live device / TWRP, skipped for offline kitchen dirs!)
     data_lines: list[str] = []
@@ -671,7 +848,7 @@ fi""")
             cp -f /data/adb/tricky_store/keybox.xml /data/system/keybox.xml
             chown 1000:1000 /data/system/keybox.xml
             chmod 0640 /data/system/keybox.xml
-            chcon u:object_r:system_data_file:s0 /data/system/keybox.xml 2>/dev/null || true
+            run_chcon u:object_r:system_data_file:s0 /data/system/keybox.xml 2>/dev/null || true
             rm -f /data/local/tmp/keybox.xml
             cp -f /data/system/keybox.xml /data/system/teesim/keybox.xml
             chown 0:0 /data/system/teesim/keybox.xml
@@ -706,7 +883,7 @@ fi""")
             cp -f /data/adb/tricky_store/keybox.xml /data/system/keybox.xml
             chown 1000:1000 /data/system/keybox.xml
             chmod 0600 /data/system/keybox.xml
-            chcon u:object_r:system_data_file:s0 /data/system/keybox.xml 2>/dev/null || true
+            run_chcon u:object_r:system_data_file:s0 /data/system/keybox.xml 2>/dev/null || true
             rm -f /data/local/tmp/keybox.xml
             log "    -> migrated existing keybox to /data/system/keybox.xml (0600 KeyboxVault)"
         elif [ -s /data/system/keybox.xml ]; then
@@ -769,7 +946,7 @@ ROLLBACK_SCRIPT="${{FF_ROLLBACK_SCRIPT:-$SCRIPT_DIR/rollback_rom_patches.sh}}"
 IS_DEVICE_TARGET="1"
 if [ -n "$ARG_SYS" ] || [ -n "$ARG_SEXT" ]; then
     case "${{ARG_SYS:-$ARG_SEXT}}" in
-        /system*|/system_root*) IS_DEVICE_TARGET="1" ;;
+        /system*|/system_root*|/mnt/system*) IS_DEVICE_TARGET="1" ;;
         *) IS_DEVICE_TARGET="0" ;;
     esac
 fi
@@ -812,7 +989,7 @@ log "[*] Installing patched files..."
 if [ "$IS_DEVICE_TARGET" = "1" ]; then
     log "[*] Applying ownership and permissions..."
 {chr(10).join('    ' + ln for ln in perm_lines)}
-    if command -v chcon >/dev/null 2>&1; then
+    if has_chcon; then
         log "[*] Applying SELinux file contexts..."
 {chr(10).join('        ' + ln for ln in chcon_lines)}
     fi
@@ -915,7 +1092,7 @@ BK="${{FF_BACKUP_DIR:-$SCRIPT_DIR/backup_original}}"
 IS_DEVICE_TARGET="1"
 if [ -n "$ARG_SYS" ] || [ -n "$ARG_SEXT" ]; then
     case "${{ARG_SYS:-$ARG_SEXT}}" in
-        /system*|/system_root*) IS_DEVICE_TARGET="1" ;;
+        /system*|/system_root*|/mnt/system*) IS_DEVICE_TARGET="1" ;;
         *) IS_DEVICE_TARGET="0" ;;
     esac
 fi
@@ -935,7 +1112,7 @@ restore_file() {{
         if [ "$IS_DEVICE_TARGET" = "1" ]; then
             chown "$uid:$gid" "$dst_root/$rel" 2>/dev/null || true
             chmod "$mode" "$dst_root/$rel"
-            command -v chcon >/dev/null 2>&1 && chcon "$ctx" "$dst_root/$rel" 2>/dev/null || true
+            has_chcon && run_chcon "$ctx" "$dst_root/$rel" 2>/dev/null || true
         else
             chmod "$mode" "$dst_root/$rel"
         fi
@@ -1017,6 +1194,12 @@ ui_print() {{
 
 cleanup_tmp() {{
     rm -rf "$TMPDIR" 2>/dev/null || true
+    if [ -n "$OUTFD" ] && [ -e "/proc/self/fd/$OUTFD" ] && [ "${{FF_KEEP_MOUNTS:-0}}" != "1" ]; then
+        sync 2>/dev/null || true
+        for _mp in /mnt/system /system_root /system_ext /mnt/system_ext /vendor /product; do
+            umount "$_mp" 2>/dev/null || umount -l "$_mp" 2>/dev/null || true
+        done
+    fi
 }}
 trap 'cleanup_tmp' EXIT
 
