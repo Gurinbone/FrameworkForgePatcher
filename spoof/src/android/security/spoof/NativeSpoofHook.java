@@ -69,6 +69,7 @@ public final class NativeSpoofHook {
     private static final String PROP_SYNC_SEQ = "persist.sys.spoof.sync_seq";
     private static final String PROP_VBMETA_DIGEST = "persist.sys.spoof.vbmeta_digest";
     private static final String SENTINEL_VBMETA_DIGEST = "__FFP_VBMETA_DIGEST__";
+    private static final String SENTINEL_VBMETA_SIZE = "__FFP_VBMETA_SIZE__";
 
     // DER-encoded OID 1.3.6.1.4.1.11129.2.1.17 (Android Key Attestation Extension)
     private static final byte[] DER_OID_KEY_ATTESTATION = new byte[] {
@@ -83,9 +84,6 @@ public final class NativeSpoofHook {
     private static final int KBV_OP_SIGN_ATTESTATION = 1;
     private static final int KBV_OP_GET_CACHED_CHAIN = 2;
     private static final int KBV_STATUS_OK = 0;
-    private static final int KBV_STATUS_STRONGBOX_FALLBACK_TEE = 2;
-    // KeyMint ErrorCode.HARDWARE_TYPE_UNAVAILABLE (-68 / -0x44) -> mapped to StrongBoxUnavailableException
-    private static final int KM_ERR_HARDWARE_TYPE_UNAVAILABLE = -68;
 
     // Granular PIF System Properties (SELinux-safe, works across all app domains)
     private static final String PROP_SPOOF_FP = "persist.sys.spoof.fingerprint";
@@ -140,25 +138,21 @@ public final class NativeSpoofHook {
     };
 
     private static final class VaultSignResult {
-        static final VaultSignResult STRONGBOX_FALLBACK = new VaultSignResult(null, null, 0, 0, 0, 1, true);
-
         final byte[] leaf;
         final byte[] chain;
         final int osVersion;
         final int osPatchLevel;
         final int vendorBootPatchLevel;
         final int effectiveSecLevel;
-        final boolean strongBoxFallbackToTee;
 
         VaultSignResult(byte[] leaf, byte[] chain, int osVersion, int osPatchLevel,
-                        int vendorBootPatchLevel, int effectiveSecLevel, boolean strongBoxFallbackToTee) {
+                        int vendorBootPatchLevel, int effectiveSecLevel) {
             this.leaf = leaf;
             this.chain = chain;
             this.osVersion = osVersion;
             this.osPatchLevel = osPatchLevel;
             this.vendorBootPatchLevel = vendorBootPatchLevel;
             this.effectiveSecLevel = effectiveSecLevel;
-            this.strongBoxFallbackToTee = strongBoxFallbackToTee;
         }
     }
 
@@ -247,8 +241,13 @@ public final class NativeSpoofHook {
      */
     public static void init(Object appBindData) {
         try {
-            // Guard: Do not spoof or touch isolated/sandboxed processes (e.g. browser renderers)
+            // Guard: Isolated/sandboxed processes (e.g. DroidGuard sandbox / renderers)
+            // Cannot do file I/O or JNI safely under seccomp, but O(1) Java Verified Boot prop
+            // spoofing is completely safe and closes isolated-service boot-state leaks.
             if (Process.isIsolated()) {
+                if (isMasterEnabled()) {
+                    sGlobalBootPropsActive = true;
+                }
                 return;
             }
 
@@ -327,6 +326,13 @@ public final class NativeSpoofHook {
                     }
                     Log.i(TAG, "PIF profile empty (using stock fingerprint) for: " + processName);
                 }
+                initNativeBootSecurityPropsOnly();
+                return;
+            }
+
+            // 2b. Google Services Framework (com.google.android.gsf): native boot security props
+            if ("com.google.android.gsf".equals(packageName)
+                    || packageName.startsWith("com.google.android.gsf")) {
                 initNativeBootSecurityPropsOnly();
                 return;
             }
@@ -432,6 +438,7 @@ public final class NativeSpoofHook {
             return "locked";
         }
         if ("ro.boot.flash.locked".equals(key) || "ro.boot.realme.lockstate".equals(key)
+                || "ro.boot.secureboot".equals(key) || "ro.secureboot.devicelock".equals(key)
                 || "ro.secure".equals(key) || "ro.adb.secure".equals(key)) {
             return "1";
         }
@@ -451,6 +458,9 @@ public final class NativeSpoofHook {
         if ("ro.boot.vbmeta.digest".equals(key)) {
             return SENTINEL_VBMETA_DIGEST;
         }
+        if ("ro.boot.vbmeta.size".equals(key)) {
+            return SENTINEL_VBMETA_SIZE;
+        }
         if ("ro.crypto.state".equals(key)) {
             return "encrypted";
         }
@@ -461,10 +471,10 @@ public final class NativeSpoofHook {
                 || "ro.warranty_bit".equals(key)) {
             return "0";
         }
-        if ("ro.build.tags".equals(key)) {
+        if (c0 == 'r' && key.startsWith("ro.") && key.endsWith(".build.tags")) {
             return "release-keys";
         }
-        if ("ro.build.type".equals(key)) {
+        if (c0 == 'r' && key.startsWith("ro.") && key.endsWith(".build.type")) {
             return "user";
         }
         if ("init.svc.adbd".equals(key)) {
@@ -480,6 +490,13 @@ public final class NativeSpoofHook {
         if (matched == null) return null;
         if (SENTINEL_VBMETA_DIGEST.equals(matched)) {
             return getSyncedVbmetaDigestLocked();
+        }
+        if (SENTINEL_VBMETA_SIZE.equals(matched)) {
+            String stock = SystemProperties.get("ro.boot.vbmeta.size", "").trim();
+            if (stock.isEmpty() || "0".equals(stock)) {
+                return "131072";
+            }
+            return null;
         }
         return matched;
     }
@@ -615,10 +632,8 @@ public final class NativeSpoofHook {
                 return pifJson.optString("ID", def);
             }
 
-            // 7. Security Patch (align build, system, and vendor patch props)
-            if (pifJson.has("SECURITY_PATCH") && ("ro.build.version.security_patch".equals(key)
-                    || "ro.vendor.build.security_patch".equals(key)
-                    || "ro.system.build.security_patch".equals(key))) {
+            // 7. Security Patch (wildcard *.security_patch matching AlwaysStrong sync_patch.sh / PIFork)
+            if (pifJson.has("SECURITY_PATCH") && key.endsWith(".security_patch")) {
                 return pifJson.optString("SECURITY_PATCH", def);
             }
 
@@ -721,26 +736,13 @@ public final class NativeSpoofHook {
             VaultSignResult res = callKeyboxVaultSign(
                     alias, keyId, spkiSha256Hex, origLeaf, fallbackPubKey, challenge, args,
                     metadata.keySecurityLevel, attestationKey != null);
-            if (res != null && res.strongBoxFallbackToTee) {
-                deleteTempKeyQuietly(metadata.key);
-                throw new KeyStoreException(KM_ERR_HARDWARE_TYPE_UNAVAILABLE, "StrongBox unavailable for O=TEE keybox");
-            }
             if (res != null && res.leaf != null && res.chain != null) {
                 applyVaultResultToMetadata(metadata, alias, keyId, res);
             }
-        } catch (KeyStoreException kse) {
-            throw kse;
         } catch (Throwable t) {
             Log.w(TAG, "onAfterGenerateKey error: " + t.getMessage());
         }
         return metadata;
-    }
-
-    private static void deleteTempKeyQuietly(KeyDescriptor key) {
-        if (key == null) return;
-        try {
-            KeyStore2.getInstance().deleteKey(key);
-        } catch (Throwable ignored) {}
     }
 
     private static void applyVaultResultToMetadata(KeyMetadata metadata, String alias, long keyId, VaultSignResult res) {
@@ -806,19 +808,12 @@ public final class NativeSpoofHook {
                             VaultSignResult res = callKeyboxVaultSign(
                                     alias, keyId, spkiSha256Hex, stage1Meta.certificate, spki, challenge, args,
                                     stage1Meta.keySecurityLevel, attestationKey != null);
-                            if (res != null && res.strongBoxFallbackToTee) {
-                                deleteTempKeyQuietly(stage1Meta.key);
-                                throw new KeyStoreException(KM_ERR_HARDWARE_TYPE_UNAVAILABLE, "StrongBox unavailable for O=TEE keybox");
-                            }
                             if (res != null && res.leaf != null && res.chain != null) {
                                 applyVaultResultToMetadata(stage1Meta, alias, keyId, res);
                                 return stage1Meta;
                             }
                         }
-                    } catch (KeyStoreException kse) {
-                        if (kse.getErrorCode() == KM_ERR_HARDWARE_TYPE_UNAVAILABLE) {
-                            throw kse;
-                        }
+                    } catch (Throwable ignored) {
                         // Fall through to Stage 2 synthetic fallback
                     }
                 }
@@ -842,10 +837,6 @@ public final class NativeSpoofHook {
                 VaultSignResult res = callKeyboxVaultSign(
                         alias, keyId, spkiSha256Hex, null, spki, challenge, args,
                         fallbackMeta.keySecurityLevel, attestationKey != null);
-                if (res != null && res.strongBoxFallbackToTee) {
-                    deleteTempKeyQuietly(fallbackMeta.key);
-                    throw new KeyStoreException(KM_ERR_HARDWARE_TYPE_UNAVAILABLE, "StrongBox unavailable for O=TEE keybox");
-                }
                 if (res != null && res.leaf != null && res.chain != null) {
                     applyVaultResultToMetadata(fallbackMeta, alias, keyId, res);
                     return fallbackMeta;
@@ -1043,7 +1034,18 @@ public final class NativeSpoofHook {
         List<Integer> digests = new ArrayList<>();
         List<Integer> paddings = new ArrayList<>();
         List<Integer> blockModes = new ArrayList<>();
+        List<Integer> mgfDigests = new ArrayList<>();
         Map<Integer, byte[]> attestIds = new TreeMap<>();
+        long rsaPublicExponent = 0L;
+        long certNotBefore = Long.MIN_VALUE;
+        long certNotAfter = Long.MIN_VALUE;
+        byte[] certSerial = null;
+        byte[] certSubject = null;
+        int extraFlags = 0; // bit0=rollback,1=earlyBoot,2=allowOnBody,3=userPresence,4=confirm,5=unlockedDev,6=callerNonce
+        long activeDateTime = Long.MIN_VALUE;
+        long origExpireDateTime = Long.MIN_VALUE;
+        long usageExpireDateTime = Long.MIN_VALUE;
+        int usageCountLimit = -1;
 
         for (KeyParameter kp : args) {
             if (kp == null || kp.value == null) continue;
@@ -1056,6 +1058,23 @@ public final class NativeSpoofHook {
                 else if (kp.tag == Tag.DIGEST) digests.add(kp.value.getDigest());
                 else if (kp.tag == Tag.PADDING) paddings.add(kp.value.getPaddingMode());
                 else if (kp.tag == Tag.BLOCK_MODE) blockModes.add(kp.value.getBlockMode());
+                else if (kp.tag == Tag.RSA_PUBLIC_EXPONENT) rsaPublicExponent = kp.value.getLongInteger();
+                else if (kp.tag == Tag.RSA_OAEP_MGF_DIGEST) mgfDigests.add(kp.value.getDigest());
+                else if (kp.tag == Tag.CERTIFICATE_NOT_BEFORE) certNotBefore = kp.value.getDateTime();
+                else if (kp.tag == Tag.CERTIFICATE_NOT_AFTER) certNotAfter = kp.value.getDateTime();
+                else if (kp.tag == Tag.CERTIFICATE_SERIAL) certSerial = kp.value.getBlob();
+                else if (kp.tag == Tag.CERTIFICATE_SUBJECT) certSubject = kp.value.getBlob();
+                else if (kp.tag == Tag.ROLLBACK_RESISTANCE && kp.value.getBoolValue()) extraFlags |= 1;
+                else if (kp.tag == Tag.EARLY_BOOT_ONLY && kp.value.getBoolValue()) extraFlags |= 2;
+                else if (kp.tag == Tag.ALLOW_WHILE_ON_BODY && kp.value.getBoolValue()) extraFlags |= 4;
+                else if (kp.tag == Tag.TRUSTED_USER_PRESENCE_REQUIRED && kp.value.getBoolValue()) extraFlags |= 8;
+                else if (kp.tag == Tag.TRUSTED_CONFIRMATION_REQUIRED && kp.value.getBoolValue()) extraFlags |= 16;
+                else if (kp.tag == Tag.UNLOCKED_DEVICE_REQUIRED && kp.value.getBoolValue()) extraFlags |= 32;
+                else if (kp.tag == Tag.CALLER_NONCE && kp.value.getBoolValue()) extraFlags |= 64;
+                else if (kp.tag == Tag.ACTIVE_DATETIME) activeDateTime = kp.value.getDateTime();
+                else if (kp.tag == Tag.ORIGINATION_EXPIRE_DATETIME) origExpireDateTime = kp.value.getDateTime();
+                else if (kp.tag == Tag.USAGE_EXPIRE_DATETIME) usageExpireDateTime = kp.value.getDateTime();
+                else if (kp.tag == Tag.USAGE_COUNT_LIMIT) usageCountLimit = kp.value.getInteger();
                 else {
                     int asn1Id = mapAttestationIdTagToAsn1(kp.tag);
                     if (asn1Id > 0) {
@@ -1095,15 +1114,24 @@ public final class NativeSpoofHook {
                 data.writeByteArray(e.getValue());
             }
             data.writeInt(hasAttestKey ? 1 : 0);
+            // Extended v2.1.3 sterile-leaf metadata (backwards compatible)
+            data.writeLong(rsaPublicExponent);
+            data.writeIntArray(toIntArray(mgfDigests));
+            data.writeLong(certNotBefore);
+            data.writeLong(certNotAfter);
+            data.writeByteArray(certSerial);
+            data.writeByteArray(certSubject);
+            data.writeInt(extraFlags);
+            data.writeLong(activeDateTime);
+            data.writeLong(origExpireDateTime);
+            data.writeLong(usageExpireDateTime);
+            data.writeInt(usageCountLimit);
 
             if (!ams.transact(KBV_TRANSACT_CODE, data, reply, 0)) {
                 return null;
             }
             reply.readException();
             int status = reply.readInt();
-            if (status == KBV_STATUS_STRONGBOX_FALLBACK_TEE) {
-                return VaultSignResult.STRONGBOX_FALLBACK;
-            }
             if (status == KBV_STATUS_OK) {
                 byte[] leaf = reply.createByteArray();
                 byte[] chain = reply.createByteArray();
@@ -1112,7 +1140,7 @@ public final class NativeSpoofHook {
                 int vbPatch = (reply.dataAvail() > 0) ? reply.readInt() : 0;
                 int effSecLvl = (reply.dataAvail() > 0) ? reply.readInt() : secLevel;
                 if (leaf != null && chain != null) {
-                    return new VaultSignResult(leaf, chain, osVer, osPatch, vbPatch, effSecLvl, false);
+                    return new VaultSignResult(leaf, chain, osVer, osPatch, vbPatch, effSecLvl);
                 }
             }
         } catch (Throwable t) {
@@ -1148,7 +1176,7 @@ public final class NativeSpoofHook {
                 int vbPatch = (reply.dataAvail() > 0) ? reply.readInt() : 0;
                 int effSecLvl = (reply.dataAvail() > 0) ? reply.readInt() : secLevel;
                 if (leaf != null && chain != null) {
-                    return new VaultSignResult(leaf, chain, osVer, osPatch, vbPatch, effSecLvl, false);
+                    return new VaultSignResult(leaf, chain, osVer, osPatch, vbPatch, effSecLvl);
                 }
             }
         } catch (Throwable ignored) {
@@ -1194,14 +1222,18 @@ public final class NativeSpoofHook {
     public static Certificate[] interceptCertificateChain(Certificate[] chain) {
         try {
             String pkg = sCurrentPackageName;
-            if (pkg == null || !pkg.startsWith("com.google.android.gms")) {
+            boolean isGms = pkg != null && pkg.startsWith("com.google.android.gms");
+            boolean isIntegrityTarget = isGms
+                    || (pkg != null && (pkg.startsWith("com.android.vending") || pkg.startsWith("com.google.android.gsf")))
+                    || Process.isIsolated();
+            if (!isIntegrityTarget) {
                 return chain;
             }
             if (!isMasterEnabled()) {
                 return chain;
             }
 
-            // Safety net: if an attested leaf arrives in GMS un-patched, resolve/live-resign via Vault
+            // Safety net: if an attested leaf arrives un-patched (including Domain.GRANT / isolated), resolve via Vault
             if (chain != null && chain.length > 0 && chain[0] != null) {
                 try {
                     byte[] leafDer = chain[0].getEncoded();
@@ -1217,6 +1249,10 @@ public final class NativeSpoofHook {
                         }
                     }
                 } catch (Throwable ignored) {}
+            }
+
+            if (!isGms) {
+                return chain;
             }
 
             StackTraceElement[] stack = Thread.currentThread().getStackTrace();
@@ -1568,19 +1604,27 @@ public final class NativeSpoofHook {
     private static void appendBootSecurityProps(List<String> kList, List<String> vList) {
         kList.add("ro.boot.veritymode"); vList.add("enforcing");
         kList.add("vendor.boot.veritymode"); vList.add("enforcing");
+        kList.add("ro.boot.veritymode.managed"); vList.add("yes");
         kList.add("ro.boot.verifiedbootstate"); vList.add("green");
         kList.add("vendor.boot.verifiedbootstate"); vList.add("green");
         kList.add("ro.boot.flash.locked"); vList.add("1");
+        kList.add("ro.boot.secureboot"); vList.add("1");
+        kList.add("ro.secureboot.devicelock"); vList.add("1");
         kList.add("ro.secureboot.lockstate"); vList.add("locked");
         kList.add("ro.boot.vbmeta.device_state"); vList.add("locked");
         kList.add("vendor.boot.vbmeta.device_state"); vList.add("locked");
         kList.add("ro.boot.vbmeta.hash_alg"); vList.add("sha256");
         kList.add("ro.boot.vbmeta.avb_version"); vList.add("1.0");
+        kList.add("ro.boot.vbmeta.invalidate_on_error"); vList.add("yes");
         try {
             sInPropLookup.set(Boolean.TRUE);
             String vbDigest = getSyncedVbmetaDigestLocked();
             if (vbDigest != null && !vbDigest.isEmpty()) {
                 kList.add("ro.boot.vbmeta.digest"); vList.add(vbDigest);
+            }
+            String stockVbSize = SystemProperties.get("ro.boot.vbmeta.size", "").trim();
+            if ("0".equals(stockVbSize)) {
+                kList.add("ro.boot.vbmeta.size"); vList.add("131072");
             }
         } catch (Throwable ignored) {
         } finally {
@@ -1597,6 +1641,18 @@ public final class NativeSpoofHook {
         kList.add("ro.adb.secure"); vList.add("1");
         kList.add("ro.build.tags"); vList.add("release-keys");
         kList.add("ro.build.type"); vList.add("user");
+        kList.add("ro.system.build.tags"); vList.add("release-keys");
+        kList.add("ro.system.build.type"); vList.add("user");
+        kList.add("ro.vendor.build.tags"); vList.add("release-keys");
+        kList.add("ro.vendor.build.type"); vList.add("user");
+        kList.add("ro.product.build.tags"); vList.add("release-keys");
+        kList.add("ro.product.build.type"); vList.add("user");
+        kList.add("ro.system_ext.build.tags"); vList.add("release-keys");
+        kList.add("ro.system_ext.build.type"); vList.add("user");
+        kList.add("ro.odm.build.tags"); vList.add("release-keys");
+        kList.add("ro.odm.build.type"); vList.add("user");
+        kList.add("ro.bootimage.build.tags"); vList.add("release-keys");
+        kList.add("ro.bootimage.build.type"); vList.add("user");
     }
 
     private static boolean ensureNativeLibLoaded() {
@@ -1671,6 +1727,11 @@ public final class NativeSpoofHook {
                 kList.add("ro.build.version.security_patch"); vList.add(patch);
                 kList.add("ro.vendor.build.security_patch"); vList.add(patch);
                 kList.add("ro.system.build.security_patch"); vList.add(patch);
+                kList.add("ro.bootimage.build.security_patch"); vList.add(patch);
+                kList.add("ro.product.build.security_patch"); vList.add(patch);
+                kList.add("ro.odm.build.security_patch"); vList.add(patch);
+                kList.add("ro.system_ext.build.security_patch"); vList.add(patch);
+                kList.add("ro.build.version.real_security_patch"); vList.add(patch);
             }
 
             if (isSpoofSdkEnabled()) {
