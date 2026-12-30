@@ -392,7 +392,7 @@ public final class NativeSpoofHook {
      * System feature hook invoked from ApplicationPackageManager.hasSystemFeature(String, int).
      */
     public static Boolean hasSystemFeature(String name, int version) {
-        if (!"com.google.android.apps.photos".equals(sCurrentPackageName)) {
+        if (!"com.google.android.apps.photos".equals(sCurrentPackageName) || name == null) {
             return null;
         }
         try {
@@ -400,9 +400,18 @@ public final class NativeSpoofHook {
                 return null;
             }
             if (SystemProperties.getBoolean(PROP_PHOTOS_SWITCH, true)) {
-                if ("com.google.android.feature.PIXEL_2016_EXPERIENCE".equals(name)
-                        || "com.google.android.feature.PIXEL_EXPERIENCE".equals(name)) {
+                if ("com.google.android.apps.photos.NEXUS_PRELOAD".equals(name)
+                        || "com.google.android.apps.photos.nexus_preload".equals(name)
+                        || "com.google.android.feature.PIXEL_2016_EXPERIENCE".equals(name)
+                        || "com.google.android.feature.PIXEL_EXPERIENCE".equals(name)
+                        || "com.google.android.feature.GOOGLE_BUILD".equals(name)
+                        || "com.google.android.feature.GOOGLE_EXPERIENCE".equals(name)) {
                     return Boolean.TRUE;
+                }
+                if (name.startsWith("com.google.android.apps.photos.PIXEL_20")
+                        || "com.google.android.apps.photos.PIXEL_PRELOAD".equals(name)
+                        || name.startsWith("com.google.android.feature.PIXEL_20")) {
+                    return Boolean.FALSE;
                 }
             }
         } catch (Throwable ignored) {}
@@ -1360,8 +1369,23 @@ public final class NativeSpoofHook {
         setField(Build.class, "DEVICE", "marlin");
         setField(Build.class, "PRODUCT", "marlin");
         setField(Build.class, "MODEL", "Pixel XL");
+        setField(Build.class, "HARDWARE", "marlin");
+        setField(Build.class, "ID", "NJH47F");
+        setField(Build.class, "TYPE", "user");
+        setField(Build.class, "TAGS", "release-keys");
         setField(Build.class, "FINGERPRINT", "google/marlin/marlin:7.1.2/NJH47F/4146048:user/release-keys");
         setIntField(Build.VERSION.class, "DEVICE_INITIAL_SDK_INT", 25);
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("BRAND", "google");
+            obj.put("MANUFACTURER", "Google");
+            obj.put("DEVICE", "marlin");
+            obj.put("PRODUCT", "marlin");
+            obj.put("MODEL", "Pixel XL");
+            obj.put("FINGERPRINT", "google/marlin/marlin:7.1.2/NJH47F/4146048:user/release-keys");
+            sCurrentAppCustomJson = obj;
+            sCurrentAppSpoofMode = SPOOF_MODE_CUSTOM;
+        } catch (Throwable ignored) {}
     }
 
     /**
