@@ -1,0 +1,4 @@
+-keep class com.android.tools.smali.** { *; }
+-keep class com.reandroid.** { *; }
+-dontwarn com.android.tools.smali.**
+-dontwarn com.reandroid.**
