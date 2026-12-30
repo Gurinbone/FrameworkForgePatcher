@@ -124,8 +124,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.rgAttestationMode.setOnCheckedChangeListener { _, _ -> refresh() }
         binding.cbFlagSecure.setOnCheckedChangeListener { _, _ -> refresh() }
-        binding.cbNotifCore.setOnCheckedChangeListener { _, _ -> refresh() }
-        binding.cbPowerKeeper.setOnCheckedChangeListener { _, _ -> refresh() }
+        binding.cbCnNotifFix.setOnCheckedChangeListener { _, _ -> refresh() }
         binding.cbSettingsSpoofMenu.setOnCheckedChangeListener { _, _ -> refresh() }
         binding.cbSettingsPhotos.setOnCheckedChangeListener { _, _ -> refresh() }
         binding.cbSettingsAppSpoof.setOnCheckedChangeListener { _, _ -> refresh() }
@@ -165,8 +164,7 @@ class MainActivity : AppCompatActivity() {
         return PatchConfig(
             attestationMode = mode,
             enableFlagSecure = binding.cbFlagSecure.isChecked,
-            enableNotifCore = binding.cbNotifCore.isChecked,
-            enablePowerKeeper = binding.cbPowerKeeper.isChecked,
+            enableCnNotifFix = binding.cbCnNotifFix.isChecked,
             addSpoofMenu = binding.cbSettingsSpoofMenu.isChecked,
             includePhotosMenu = binding.cbSettingsPhotos.isChecked,
             includeAppSpoofMenu = binding.cbSettingsAppSpoof.isChecked,
@@ -379,7 +377,9 @@ class MainActivity : AppCompatActivity() {
                     binding.progressBar.progress = s.progress
                     binding.tvStage.text = s.stage
                     binding.tvLog.text = s.logs
-                    binding.scrollLog.post { binding.scrollLog.fullScroll(ScrollView.FOCUS_DOWN) }
+                    if (s.isRunning || s.finishedSuccess != null) {
+                        binding.scrollLog.post { binding.scrollLog.scrollTo(0, binding.tvLog.bottom) }
+                    }
                     updateUiState()
                 }
             }

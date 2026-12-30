@@ -122,16 +122,11 @@
                         android:textStyle="bold" />
 
                     <com.google.android.material.checkbox.MaterialCheckBox
-                        android:id="@+id/cbNotifCore"
+                        android:id="@+id/cbCnNotifFix"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="CN Notification Core (miui-services.jar)" />
-
-                    <com.google.android.material.checkbox.MaterialCheckBox
-                        android:id="@+id/cbPowerKeeper"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="PowerKeeper GMS Bypass (PowerKeeper.apk)" />
+                        android:checked="false"
+                        android:text="CN Notification Fix (miui-services.jar + PowerKeeper.apk)" />
 
                     <View
                         android:layout_width="match_parent"
@@ -187,7 +182,7 @@
                         android:id="@+id/cbSettingsFlagSecureStandalone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:checked="false"
+                        android:checked="true"
                         android:text="Add Disable FLAG_SECURE Menu"
                         android:visibility="gone" />
 
@@ -195,7 +190,7 @@
                         android:id="@+id/cbSettingsNotifMenu"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:checked="false"
+                        android:checked="true"
                         android:text="Add CN Notification Fix Menu"
                         android:visibility="gone" />
 

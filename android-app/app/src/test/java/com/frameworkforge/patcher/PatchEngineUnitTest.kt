@@ -32,14 +32,11 @@ class PatchEngineUnitTest {
         val cfg = PatchConfig(
             attestationMode = AttestationMode.IN_FRAMEWORK,
             enableFlagSecure = false,
-            enableNotifCore = false,
-            enablePowerKeeper = false,
+            enableCnNotifFix = false,
             addSpoofMenu = true,
             includePhotosMenu = true,
             includeAppSpoofMenu = true,
-            includeFlagSecureInSpoofMenu = true,
-            addStandaloneFlagSecureMenu = false,
-            addNotifMenu = false
+            includeFlagSecureInSpoofMenu = true
         )
         assertTrue(cfg.enablePif)
         assertTrue(cfg.enableKeyboxVault)
@@ -64,8 +61,7 @@ class PatchEngineUnitTest {
         val cfgSkipUi = PatchConfig(
             attestationMode = AttestationMode.NATIVE,
             enableFlagSecure = false,
-            enablePowerKeeper = true,
-            enableNotifCore = false,
+            enableCnNotifFix = true,
             addSpoofMenu = false,
             includePhotosMenu = false,
             addNotifMenu = false
@@ -73,12 +69,14 @@ class PatchEngineUnitTest {
         assertFalse(cfgSkipUi.enableKeyboxVault)
         assertTrue(cfgSkipUi.activeTeesim)
         assertTrue(cfgSkipUi.activeBootProps)
+        assertTrue(cfgSkipUi.enableNotifCore)
+        assertTrue(cfgSkipUi.enablePowerKeeper)
         assertTrue(cfgSkipUi.effectivePhotosSpoof)
         assertFalse(cfgSkipUi.effectiveSpoofMenu)
         assertFalse(cfgSkipUi.enableNotifUi)
         assertTrue(cfgSkipUi.needsFrameworkJar)
         assertFalse(cfgSkipUi.needsServicesJar)
-        assertFalse(cfgSkipUi.needsMiuiServicesJar)
+        assertTrue(cfgSkipUi.needsMiuiServicesJar)
         assertTrue(cfgSkipUi.needsPowerKeeperApk)
         assertFalse(cfgSkipUi.needsSettingsApk)
         assertEquals("FrameworkForge_both_native", cfgSkipUi.zipPrefix())
@@ -95,7 +93,27 @@ class PatchEngineUnitTest {
         assertFalse(cfgNoPhotos.effectiveAppSpoofMenu)
         assertTrue(cfgNoPhotos.needsSettingsApk)
 
-        // No Attestation + FLAG_SECURE only (menu OFF vs menu ON)
+        // Default ON for standalone FLAG_SECURE menu and CN Notification menu when enabled
+        val cfgDefaultFlag = PatchConfig(
+            attestationMode = AttestationMode.NONE,
+            enableFlagSecure = true
+        )
+        assertTrue(cfgDefaultFlag.addStandaloneFlagSecureMenu)
+        assertTrue(cfgDefaultFlag.effectiveFlagSecureMenu)
+        assertTrue(cfgDefaultFlag.needsSettingsApk)
+        assertTrue(cfgDefaultFlag.selectedFeatures().contains("flag-secure-ui"))
+
+        val cfgDefaultCn = PatchConfig(
+            attestationMode = AttestationMode.NONE,
+            enableCnNotifFix = true
+        )
+        assertTrue(cfgDefaultCn.addNotifMenu)
+        assertTrue(cfgDefaultCn.enableNotifUi)
+        assertTrue(cfgDefaultCn.needsSettingsApk)
+        assertTrue(cfgDefaultCn.needsMiuiServicesJar)
+        assertTrue(cfgDefaultCn.needsPowerKeeperApk)
+
+        // Explicitly unchecked skips Settings.apk
         val cfgFlagOff = PatchConfig(
             attestationMode = AttestationMode.NONE,
             enableFlagSecure = true,
@@ -104,16 +122,6 @@ class PatchEngineUnitTest {
         assertFalse(cfgFlagOff.enablePif)
         assertFalse(cfgFlagOff.needsSettingsApk)
         assertFalse(cfgFlagOff.effectiveFlagSecureMenu)
-
-        val cfgFlagOn = PatchConfig(
-            attestationMode = AttestationMode.NONE,
-            enableFlagSecure = true,
-            addStandaloneFlagSecureMenu = true
-        )
-        assertFalse(cfgFlagOn.enablePif)
-        assertTrue(cfgFlagOn.needsSettingsApk)
-        assertTrue(cfgFlagOn.effectiveFlagSecureMenu)
-        assertTrue(cfgFlagOn.selectedFeatures().contains("flag-secure-ui"))
     }
 
     @Test

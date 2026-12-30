@@ -11,15 +11,14 @@ enum class AttestationMode {
 data class PatchConfig(
     val attestationMode: AttestationMode = AttestationMode.IN_FRAMEWORK,
     val enableFlagSecure: Boolean = false,
-    val enableNotifCore: Boolean = false,
-    val enablePowerKeeper: Boolean = false,
-    // Settings.apk UI menu choices (Option 2)
+    val enableCnNotifFix: Boolean = false,
+    // Settings.apk UI menu choices (Option 2 — all default ON when parent feature is enabled)
     val addSpoofMenu: Boolean = true,
     val includePhotosMenu: Boolean = true,
     val includeAppSpoofMenu: Boolean = true,
     val includeFlagSecureInSpoofMenu: Boolean = true,
-    val addStandaloneFlagSecureMenu: Boolean = false,
-    val addNotifMenu: Boolean = false,
+    val addStandaloneFlagSecureMenu: Boolean = true,
+    val addNotifMenu: Boolean = true,
     // Outputs
     val outputRaw: Boolean = true,
     val outputModuleZip: Boolean = true,
@@ -41,8 +40,14 @@ data class PatchConfig(
     val activeBootProps: Boolean
         get() = attestationMode == AttestationMode.NATIVE
 
+    val enableNotifCore: Boolean
+        get() = enableCnNotifFix
+
+    val enablePowerKeeper: Boolean
+        get() = enableCnNotifFix
+
     val hasAnyCnMod: Boolean
-        get() = enableNotifCore || enablePowerKeeper
+        get() = enableCnNotifFix
 
     val effectiveSpoofMenu: Boolean
         get() = hasSpoofMode && addSpoofMenu
