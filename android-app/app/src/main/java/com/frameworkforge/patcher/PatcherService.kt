@@ -28,8 +28,8 @@ import kotlinx.coroutines.launch
 data class PatchState(
     val isRunning: Boolean = false,
     val progress: Int = 0,
-    val stage: String = "Siap",
-    val logs: String = "FrameworkForge Patcher siap dijalankan.\n",
+    val stage: String = "Ready",
+    val logs: String = "FrameworkForge Patcher is ready.\n",
     val finishedSuccess: Boolean? = null,
     val outputPath: String? = null
 )
@@ -53,7 +53,7 @@ class PatcherService : Service() {
         }
         pendingJob = null
 
-        val notif = buildNotification(0, "Memulai patching...")
+        val notif = buildNotification(0, "Starting patching...")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -68,7 +68,7 @@ class PatcherService : Service() {
         _state.value = PatchState(
             isRunning = true,
             progress = 0,
-            stage = "Mempersiapkan...",
+            stage = "Preparing...",
             logs = ""
         )
 
@@ -90,22 +90,22 @@ class PatcherService : Service() {
                     it.copy(
                         isRunning = false,
                         progress = 100,
-                        stage = "Selesai: ${outDir.name}",
+                        stage = "Done: ${outDir.name}",
                         finishedSuccess = true,
                         outputPath = outDir.absolutePath
                     )
                 }
-                updateNotification(100, "Selesai! Output: ${outDir.name}")
+                updateNotification(100, "Done! Output: ${outDir.name}")
             } catch (t: Throwable) {
                 logger.log("[ERR] ${t.message ?: t.javaClass.simpleName}")
                 _state.update {
                     it.copy(
                         isRunning = false,
-                        stage = "Gagal: ${t.message ?: t.javaClass.simpleName}",
+                        stage = "Failed: ${t.message ?: t.javaClass.simpleName}",
                         finishedSuccess = false
                     )
                 }
-                updateNotification(0, "Patching gagal")
+                updateNotification(0, "Patching failed")
             } finally {
                 try {
                     if (wakeLock?.isHeld == true) wakeLock?.release()

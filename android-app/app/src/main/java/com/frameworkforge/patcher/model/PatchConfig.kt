@@ -10,27 +10,68 @@ enum class AttestationMode {
 
 data class PatchConfig(
     val attestationMode: AttestationMode = AttestationMode.IN_FRAMEWORK,
-    val enablePif: Boolean = true,
-    val enableSpoofUi: Boolean = true,
     val enableFlagSecure: Boolean = false,
-    val enableTeesim: Boolean = false,
-    val enableBootProps: Boolean = false,
     val enableNotifCore: Boolean = false,
     val enablePowerKeeper: Boolean = false,
-    val enableNotifUi: Boolean = false,
+    // Settings.apk UI menu choices (Option 2)
+    val addSpoofMenu: Boolean = true,
+    val includePhotosMenu: Boolean = true,
+    val includeAppSpoofMenu: Boolean = true,
+    val includeFlagSecureInSpoofMenu: Boolean = true,
+    val addStandaloneFlagSecureMenu: Boolean = false,
+    val addNotifMenu: Boolean = false,
+    // Outputs
     val outputRaw: Boolean = true,
     val outputModuleZip: Boolean = true,
     val outputTwrpZip: Boolean = true,
     val outputFolderName: String = "FrameworkForge_Out"
 ) {
-    val activeTeesim: Boolean
-        get() = attestationMode == AttestationMode.NATIVE && enableTeesim
+    val hasSpoofMode: Boolean
+        get() = attestationMode != AttestationMode.NONE
 
-    val activeBootProps: Boolean
-        get() = attestationMode == AttestationMode.NATIVE && enableBootProps
+    val enablePif: Boolean
+        get() = hasSpoofMode
 
     val enableKeyboxVault: Boolean
         get() = attestationMode == AttestationMode.IN_FRAMEWORK
+
+    val activeTeesim: Boolean
+        get() = attestationMode == AttestationMode.NATIVE
+
+    val activeBootProps: Boolean
+        get() = attestationMode == AttestationMode.NATIVE
+
+    val hasAnyCnMod: Boolean
+        get() = enableNotifCore || enablePowerKeeper
+
+    val effectiveSpoofMenu: Boolean
+        get() = hasSpoofMode && addSpoofMenu
+
+    /**
+     * When the user skips Settings.apk in a spoof mode (e.g., custom ROMs like HyperLagOS
+     * that ship their own menu), keep the full Google Photos hook in framework.jar.
+     * When Spoofing & Integrity menu IS included and Photos is unchecked, strip the hook too.
+     */
+    val effectivePhotosSpoof: Boolean
+        get() = hasSpoofMode && (!addSpoofMenu || includePhotosMenu)
+
+    val effectivePhotosMenu: Boolean
+        get() = effectiveSpoofMenu && includePhotosMenu
+
+    val effectiveAppSpoofMenu: Boolean
+        get() = effectiveSpoofMenu && includeAppSpoofMenu
+
+    val effectiveFlagSecureMenu: Boolean
+        get() = enableFlagSecure && (
+            (effectiveSpoofMenu && includeFlagSecureInSpoofMenu) ||
+                (!hasSpoofMode && addStandaloneFlagSecureMenu)
+            )
+
+    val enableSpoofUi: Boolean
+        get() = effectiveSpoofMenu || effectiveFlagSecureMenu
+
+    val enableNotifUi: Boolean
+        get() = hasAnyCnMod && addNotifMenu
 
     val needsFrameworkJar: Boolean
         get() = enablePif || enableFlagSecure
@@ -48,8 +89,7 @@ data class PatchConfig(
         get() = enableSpoofUi || enableNotifUi
 
     val hasAnyFeature: Boolean
-        get() = enablePif || enableKeyboxVault || enableFlagSecure || enableSpoofUi ||
-            activeTeesim || activeBootProps || enableNotifCore || enablePowerKeeper || enableNotifUi
+        get() = hasSpoofMode || enableFlagSecure || hasAnyCnMod
 
     val hasAnyOutput: Boolean
         get() = outputRaw || outputModuleZip || outputTwrpZip
@@ -57,10 +97,11 @@ data class PatchConfig(
     fun selectedFeatures(): List<String> = buildList {
         if (enablePif) add("pif")
         if (enableKeyboxVault) add("keybox-vault")
-        if (enableFlagSecure) add("flag-secure")
-        if (enableSpoofUi) add("spoof-ui")
         if (activeTeesim) add("teesim")
         if (activeBootProps) add("boot-props")
+        if (enableFlagSecure) add("flag-secure")
+        if (effectiveSpoofMenu) add("spoof-ui")
+        if (!effectiveSpoofMenu && effectiveFlagSecureMenu) add("flag-secure-ui")
         if (enableNotifCore) add("notif-core")
         if (enablePowerKeeper) add("powerkeeper")
         if (enableNotifUi) add("notif-ui")
@@ -69,8 +110,8 @@ data class PatchConfig(
     fun featureLabel(): String = selectedFeatures().joinToString(",")
 
     fun modeSlug(): String {
-        val hasSpoof = enablePif || enableKeyboxVault || enableFlagSecure || enableSpoofUi || activeTeesim || activeBootProps
-        val hasNotif = enableNotifCore || enablePowerKeeper || enableNotifUi
+        val hasSpoof = hasSpoofMode || enableFlagSecure || enableSpoofUi
+        val hasNotif = hasAnyCnMod || enableNotifUi
         return when {
             hasSpoof && hasNotif -> "both"
             hasSpoof -> "spoof"

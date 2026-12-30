@@ -12,7 +12,7 @@
         android:background="@color/ff_primary"
         android:elevation="4dp"
         android:paddingTop="8dp"
-        android:paddingBottom="10dp"
+        android:paddingBottom="14dp"
         app:subtitle="@string/app_subtitle"
         app:subtitleTextColor="#DCEBFF"
         app:title="@string/app_name"
@@ -58,7 +58,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Mode Attestation"
+                        android:text="Attestation &amp; Spoof Mode"
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
@@ -85,31 +85,8 @@
                             android:id="@+id/rbNoAttestation"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Tanpa Attestation (mis. CN Mod / FLAG_SECURE saja)" />
+                            android:text="No Attestation (CN Mod / FLAG_SECURE only)" />
                     </RadioGroup>
-
-                    <LinearLayout
-                        android:id="@+id/layoutNativeSubOptions"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="24dp"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <com.google.android.material.checkbox.MaterialCheckBox
-                            android:id="@+id/cbTeesim"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:text="TEESimulator-RS daemon (system_ext/etc/teesim)" />
-
-                        <com.google.android.material.checkbox.MaterialCheckBox
-                            android:id="@+id/cbBootProps"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:text="BootProps global (resetprop + init.bootprops.rc)" />
-                    </LinearLayout>
 
                     <View
                         android:layout_width="match_parent"
@@ -120,30 +97,16 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Spoof &amp; Security"
+                        android:text="Security"
                         android:textSize="13sp"
                         android:textStyle="bold" />
-
-                    <com.google.android.material.checkbox.MaterialCheckBox
-                        android:id="@+id/cbPif"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:checked="true"
-                        android:text="Spoof Core (PIF, Google Photos XL, Per-App, libnativespoof.so)" />
-
-                    <com.google.android.material.checkbox.MaterialCheckBox
-                        android:id="@+id/cbSpoofUi"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:checked="true"
-                        android:text="Spoof Settings UI (Settings.apk)" />
 
                     <com.google.android.material.checkbox.MaterialCheckBox
                         android:id="@+id/cbFlagSecure"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:checked="false"
-                        android:text="Disable FLAG_SECURE (bypass screenshot &amp; record)" />
+                        android:text="Disable FLAG_SECURE (bypass screenshot &amp; screen record)" />
 
                     <View
                         android:layout_width="match_parent"
@@ -154,7 +117,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="CN ROM Mod (pilih satu per satu)"
+                        android:text="CN ROM Mod (HyperOS China)"
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
@@ -170,11 +133,81 @@
                         android:layout_height="wrap_content"
                         android:text="PowerKeeper GMS Bypass (PowerKeeper.apk)" />
 
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="8dp"
+                        android:background="#1A888888" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Settings.apk Patch (UI Menus)"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
                     <com.google.android.material.checkbox.MaterialCheckBox
-                        android:id="@+id/cbNotifUi"
+                        android:id="@+id/cbSettingsSpoofMenu"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="CN Notification Settings UI (Settings.apk)" />
+                        android:checked="true"
+                        android:text="Add Spoofing &amp; Integrity Menu (PIF &amp; Keybox)" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutSpoofMenuSubOptions"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="24dp"
+                        android:orientation="vertical">
+
+                        <com.google.android.material.checkbox.MaterialCheckBox
+                            android:id="@+id/cbSettingsPhotos"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="true"
+                            android:text="Include Google Photos Unlimited Backup" />
+
+                        <com.google.android.material.checkbox.MaterialCheckBox
+                            android:id="@+id/cbSettingsAppSpoof"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="true"
+                            android:text="Include App &amp; Game Spoofing Menu" />
+
+                        <com.google.android.material.checkbox.MaterialCheckBox
+                            android:id="@+id/cbSettingsFlagSecureSub"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="true"
+                            android:text="Include Disable FLAG_SECURE Toggle"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <com.google.android.material.checkbox.MaterialCheckBox
+                        android:id="@+id/cbSettingsFlagSecureStandalone"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="false"
+                        android:text="Add Disable FLAG_SECURE Menu"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.checkbox.MaterialCheckBox
+                        android:id="@+id/cbSettingsNotifMenu"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="false"
+                        android:text="Add CN Notification Fix Menu"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tvSettingsMenuHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Select a patch option above to configure optional Settings.apk menus."
+                        android:textColor="@color/ff_text_secondary"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
 
                     <View
                         android:layout_width="match_parent"
@@ -185,7 +218,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Format Output"
+                        android:text="Output Format"
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
@@ -194,7 +227,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="Raw Files (framework.jar, services.jar, dll + script)" />
+                        android:text="Raw Files (patched JARs/APKs + scripts)" />
 
                     <com.google.android.material.checkbox.MaterialCheckBox
                         android:id="@+id/cbOutModule"
@@ -255,7 +288,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="Tidak ada file JAR/APK yang perlu dipilih untuk kombinasi ini."
+                        android:text="No JAR/APK input files are required for this selection."
                         android:textColor="@color/ff_text_secondary"
                         android:textSize="12sp"
                         android:visibility="gone" />
@@ -286,7 +319,7 @@
                                 android:id="@+id/tvFrameworkStatus"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Belum dipilih"
+                                android:text="Not selected"
                                 android:textColor="@color/ff_status_missing"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -325,7 +358,7 @@
                                 android:id="@+id/tvServicesStatus"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Belum dipilih"
+                                android:text="Not selected"
                                 android:textColor="@color/ff_status_missing"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -365,7 +398,7 @@
                                 android:id="@+id/tvMiuiServicesStatus"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Belum dipilih"
+                                android:text="Not selected"
                                 android:textColor="@color/ff_status_missing"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -405,7 +438,7 @@
                                 android:id="@+id/tvPowerKeeperStatus"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Belum dipilih"
+                                android:text="Not selected"
                                 android:textColor="@color/ff_status_missing"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -436,7 +469,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Settings.apk (ARSCLib Pure Java)"
+                                android:text="Settings.apk"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
 
@@ -444,7 +477,7 @@
                                 android:id="@+id/tvSettingsStatus"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Belum dipilih"
+                                android:text="Not selected"
                                 android:textColor="@color/ff_status_missing"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -486,7 +519,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:hint="Nama folder di /sdcard/">
+                        android:hint="Output folder name in /sdcard/">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/etOutputFolder"
@@ -568,7 +601,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Siap"
+                        android:text="Ready"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
@@ -593,7 +626,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
-                            android:text="FrameworkForge Patcher siap dijalankan.\n"
+                            android:text="FrameworkForge Patcher is ready.\n"
                             android:textColor="@color/ff_console_fg"
                             android:textIsSelectable="true"
                             android:textSize="11sp" />

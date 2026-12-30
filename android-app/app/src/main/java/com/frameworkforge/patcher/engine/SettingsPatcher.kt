@@ -87,7 +87,10 @@ object SettingsPatcher {
     fun buildSpoofSettingsDoc(
         pkg: PackageBlock?,
         showRightArrowId: Int,
-        includeFlagSecure: Boolean
+        includePifKeybox: Boolean = true,
+        includePhotos: Boolean = true,
+        includeAppSpoof: Boolean = true,
+        includeFlagSecure: Boolean = true
     ): ResXmlDocument {
         val doc = ResXmlDocument()
         if (pkg != null) doc.setPackageBlock(pkg)
@@ -98,6 +101,21 @@ object SettingsPatcher {
         } else {
             null
         }
+
+        if (!includePifKeybox) {
+            require(includeFlagSecure) { "At least one preference must be included in device_spoof_pif_settings.xml" }
+            root.getOrCreateAndroidAttribute("title", ATTR_TITLE).setValueAsString("Disable FLAG_SECURE")
+            val secCat = addCategory(root, "Screen capture & security", "security_category")
+            addCheckBox(
+                secCat,
+                "persist.sys.spoof.disable_secure_window",
+                "Disable secure window flag",
+                "Allow screenshots and screen recording across all apps",
+                true
+            )
+            return doc
+        }
+
         root.getOrCreateAndroidAttribute("title", ATTR_TITLE).setValueAsString("Spoofing & integrity")
 
         val masterCat = addCategory(root, "Master switch", "master_controls_category")
@@ -112,7 +130,9 @@ object SettingsPatcher {
         val featCat = addCategory(root, "Play Integrity", "features_category")
         addCheckBox(featCat, "persist.sys.spoof.pif_gms", "Google Play Services", "Pass Play Integrity verification checks", true)
         addCheckBox(featCat, "persist.sys.spoof.pif_vending", "Google Play Store", "Spoof Store identity using active PIF profile", true)
-        addCheckBox(featCat, "persist.sys.spoof.photos", "Google Photos", "Unlimited original-quality backup (Pixel XL)", true)
+        if (includePhotos) {
+            addCheckBox(featCat, "persist.sys.spoof.photos", "Google Photos", "Unlimited original-quality backup (Pixel XL)", true)
+        }
         if (includeFlagSecure) {
             addCheckBox(
                 featCat,
@@ -136,10 +156,12 @@ object SettingsPatcher {
         addPreference(kbCat, "clear_keybox_file", "Clear custom keybox", "Revert to device physical hardware TEE")
         addCheckBox(kbCat, "persist.sys.spoof.tee_all_apps", "Auto-target all user apps (TEE)", "Automatically include installed third-party apps in hardware attestation", true)
 
-        val appCat = addCategory(root, "App spoofing", "app_spoof_category")
-        addValuePreference(appCat, "manage_app_spoof", "Configured applications", "Select apps and choose specific device profiles", settingsPrefix, showRightArrowId)
-        addValuePreference(appCat, "manage_custom_profiles", "Custom device profiles", "Create, edit, and save custom device models", settingsPrefix, showRightArrowId)
-        addPreference(appCat, "kill_spoofed_apps", "Restart spoofed applications", "Force stop configured apps to apply changes immediately")
+        if (includeAppSpoof) {
+            val appCat = addCategory(root, "App spoofing", "app_spoof_category")
+            addValuePreference(appCat, "manage_app_spoof", "Configured applications", "Select apps and choose specific device profiles", settingsPrefix, showRightArrowId)
+            addValuePreference(appCat, "manage_custom_profiles", "Custom device profiles", "Create, edit, and save custom device models", settingsPrefix, showRightArrowId)
+            addPreference(appCat, "kill_spoofed_apps", "Restart spoofed applications", "Force stop configured apps to apply changes immediately")
+        }
 
         return doc
     }
@@ -292,12 +314,15 @@ object SettingsPatcher {
         settingsIn: File,
         settingsOut: File,
         workDir: File,
-        includeSpoofUi: Boolean,
+        includePifKeybox: Boolean,
+        includePhotos: Boolean,
+        includeAppSpoof: Boolean,
+        includeFlagSecureMenu: Boolean,
         includeNotifUi: Boolean,
-        includeFlagSecure: Boolean,
         logger: PatchLogger
     ) {
-        if (!includeSpoofUi && !includeNotifUi) return
+        val hasSpoofOrFlagUi = includePifKeybox || includeFlagSecureMenu
+        if (!hasSpoofOrFlagUi && !includeNotifUi) return
         logger.log(">>> PATCHING SETTINGS.APK (STREAMING BINARY ARSC + ZIP)")
 
         val settingsWork = File(workDir, "settings").apply { deleteRecursively(); mkdirs() }
@@ -308,7 +333,7 @@ object SettingsPatcher {
 
         try {
             val xmlSpecs = mutableListOf<BinaryArscPatcher.XmlEntrySpec>()
-            if (includeSpoofUi) {
+            if (hasSpoofOrFlagUi) {
                 xmlSpecs.add(
                     BinaryArscPatcher.XmlEntrySpec(
                         entryName = "device_spoof_pif_settings",
@@ -340,12 +365,23 @@ object SettingsPatcher {
                     replacements["resources.arsc"] = ZipAligner.EntrySource.FileRef(patchedArsc, stored = true)
                 }
 
-                if (includeSpoofUi) {
+                if (hasSpoofOrFlagUi) {
                     val spoofXmlPath = "res/xml/device_spoof_pif_settings.xml"
-                    val spoofDoc = buildSpoofSettingsDoc(null, showRightArrowId, includeFlagSecure)
+                    val spoofDoc = buildSpoofSettingsDoc(
+                        pkg = null,
+                        showRightArrowId = showRightArrowId,
+                        includePifKeybox = includePifKeybox,
+                        includePhotos = includePhotos,
+                        includeAppSpoof = includeAppSpoof,
+                        includeFlagSecure = includeFlagSecureMenu
+                    )
                     replacements[spoofXmlPath] = ZipAligner.EntrySource.Bytes(spoofDoc.toBinaryBytes(), stored = false)
                     val resId = arscResult.xmlResourceIds["device_spoof_pif_settings"] ?: 0
-                    logger.log("[+] Registered $spoofXmlPath (id=0x${resId.toString(16)}, flag_secure=$includeFlagSecure)")
+                    logger.log(
+                        "[+] Registered $spoofXmlPath (id=0x${resId.toString(16)}, " +
+                            "pif_keybox=$includePifKeybox, photos=$includePhotos, " +
+                            "app_spoof=$includeAppSpoof, flag_secure=$includeFlagSecureMenu)"
+                    )
 
                     val opsPath = "res/xml/other_personal_settings.xml"
                     val opsDoc = loadBinaryXmlEntry(zf, opsPath)
@@ -358,10 +394,18 @@ object SettingsPatcher {
                         }
                         val targetParent = findElementByKey(opsRoot, "special_feature_category") ?: opsRoot
                         val prefEl = targetParent.newElementAt(0, PREF_CLS)
-                        prefEl.getOrCreateAndroidAttribute("title", ATTR_TITLE).setValueAsString("Spoofing & integrity")
+                        val entryTitle = if (includePifKeybox) "Spoofing & integrity" else "Disable FLAG_SECURE"
+                        val entrySummary = when {
+                            includePifKeybox && includeAppSpoof ->
+                                "Manage device profiles, Play Integrity certification, and app spoofing"
+                            includePifKeybox ->
+                                "Manage device profiles and Play Integrity certification"
+                            else ->
+                                "Allow screenshots and screen recording across protected apps"
+                        }
+                        prefEl.getOrCreateAndroidAttribute("title", ATTR_TITLE).setValueAsString(entryTitle)
                         prefEl.getOrCreateAndroidAttribute("key", ATTR_KEY).setValueAsString("device_spoof_pif_settings")
-                        prefEl.getOrCreateAndroidAttribute("summary", ATTR_SUMMARY)
-                            .setValueAsString("Manage device profiles, Play Integrity certification, and app spoofing")
+                        prefEl.getOrCreateAndroidAttribute("summary", ATTR_SUMMARY).setValueAsString(entrySummary)
                         prefEl.getOrCreateAndroidAttribute("fragment", ATTR_FRAGMENT)
                             .setValueAsString("com.android.settings.spoof.SpoofSettingsFragment")
                         if (showRightArrowId != 0 && settingsPrefix != null) {
@@ -369,7 +413,7 @@ object SettingsPatcher {
                                 .setValueAsBoolean(true)
                         }
                         replacements[opsPath] = ZipAligner.EntrySource.Bytes(opsDoc.toBinaryBytes(), stored = false)
-                        logger.log("[+] Added 'Spoofing & integrity' entry to $opsPath")
+                        logger.log("[+] Added '$entryTitle' entry to $opsPath")
                     }
 
                     val dexBytes = context.assets.open("payload/spoof/spoof_settings_ui.dex").use { it.readBytes() }

@@ -453,9 +453,10 @@ object SpoofPatcher {
         workDir: File,
         enablePif: Boolean,
         enableFlagSecure: Boolean,
+        enablePhotosSpoof: Boolean = true,
         logger: PatchLogger
     ) {
-        logger.log(">>> PATCHING FRAMEWORK.JAR (pif=$enablePif, flag_secure=$enableFlagSecure)")
+        logger.log(">>> PATCHING FRAMEWORK.JAR (pif=$enablePif, photos=$enablePhotosSpoof, flag_secure=$enableFlagSecure)")
         val fwWork = File(workDir, "framework").apply { deleteRecursively(); mkdirs() }
         val unpacked = File(fwWork, "unpacked")
         DexUtils.unzipAll(fwIn, unpacked)
@@ -464,7 +465,9 @@ object SpoofPatcher {
         val tasks = mutableListOf<Pair<String, (String) -> String>>()
         if (enablePif) {
             tasks.add("android/app/ActivityThread.smali" to ::patchActivityThread)
-            tasks.add("android/app/ApplicationPackageManager.smali" to ::patchApplicationPackageManager)
+            if (enablePhotosSpoof) {
+                tasks.add("android/app/ApplicationPackageManager.smali" to ::patchApplicationPackageManager)
+            }
             tasks.add("android/os/Build.smali" to ::patchBuildFields)
             tasks.add("android/os/Build\$VERSION.smali" to ::patchBuildVersionFields)
             tasks.add("android/security/keystore2/AndroidKeyStoreSpi.smali" to ::patchKeystoreSpi)
@@ -503,9 +506,14 @@ object SpoofPatcher {
         val touched = if (tasks.isNotEmpty()) applyDexTasks(unpacked, fwWork, tasks, logger) else emptySet()
         var injectedDex: String? = null
         if (enablePif) {
-            val dexBytes = context.assets.open("payload/spoof/classes.dex").use { it.readBytes() }
-            if (String(dexBytes, Charsets.ISO_8859_1).contains("Lcom/android/settings/")) {
+            val rawDexBytes = context.assets.open("payload/spoof/classes.dex").use { it.readBytes() }
+            if (String(rawDexBytes, Charsets.ISO_8859_1).contains("Lcom/android/settings/")) {
                 error("payload/spoof/classes.dex must NOT contain com/android/settings/* classes!")
+            }
+            val dexBytes = if (enablePhotosSpoof) {
+                rawDexBytes
+            } else {
+                stripGooglePhotosSpoofFromDex(rawDexBytes, fwWork, logger)
             }
             injectedDex = DexUtils.nextDexName(unpacked, "Landroid/security/spoof/NativeSpoofHook;")
             File(unpacked, injectedDex).writeBytes(dexBytes)
@@ -522,6 +530,35 @@ object SpoofPatcher {
         DexUtils.repackArchive(unpacked, fwIn, fwOut)
         fwWork.deleteRecursively()
         logger.log("[+] Generated framework.jar (SHA-256: ${SmaliPatchUtils.sha256File(fwOut).take(16)}...)")
+    }
+
+    private fun stripGooglePhotosSpoofFromDex(
+        dexBytes: ByteArray,
+        fwWork: File,
+        logger: PatchLogger
+    ): ByteArray {
+        val hookWork = File(fwWork, "spoof_dex_edit").apply { deleteRecursively(); mkdirs() }
+        val inDex = File(hookWork, "in.dex").apply { writeBytes(dexBytes) }
+        val smaliDir = File(hookWork, "smali")
+        val outDex = File(hookWork, "out.dex")
+        val apiLevel = DexUtils.disassembleDex(inDex, smaliDir)
+        val hookFile = File(smaliDir, "android/security/spoof/NativeSpoofHook.smali")
+        if (!hookFile.isFile) {
+            error("NativeSpoofHook.smali not found in payload/spoof/classes.dex")
+        }
+        val orig = hookFile.readText(Charsets.UTF_8)
+        val callTarget = "    invoke-static {}, Landroid/security/spoof/NativeSpoofHook;->applyGooglePhotosSpoof()V"
+        if (!orig.contains(callTarget)) {
+            error("applyGooglePhotosSpoof() call not found in NativeSpoofHook.smali")
+        }
+        val patched = orig.replace(
+            callTarget,
+            "    # Google Photos spoof disabled at build time\n    nop"
+        )
+        hookFile.writeText(patched, Charsets.UTF_8)
+        DexUtils.assembleSmali(smaliDir, outDex, apiLevel)
+        logger.log("[+] Disabled Google Photos spoof hook in NativeSpoofHook")
+        return outDex.readBytes()
     }
 
     fun patchServices(

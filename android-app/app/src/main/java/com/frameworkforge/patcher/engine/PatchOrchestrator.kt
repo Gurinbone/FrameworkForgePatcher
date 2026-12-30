@@ -26,8 +26,8 @@ object PatchOrchestrator {
         inputs: InputFiles,
         logger: PatchLogger
     ): File {
-        require(config.hasAnyFeature) { "Pilih minimal 1 fitur patch." }
-        require(config.hasAnyOutput) { "Pilih minimal 1 format output." }
+        require(config.hasAnyFeature) { "Select at least 1 patch option." }
+        require(config.hasAnyOutput) { "Select at least 1 output format." }
 
         val workRoot = File(context.cacheDir, "ff_work").apply { deleteRecursively(); mkdirs() }
         val stageOut = File(workRoot, "out").apply { mkdirs() }
@@ -69,7 +69,7 @@ object PatchOrchestrator {
 
             // 1. framework.jar
             if (config.needsFrameworkJar) {
-                val fwIn = requireNotNull(inputs.frameworkJar) { "framework.jar belum dipilih." }
+                val fwIn = requireNotNull(inputs.frameworkJar) { "framework.jar is not selected." }
                 logger.progress(((doneSteps * 100) / totalSteps), "Patching framework.jar...")
                 SpoofPatcher.patchFramework(
                     context = context,
@@ -78,10 +78,11 @@ object PatchOrchestrator {
                     workDir = workRoot,
                     enablePif = config.enablePif,
                     enableFlagSecure = config.enableFlagSecure,
+                    enablePhotosSpoof = config.effectivePhotosSpoof,
                     logger = logger
                 )
                 builtArtifacts.add("framework.jar")
-                stepDone("framework.jar selesai")
+                stepDone("framework.jar done")
             }
 
             // 1b. libnativespoof.so
@@ -92,12 +93,12 @@ object PatchOrchestrator {
                 }
                 builtArtifacts.add("libnativespoof.so")
                 logger.log("[+] Staged libnativespoof.so")
-                stepDone("libnativespoof.so selesai")
+                stepDone("libnativespoof.so staged")
             }
 
             // 2. services.jar
             if (config.needsServicesJar) {
-                val srvIn = requireNotNull(inputs.servicesJar) { "services.jar belum dipilih." }
+                val srvIn = requireNotNull(inputs.servicesJar) { "services.jar is not selected." }
                 logger.progress(((doneSteps * 100) / totalSteps), "Patching services.jar...")
                 SpoofPatcher.patchServices(
                     context = context,
@@ -109,13 +110,13 @@ object PatchOrchestrator {
                     logger = logger
                 )
                 builtArtifacts.add("services.jar")
-                stepDone("services.jar selesai")
+                stepDone("services.jar done")
             }
 
             // 3. miui-services.jar (notif-core and/or flag-secure)
             val msOut = File(stageOut, "miui-services.jar")
             if (config.enableNotifCore) {
-                val msIn = requireNotNull(inputs.miuiServicesJar) { "miui-services.jar belum dipilih." }
+                val msIn = requireNotNull(inputs.miuiServicesJar) { "miui-services.jar is not selected." }
                 logger.progress(((doneSteps * 100) / totalSteps), "Patching miui-services.jar (CN Notif)...")
                 NotifPatcher.patchMiuiServicesNotif(
                     context = context,
@@ -125,10 +126,10 @@ object PatchOrchestrator {
                     logger = logger
                 )
                 builtArtifacts.add("miui-services.jar")
-                stepDone("miui-services.jar (CN Notif) selesai")
+                stepDone("miui-services.jar (CN Notif) done")
             }
             if (config.enableFlagSecure && config.needsMiuiServicesJar) {
-                val msSrc = if (msOut.isFile) msOut else requireNotNull(inputs.miuiServicesJar) { "miui-services.jar belum dipilih." }
+                val msSrc = if (msOut.isFile) msOut else requireNotNull(inputs.miuiServicesJar) { "miui-services.jar is not selected." }
                 logger.progress(((doneSteps * 100) / totalSteps), "Patching miui-services.jar (FLAG_SECURE)...")
                 SpoofPatcher.patchMiuiServicesSecure(
                     miuiIn = msSrc,
@@ -137,12 +138,12 @@ object PatchOrchestrator {
                     logger = logger
                 )
                 builtArtifacts.add("miui-services.jar")
-                stepDone("miui-services.jar (FLAG_SECURE) selesai")
+                stepDone("miui-services.jar (FLAG_SECURE) done")
             }
 
             // 4. PowerKeeper.apk
             if (config.enablePowerKeeper) {
-                val pkIn = requireNotNull(inputs.powerKeeperApk) { "PowerKeeper.apk belum dipilih." }
+                val pkIn = requireNotNull(inputs.powerKeeperApk) { "PowerKeeper.apk is not selected." }
                 logger.progress(((doneSteps * 100) / totalSteps), "Patching PowerKeeper.apk...")
                 NotifPatcher.patchPowerKeeper(
                     pkIn = pkIn,
@@ -151,26 +152,28 @@ object PatchOrchestrator {
                     logger = logger
                 )
                 builtArtifacts.add("PowerKeeper.apk")
-                stepDone("PowerKeeper.apk selesai")
+                stepDone("PowerKeeper.apk done")
             }
 
             // 5. Settings.apk (Streaming binary ARSC + ZIP)
             if (config.needsSettingsApk) {
                 System.gc()
-                val stIn = requireNotNull(inputs.settingsApk) { "Settings.apk belum dipilih." }
+                val stIn = requireNotNull(inputs.settingsApk) { "Settings.apk is not selected." }
                 logger.progress(((doneSteps * 100) / totalSteps), "Patching Settings.apk...")
                 SettingsPatcher.patchSettings(
                     context = context,
                     settingsIn = stIn,
                     settingsOut = File(stageOut, "Settings.apk"),
                     workDir = workRoot,
-                    includeSpoofUi = config.enableSpoofUi,
+                    includePifKeybox = config.effectiveSpoofMenu,
+                    includePhotos = config.effectivePhotosMenu,
+                    includeAppSpoof = config.effectiveAppSpoofMenu,
+                    includeFlagSecureMenu = config.effectiveFlagSecureMenu,
                     includeNotifUi = config.enableNotifUi,
-                    includeFlagSecure = config.enableFlagSecure,
                     logger = logger
                 )
                 builtArtifacts.add("Settings.apk")
-                stepDone("Settings.apk selesai")
+                stepDone("Settings.apk done")
             }
 
             // 6. Native TEESimulator-RS / BootProps staging
@@ -185,12 +188,12 @@ object PatchOrchestrator {
                 )
                 if (config.activeTeesim) builtArtifacts.add("teesim")
                 if (config.activeBootProps) builtArtifacts.add("boot-props")
-                stepDone("Staging native selesai")
+                stepDone("Native overlay staged")
             }
 
             // 7. Write Raw files to /sdcard/<folder>/
             if (config.outputRaw) {
-                logger.progress(((doneSteps * 100) / totalSteps), "Menyalin file hasil mentah...")
+                logger.progress(((doneSteps * 100) / totalSteps), "Saving raw output files...")
                 val applySh = TwrpExporter.buildApplyScript(
                     builtArtifacts = builtArtifacts,
                     label = label,
@@ -223,12 +226,12 @@ object PatchOrchestrator {
                     sextSrc.copyRecursively(sextDst, overwrite = true)
                     logger.log("[+] Saved raw overlay: system_ext/")
                 }
-                stepDone("File mentah tersimpan")
+                stepDone("Raw files saved")
             }
 
             // 8. Export Magisk / KernelSU / APatch Module ZIP
             if (config.outputModuleZip) {
-                logger.progress(((doneSteps * 100) / totalSteps), "Membuat Module ZIP...")
+                logger.progress(((doneSteps * 100) / totalSteps), "Building Module ZIP...")
                 ModuleExporter.export(
                     sourceDir = stageOut,
                     outputZip = File(finalOutDir, "${zipPrefix}_module.zip"),
@@ -240,12 +243,12 @@ object PatchOrchestrator {
                     enableNotifCore = config.enableNotifCore,
                     logger = logger
                 )
-                stepDone("Module ZIP selesai")
+                stepDone("Module ZIP done")
             }
 
             // 9. Export TWRP / OrangeFox Flashable ZIP
             if (config.outputTwrpZip) {
-                logger.progress(((doneSteps * 100) / totalSteps), "Membuat TWRP ZIP...")
+                logger.progress(((doneSteps * 100) / totalSteps), "Building TWRP ZIP...")
                 TwrpExporter.export(
                     context = context,
                     sourceDir = stageOut,
@@ -257,12 +260,12 @@ object PatchOrchestrator {
                     enableBootProps = config.activeBootProps,
                     logger = logger
                 )
-                stepDone("TWRP ZIP selesai")
+                stepDone("TWRP ZIP done")
             }
 
-            logger.progress(100, "Selesai!")
+            logger.progress(100, "Done!")
             logger.log("=============================================")
-            logger.log("[DONE] Semua output disimpan ke:")
+            logger.log("[DONE] All outputs saved to:")
             logger.log("       ${finalOutDir.absolutePath}")
             logger.log("=============================================")
             return finalOutDir

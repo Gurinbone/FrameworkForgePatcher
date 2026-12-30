@@ -31,15 +31,25 @@ class PatchEngineUnitTest {
     fun testPatchConfigInFrameworkRequirements() {
         val cfg = PatchConfig(
             attestationMode = AttestationMode.IN_FRAMEWORK,
-            enablePif = true,
-            enableSpoofUi = true,
             enableFlagSecure = false,
             enableNotifCore = false,
             enablePowerKeeper = false,
-            enableNotifUi = false
+            addSpoofMenu = true,
+            includePhotosMenu = true,
+            includeAppSpoofMenu = true,
+            includeFlagSecureInSpoofMenu = true,
+            addStandaloneFlagSecureMenu = false,
+            addNotifMenu = false
         )
+        assertTrue(cfg.enablePif)
         assertTrue(cfg.enableKeyboxVault)
         assertFalse(cfg.activeTeesim)
+        assertFalse(cfg.activeBootProps)
+        assertTrue(cfg.effectiveSpoofMenu)
+        assertTrue(cfg.effectivePhotosSpoof)
+        assertTrue(cfg.effectivePhotosMenu)
+        assertTrue(cfg.effectiveAppSpoofMenu)
+        assertFalse(cfg.effectiveFlagSecureMenu)
         assertTrue(cfg.needsFrameworkJar)
         assertTrue(cfg.needsServicesJar)
         assertFalse(cfg.needsMiuiServicesJar)
@@ -50,26 +60,60 @@ class PatchEngineUnitTest {
 
     @Test
     fun testPatchConfigNativeAndCnGranular() {
-        val cfg = PatchConfig(
+        // Native always bundles TEESimulator-RS + BootProps; skipping Settings.apk keeps Photos hook
+        val cfgSkipUi = PatchConfig(
             attestationMode = AttestationMode.NATIVE,
-            enablePif = true,
-            enableSpoofUi = false,
             enableFlagSecure = false,
-            enableTeesim = true,
-            enableBootProps = true,
             enablePowerKeeper = true,
             enableNotifCore = false,
-            enableNotifUi = false
+            addSpoofMenu = false,
+            includePhotosMenu = false,
+            addNotifMenu = false
         )
-        assertFalse(cfg.enableKeyboxVault)
-        assertTrue(cfg.activeTeesim)
-        assertTrue(cfg.activeBootProps)
-        assertTrue(cfg.needsFrameworkJar)
-        assertFalse(cfg.needsServicesJar)
-        assertFalse(cfg.needsMiuiServicesJar)
-        assertTrue(cfg.needsPowerKeeperApk)
-        assertFalse(cfg.needsSettingsApk)
-        assertEquals("FrameworkForge_both_native", cfg.zipPrefix())
+        assertFalse(cfgSkipUi.enableKeyboxVault)
+        assertTrue(cfgSkipUi.activeTeesim)
+        assertTrue(cfgSkipUi.activeBootProps)
+        assertTrue(cfgSkipUi.effectivePhotosSpoof)
+        assertFalse(cfgSkipUi.effectiveSpoofMenu)
+        assertFalse(cfgSkipUi.enableNotifUi)
+        assertTrue(cfgSkipUi.needsFrameworkJar)
+        assertFalse(cfgSkipUi.needsServicesJar)
+        assertFalse(cfgSkipUi.needsMiuiServicesJar)
+        assertTrue(cfgSkipUi.needsPowerKeeperApk)
+        assertFalse(cfgSkipUi.needsSettingsApk)
+        assertEquals("FrameworkForge_both_native", cfgSkipUi.zipPrefix())
+
+        // Native WITH Settings.apk and Photos unchecked strips Photos hook and menu
+        val cfgNoPhotos = PatchConfig(
+            attestationMode = AttestationMode.NATIVE,
+            addSpoofMenu = true,
+            includePhotosMenu = false,
+            includeAppSpoofMenu = false
+        )
+        assertFalse(cfgNoPhotos.effectivePhotosSpoof)
+        assertFalse(cfgNoPhotos.effectivePhotosMenu)
+        assertFalse(cfgNoPhotos.effectiveAppSpoofMenu)
+        assertTrue(cfgNoPhotos.needsSettingsApk)
+
+        // No Attestation + FLAG_SECURE only (menu OFF vs menu ON)
+        val cfgFlagOff = PatchConfig(
+            attestationMode = AttestationMode.NONE,
+            enableFlagSecure = true,
+            addStandaloneFlagSecureMenu = false
+        )
+        assertFalse(cfgFlagOff.enablePif)
+        assertFalse(cfgFlagOff.needsSettingsApk)
+        assertFalse(cfgFlagOff.effectiveFlagSecureMenu)
+
+        val cfgFlagOn = PatchConfig(
+            attestationMode = AttestationMode.NONE,
+            enableFlagSecure = true,
+            addStandaloneFlagSecureMenu = true
+        )
+        assertFalse(cfgFlagOn.enablePif)
+        assertTrue(cfgFlagOn.needsSettingsApk)
+        assertTrue(cfgFlagOn.effectiveFlagSecureMenu)
+        assertTrue(cfgFlagOn.selectedFeatures().contains("flag-secure-ui"))
     }
 
     @Test
@@ -198,25 +242,66 @@ class PatchEngineUnitTest {
             return false
         }
 
-        val spoofDocWithFlag = SettingsPatcher.buildSpoofSettingsDoc(null, 0x7f0408f4, includeFlagSecure = true)
-        spoofDocWithFlag.refreshFull()
-        val withFlagOut = ByteArrayOutputStream().also { spoofDocWithFlag.writeBytes(it) }.toByteArray()
-        val parsedWith = ResXmlDocument().apply { readBytes(ByteArrayInputStream(withFlagOut)) }
-        assertEquals("PreferenceScreen", parsedWith.documentElement.name)
-        val keysWith = collectKeys(parsedWith)
-        assertTrue(keysWith.contains("persist.sys.spoof.disable_secure_window"))
-        assertTrue(keysWith.contains("persist.sys.spoof.master"))
-        assertTrue(keysWith.contains("select_pif_file"))
-        assertTrue(hasTrueAttrById(parsedWith, 0x7f0408f4))
+        // 1. Full Spoof + Photos + AppSpoof + FLAG_SECURE
+        val spoofDocFull = SettingsPatcher.buildSpoofSettingsDoc(
+            pkg = null,
+            showRightArrowId = 0x7f0408f4,
+            includePifKeybox = true,
+            includePhotos = true,
+            includeAppSpoof = true,
+            includeFlagSecure = true
+        )
+        spoofDocFull.refreshFull()
+        val fullOut = ByteArrayOutputStream().also { spoofDocFull.writeBytes(it) }.toByteArray()
+        val parsedFull = ResXmlDocument().apply { readBytes(ByteArrayInputStream(fullOut)) }
+        assertEquals("PreferenceScreen", parsedFull.documentElement.name)
+        val keysFull = collectKeys(parsedFull)
+        assertTrue(keysFull.contains("persist.sys.spoof.disable_secure_window"))
+        assertTrue(keysFull.contains("persist.sys.spoof.photos"))
+        assertTrue(keysFull.contains("manage_app_spoof"))
+        assertTrue(keysFull.contains("persist.sys.spoof.master"))
+        assertTrue(keysFull.contains("select_pif_file"))
+        assertTrue(hasTrueAttrById(parsedFull, 0x7f0408f4))
 
-        val spoofDocNoFlag = SettingsPatcher.buildSpoofSettingsDoc(null, 0x7f0408f4, includeFlagSecure = false)
-        spoofDocNoFlag.refreshFull()
-        val noFlagOut = ByteArrayOutputStream().also { spoofDocNoFlag.writeBytes(it) }.toByteArray()
-        val parsedNo = ResXmlDocument().apply { readBytes(ByteArrayInputStream(noFlagOut)) }
-        val keysNo = collectKeys(parsedNo)
-        assertFalse(keysNo.contains("persist.sys.spoof.disable_secure_window"))
-        assertTrue(keysNo.contains("persist.sys.spoof.master"))
+        // 2. Minimal Spoof (Photos=false, AppSpoof=false, FLAG_SECURE=false)
+        val spoofDocMin = SettingsPatcher.buildSpoofSettingsDoc(
+            pkg = null,
+            showRightArrowId = 0x7f0408f4,
+            includePifKeybox = true,
+            includePhotos = false,
+            includeAppSpoof = false,
+            includeFlagSecure = false
+        )
+        spoofDocMin.refreshFull()
+        val minOut = ByteArrayOutputStream().also { spoofDocMin.writeBytes(it) }.toByteArray()
+        val parsedMin = ResXmlDocument().apply { readBytes(ByteArrayInputStream(minOut)) }
+        val keysMin = collectKeys(parsedMin)
+        assertFalse(keysMin.contains("persist.sys.spoof.disable_secure_window"))
+        assertFalse(keysMin.contains("persist.sys.spoof.photos"))
+        assertFalse(keysMin.contains("manage_app_spoof"))
+        assertFalse(keysMin.contains("manage_custom_profiles"))
+        assertTrue(keysMin.contains("persist.sys.spoof.master"))
+        assertTrue(keysMin.contains("select_pif_file"))
 
+        // 3. Standalone FLAG_SECURE menu (No Attestation mode)
+        val flagOnlyDoc = SettingsPatcher.buildSpoofSettingsDoc(
+            pkg = null,
+            showRightArrowId = 0x7f0408f4,
+            includePifKeybox = false,
+            includePhotos = false,
+            includeAppSpoof = false,
+            includeFlagSecure = true
+        )
+        flagOnlyDoc.refreshFull()
+        val flagOnlyOut = ByteArrayOutputStream().also { flagOnlyDoc.writeBytes(it) }.toByteArray()
+        val parsedFlagOnly = ResXmlDocument().apply { readBytes(ByteArrayInputStream(flagOnlyOut)) }
+        val keysFlagOnly = collectKeys(parsedFlagOnly)
+        assertTrue(keysFlagOnly.contains("persist.sys.spoof.disable_secure_window"))
+        assertFalse(keysFlagOnly.contains("persist.sys.spoof.master"))
+        assertFalse(keysFlagOnly.contains("select_pif_file"))
+        assertFalse(keysFlagOnly.contains("select_keybox_file"))
+
+        // 4. CN Notif XML
         val notifDoc = SettingsPatcher.buildNotifSettingsDoc(null)
         notifDoc.refreshFull()
         val notifOut = ByteArrayOutputStream().also { notifDoc.writeBytes(it) }.toByteArray()

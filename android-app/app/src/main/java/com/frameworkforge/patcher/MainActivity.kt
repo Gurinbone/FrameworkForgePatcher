@@ -123,14 +123,15 @@ class MainActivity : AppCompatActivity() {
         val refresh = { updateUiState() }
 
         binding.rgAttestationMode.setOnCheckedChangeListener { _, _ -> refresh() }
-        binding.cbTeesim.setOnCheckedChangeListener { _, _ -> refresh() }
-        binding.cbBootProps.setOnCheckedChangeListener { _, _ -> refresh() }
-        binding.cbPif.setOnCheckedChangeListener { _, _ -> refresh() }
-        binding.cbSpoofUi.setOnCheckedChangeListener { _, _ -> refresh() }
         binding.cbFlagSecure.setOnCheckedChangeListener { _, _ -> refresh() }
         binding.cbNotifCore.setOnCheckedChangeListener { _, _ -> refresh() }
         binding.cbPowerKeeper.setOnCheckedChangeListener { _, _ -> refresh() }
-        binding.cbNotifUi.setOnCheckedChangeListener { _, _ -> refresh() }
+        binding.cbSettingsSpoofMenu.setOnCheckedChangeListener { _, _ -> refresh() }
+        binding.cbSettingsPhotos.setOnCheckedChangeListener { _, _ -> refresh() }
+        binding.cbSettingsAppSpoof.setOnCheckedChangeListener { _, _ -> refresh() }
+        binding.cbSettingsFlagSecureSub.setOnCheckedChangeListener { _, _ -> refresh() }
+        binding.cbSettingsFlagSecureStandalone.setOnCheckedChangeListener { _, _ -> refresh() }
+        binding.cbSettingsNotifMenu.setOnCheckedChangeListener { _, _ -> refresh() }
         binding.cbOutRaw.setOnCheckedChangeListener { _, _ -> refresh() }
         binding.cbOutModule.setOnCheckedChangeListener { _, _ -> refresh() }
         binding.cbOutTwrp.setOnCheckedChangeListener { _, _ -> refresh() }
@@ -150,7 +151,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnCopyLog.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("FrameworkForge Log", binding.tvLog.text))
-            Toast.makeText(this, "Log disalin ke clipboard", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Log copied to clipboard", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -163,14 +164,15 @@ class MainActivity : AppCompatActivity() {
         val folder = binding.etOutputFolder.text?.toString()?.trim().orEmpty().ifEmpty { "FrameworkForge_Out" }
         return PatchConfig(
             attestationMode = mode,
-            enablePif = binding.cbPif.isChecked,
-            enableSpoofUi = binding.cbSpoofUi.isChecked,
             enableFlagSecure = binding.cbFlagSecure.isChecked,
-            enableTeesim = binding.cbTeesim.isChecked,
-            enableBootProps = binding.cbBootProps.isChecked,
             enableNotifCore = binding.cbNotifCore.isChecked,
             enablePowerKeeper = binding.cbPowerKeeper.isChecked,
-            enableNotifUi = binding.cbNotifUi.isChecked,
+            addSpoofMenu = binding.cbSettingsSpoofMenu.isChecked,
+            includePhotosMenu = binding.cbSettingsPhotos.isChecked,
+            includeAppSpoofMenu = binding.cbSettingsAppSpoof.isChecked,
+            includeFlagSecureInSpoofMenu = binding.cbSettingsFlagSecureSub.isChecked,
+            addStandaloneFlagSecureMenu = binding.cbSettingsFlagSecureStandalone.isChecked,
+            addNotifMenu = binding.cbSettingsNotifMenu.isChecked,
             outputRaw = binding.cbOutRaw.isChecked,
             outputModuleZip = binding.cbOutModule.isChecked,
             outputTwrpZip = binding.cbOutTwrp.isChecked,
@@ -227,7 +229,7 @@ class MainActivity : AppCompatActivity() {
     private fun copyUriToCache(slot: InputSlot, uri: Uri) {
         lifecycleScope.launch {
             val statusTv = statusViewFor(slot)
-            statusTv.text = "Menyalin..."
+            statusTv.text = "Copying..."
             try {
                 val displayName = queryDisplayName(uri, slot.defaultName)
                 val dst = withContext(Dispatchers.IO) {
@@ -235,7 +237,7 @@ class MainActivity : AppCompatActivity() {
                     val out = File(dir, slot.defaultName)
                     contentResolver.openInputStream(uri)?.use { ins ->
                         FileOutputStream(out).use { outs -> ins.copyTo(outs, 64 * 1024) }
-                    } ?: error("Tidak dapat membaca file")
+                    } ?: error("Cannot read file")
                     out
                 }
                 pickedFiles[slot] = dst
@@ -243,7 +245,7 @@ class MainActivity : AppCompatActivity() {
                 pickedLabels[slot] = String.format("%s (%.1f MB)", displayName, mb)
                 updateUiState()
             } catch (t: Throwable) {
-                Toast.makeText(this@MainActivity, "Gagal membaca file: ${t.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Failed to read file: ${t.message}", Toast.LENGTH_LONG).show()
                 updateUiState()
             }
         }
@@ -259,7 +261,7 @@ class MainActivity : AppCompatActivity() {
             if (cfg.needsSettingsApk) add(InputSlot.SETTINGS)
         }
         if (needed.isEmpty()) {
-            Toast.makeText(this, "Tidak ada file input yang diperlukan.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No input files required.", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -275,7 +277,7 @@ class MainActivity : AppCompatActivity() {
                         val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
                         val rc = p.waitFor()
                         if (rc != 0 || !out.isFile || out.length() == 0L) {
-                            error("Gagal mengambil ${slot.defaultName} (root ditolak atau file tidak ada)")
+                            error("Failed to pull ${slot.defaultName} (root denied or file missing)")
                         }
                         pickedFiles[slot] = out
                         val mb = out.length() / (1024.0 * 1024.0)
@@ -283,9 +285,9 @@ class MainActivity : AppCompatActivity() {
                         pulled++
                     }
                 }
-                Toast.makeText(this@MainActivity, "Berhasil mengambil $pulled file dari ROM.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "Pulled $pulled file(s) from ROM.", Toast.LENGTH_SHORT).show()
             } catch (t: Throwable) {
-                Toast.makeText(this@MainActivity, t.message ?: "Root tidak tersedia", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, t.message ?: "Root unavailable", Toast.LENGTH_LONG).show()
             } finally {
                 binding.btnAutoRoot.isEnabled = true
                 updateUiState()
@@ -309,7 +311,7 @@ class MainActivity : AppCompatActivity() {
             tv.text = lbl
             tv.setTextColor(ContextCompat.getColor(this, R.color.ff_status_ok))
         } else {
-            tv.text = "Belum dipilih"
+            tv.text = "Not selected"
             tv.setTextColor(ContextCompat.getColor(this, R.color.ff_status_missing))
         }
     }
@@ -318,8 +320,20 @@ class MainActivity : AppCompatActivity() {
         val cfg = currentConfig()
         val running = PatcherService.state.value.isRunning
 
-        binding.layoutNativeSubOptions.visibility =
-            if (cfg.attestationMode == AttestationMode.NATIVE) View.VISIBLE else View.GONE
+        val hasSpoof = cfg.hasSpoofMode
+        val hasCn = cfg.hasAnyCnMod
+
+        binding.cbSettingsSpoofMenu.visibility = if (hasSpoof) View.VISIBLE else View.GONE
+        binding.layoutSpoofMenuSubOptions.visibility =
+            if (hasSpoof && binding.cbSettingsSpoofMenu.isChecked) View.VISIBLE else View.GONE
+        binding.cbSettingsFlagSecureSub.visibility =
+            if (hasSpoof && binding.cbSettingsSpoofMenu.isChecked && cfg.enableFlagSecure) View.VISIBLE else View.GONE
+        binding.cbSettingsFlagSecureStandalone.visibility =
+            if (!hasSpoof && cfg.enableFlagSecure) View.VISIBLE else View.GONE
+        binding.cbSettingsNotifMenu.visibility = if (hasCn) View.VISIBLE else View.GONE
+
+        val anyMenuOptionVisible = hasSpoof || cfg.enableFlagSecure || hasCn
+        binding.tvSettingsMenuHint.visibility = if (anyMenuOptionVisible) View.GONE else View.VISIBLE
 
         updateSlotRow(InputSlot.FRAMEWORK, binding.rowFramework, cfg.needsFrameworkJar)
         updateSlotRow(InputSlot.SERVICES, binding.rowServices, cfg.needsServicesJar)
