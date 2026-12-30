@@ -306,7 +306,7 @@ object NotifPatcher {
     }
 
     fun patchGreezeLambda11(content: String): String {
-        val pat = Regex("""(    const-string v0, "com\.google\.android\.gms"\n\n    iget-object v1, p0, Lcom/miui/server/greeze/GreezeManagerService\$\d+;->val\$pkgName:Ljava/lang/String;\n\n    invoke-virtual \{v0, v1\}, Ljava/lang/Object;->equals\(Ljava/lang/Object;\)Z\n\n    move-result v0\n\n    if-eqz v0, (:cond_\w+))""")
+        val pat = Regex("""(    const-string v0, "com\.google\.android\.gms"\n\n    iget-object v1, p0, Lcom/miui/server/greeze/GreezeManagerService\$\d+;->val\${'$'}pkgName:Ljava/lang/String;\n\n    invoke-virtual \{v0, v1\}, Ljava/lang/Object;->equals\(Ljava/lang/Object;\)Z\n\n    move-result v0\n\n    if-eqz v0, (:cond_\w+))""")
         return SmaliPatchUtils.replaceRegexOnce(content, pat, "GreezeManagerService\$inner.run.gms") { m ->
             "${m.groupValues[1]}\n\n    invoke-static {}, Lcom/miui/server/notiffix/CnNotifFixHook;->keepGms()Z\n\n" +
                 "    move-result v0\n\n    if-nez v0, ${m.groupValues[2]}"

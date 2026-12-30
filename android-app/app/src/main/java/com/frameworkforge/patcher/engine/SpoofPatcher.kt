@@ -10,7 +10,7 @@ object SpoofPatcher {
 
     fun patchActivityThread(content: String): String {
         if (content.contains("NativeSpoofHook;->init")) return content
-        val rx = Regex("""(iput-object\s+([vp]\d+),\s*([vp]\d+),\s*Landroid/app/ActivityThread;->mBoundApplication:Landroid/app/ActivityThread\$AppBindData;)""")
+        val rx = Regex("""(iput-object\s+([vp]\d+),\s*([vp]\d+),\s*Landroid/app/ActivityThread;->mBoundApplication:Landroid/app/ActivityThread\${'$'}AppBindData;)""")
         val m = rx.find(content) ?: error("Could not find mBoundApplication assignment anchor in ActivityThread.smali")
         val reg = m.groupValues[2]
         val hook = "\n\n    # --- Native Spoof Hook ---\n" +
