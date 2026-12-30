@@ -8,6 +8,7 @@ import com.frameworkforge.patcher.engine.ZipAligner
 import com.frameworkforge.patcher.model.AttestationMode
 import com.frameworkforge.patcher.model.PatchConfig
 import com.reandroid.arsc.chunk.xml.ResXmlDocument
+import com.reandroid.arsc.chunk.xml.ResXmlElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -163,23 +164,65 @@ class PatchEngineUnitTest {
 
     @Test
     fun testArscLibSpoofAndNotifXmlRoundTrip() {
+        fun collectKeys(doc: ResXmlDocument): Set<String> {
+            val keys = mutableSetOf<String>()
+            val it = doc.documentElement.recursiveElements()
+            while (it.hasNext()) {
+                val el = it.next() as? ResXmlElement ?: continue
+                val attrs = el.attributes
+                while (attrs.hasNext()) {
+                    val a = attrs.next()
+                    if (a.nameId == SettingsPatcher.ATTR_KEY) {
+                        a.valueAsString?.let { keys.add(it) }
+                    }
+                }
+            }
+            return keys
+        }
+
+        fun hasTrueAttrById(doc: ResXmlDocument, attrId: Int): Boolean {
+            val it = doc.documentElement.recursiveElements()
+            while (it.hasNext()) {
+                val el = it.next() as? ResXmlElement ?: continue
+                val attrs = el.attributes
+                while (attrs.hasNext()) {
+                    val a = attrs.next()
+                    if (a.nameId == attrId && a.valueAsBoolean) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
         val spoofDocWithFlag = SettingsPatcher.buildSpoofSettingsDoc(null, 0x7f0408f4, includeFlagSecure = true)
         spoofDocWithFlag.refreshFull()
         val withFlagOut = ByteArrayOutputStream().also { spoofDocWithFlag.writeBytes(it) }.toByteArray()
         val parsedWith = ResXmlDocument().apply { readBytes(ByteArrayInputStream(withFlagOut)) }
-        assertTrue(parsedWith.serializeToXml().contains("disable_secure_window"))
+        assertEquals("PreferenceScreen", parsedWith.documentElement.name)
+        val keysWith = collectKeys(parsedWith)
+        assertTrue(keysWith.contains("persist.sys.spoof.disable_secure_window"))
+        assertTrue(keysWith.contains("persist.sys.spoof.master"))
+        assertTrue(keysWith.contains("select_pif_file"))
+        assertTrue(hasTrueAttrById(parsedWith, 0x7f0408f4))
 
         val spoofDocNoFlag = SettingsPatcher.buildSpoofSettingsDoc(null, 0x7f0408f4, includeFlagSecure = false)
         spoofDocNoFlag.refreshFull()
         val noFlagOut = ByteArrayOutputStream().also { spoofDocNoFlag.writeBytes(it) }.toByteArray()
         val parsedNo = ResXmlDocument().apply { readBytes(ByteArrayInputStream(noFlagOut)) }
-        assertFalse(parsedNo.serializeToXml().contains("disable_secure_window"))
+        val keysNo = collectKeys(parsedNo)
+        assertFalse(keysNo.contains("persist.sys.spoof.disable_secure_window"))
+        assertTrue(keysNo.contains("persist.sys.spoof.master"))
 
         val notifDoc = SettingsPatcher.buildNotifSettingsDoc(null)
         notifDoc.refreshFull()
         val notifOut = ByteArrayOutputStream().also { notifDoc.writeBytes(it) }.toByteArray()
         val parsedNotif = ResXmlDocument().apply { readBytes(ByteArrayInputStream(notifOut)) }
-        assertTrue(parsedNotif.serializeToXml().contains("persist.sys.notiffix.enable"))
+        assertEquals("PreferenceScreen", parsedNotif.documentElement.name)
+        val keysNotif = collectKeys(parsedNotif)
+        assertTrue(keysNotif.contains("persist.sys.notiffix.enable"))
+        assertTrue(keysNotif.contains("persist.sys.notiffix.keep_gms"))
+        assertTrue(keysNotif.contains("notiffix_apply_now"))
     }
 
     @Test
