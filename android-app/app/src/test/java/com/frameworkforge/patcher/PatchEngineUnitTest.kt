@@ -243,6 +243,7 @@ class PatchEngineUnitTest {
 
             val pkg = table.newPackage(0x7f, "com.android.settings")
             val showRightArrow = pkg.getOrCreate("", "attr", "showRightArrow")
+            showRightArrow.setValueAsString("boolean")
             val expectedShowRightArrowId = showRightArrow.resourceId
             val existingXml = pkg.getOrCreate("", "xml", "other_personal_settings")
             existingXml.setValueAsString("res/xml/other_personal_settings.xml")

@@ -334,10 +334,10 @@ object ZipAligner {
         }
         require(eocdPos >= 0) { "ZIP End of Central Directory not found" }
 
-        val ebb = ByteBuffer.wrap(tail, eocdPos, 22).order(ByteOrder.LITTLE_ENDIAN)
-        val totalEntries = ebb.getShort(10).toInt() and 0xFFFF
-        val cdSize = ebb.getInt(12).toLong() and 0xFFFFFFFFL
-        val cdOffset = ebb.getInt(16).toLong() and 0xFFFFFFFFL
+        val ebb = ByteBuffer.wrap(tail).order(ByteOrder.LITTLE_ENDIAN)
+        val totalEntries = ebb.getShort(eocdPos + 10).toInt() and 0xFFFF
+        val cdSize = ebb.getInt(eocdPos + 12).toLong() and 0xFFFFFFFFL
+        val cdOffset = ebb.getInt(eocdPos + 16).toLong() and 0xFFFFFFFFL
 
         val cdBytes = ByteArray(cdSize.toInt())
         raf.seek(cdOffset)
