@@ -112,7 +112,7 @@ object DexUtils {
             localsDirective = true
             parameterRegisters = true
             debugInfo = true
-            sequentialLabels = false
+            sequentialLabels = true
         }
         val jobs = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
         val ok = Baksmali.disassembleDexFile(dexBacked, outDir, jobs, options)
