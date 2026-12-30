@@ -154,10 +154,11 @@ object PatchOrchestrator {
                 stepDone("PowerKeeper.apk selesai")
             }
 
-            // 5. Settings.apk (Option A: ARSCLib Pure Java)
+            // 5. Settings.apk (Streaming binary ARSC + ZIP)
             if (config.needsSettingsApk) {
+                System.gc()
                 val stIn = requireNotNull(inputs.settingsApk) { "Settings.apk belum dipilih." }
-                logger.progress(((doneSteps * 100) / totalSteps), "Patching Settings.apk (ARSCLib)...")
+                logger.progress(((doneSteps * 100) / totalSteps), "Patching Settings.apk...")
                 SettingsPatcher.patchSettings(
                     context = context,
                     settingsIn = stIn,

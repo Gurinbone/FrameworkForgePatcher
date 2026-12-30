@@ -1,17 +1,18 @@
 package com.frameworkforge.patcher.engine
 
 import android.content.Context
-import com.reandroid.apk.ApkModule
-import com.reandroid.archive.ByteInputSource
 import com.reandroid.arsc.chunk.PackageBlock
 import com.reandroid.arsc.chunk.xml.ResXmlDocument
 import com.reandroid.arsc.chunk.xml.ResXmlElement
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipFile
 
 /**
- * Pure-Java `Settings.apk` patcher powered by `io.github.reandroid:ARSCLib:1.4.0`.
- * Edits binary AXML and `resources.arsc` directly without `apktool`, `aapt2`, or `framework-res.apk`.
+ * Pure-Kotlin `Settings.apk` patcher using streaming binary `resources.arsc` + ZIP patching
+ * (< 5 MB RAM even on 160 MB+ HyperOS `Settings.apk`) and `ARSCLib` only for tiny ~10 KB XML files.
  */
 object SettingsPatcher {
 
@@ -201,27 +202,89 @@ object SettingsPatcher {
         return null
     }
 
-    private fun findNextDexNameFromZipMap(apkModule: ApkModule, markerDescriptor: String): String {
-        val dexNameRe = Regex("""^classes(\d*)\.dex$""")
-        var maxNum = 1
-        val zmap = apkModule.zipEntryMap
-        for (src in zmap.listInputSources()) {
-            val m = dexNameRe.matchEntire(src.name) ?: continue
-            val num = if (m.groupValues[1].isEmpty()) 1 else m.groupValues[1].toInt()
-            if (num > maxNum) maxNum = num
-            val tmp = ByteArrayOutputStream()
-            src.openStream().use { it.copyTo(tmp) }
-            if (String(tmp.toByteArray(), Charsets.ISO_8859_1).contains(markerDescriptor)) {
-                return src.name
+    private fun streamContainsBytes(ins: java.io.InputStream, needle: ByteArray): Boolean {
+        val buf = ByteArray(64 * 1024)
+        val overlap = needle.size - 1
+        var window = ByteArray(0)
+        while (true) {
+            val n = ins.read(buf)
+            if (n <= 0) return false
+            val combinedLen = window.size + n
+            val combined = ByteArray(combinedLen)
+            if (window.isNotEmpty()) System.arraycopy(window, 0, combined, 0, window.size)
+            System.arraycopy(buf, 0, combined, window.size, n)
+
+            val limit = combinedLen - needle.size
+            for (i in 0..limit) {
+                if (combined[i] == needle[0]) {
+                    var matched = true
+                    for (j in 1 until needle.size) {
+                        if (combined[i + j] != needle[j]) {
+                            matched = false
+                            break
+                        }
+                    }
+                    if (matched) return true
+                }
+            }
+            window = if (overlap > 0) {
+                val keep = minOf(overlap, combinedLen)
+                combined.copyOfRange(combinedLen - keep, combinedLen)
+            } else {
+                ByteArray(0)
             }
         }
-        return "classes${maxNum + 1}.dex"
     }
 
-    private fun putBinaryEntry(apkModule: ApkModule, path: String, bytes: ByteArray) {
-        val zmap = apkModule.zipEntryMap
-        zmap.remove(path)
-        zmap.add(ByteInputSource(bytes, path))
+    private fun findNextDexNameFromZip(
+        zf: ZipFile,
+        markerDescriptor: String,
+        reservedNames: MutableSet<String>
+    ): String {
+        val dexNameRe = Regex("""^classes(\d*)\.dex$""")
+        val needle = markerDescriptor.toByteArray(Charsets.ISO_8859_1)
+        var maxNum = 1
+        val entries = zf.entries()
+        while (entries.hasMoreElements()) {
+            val e = entries.nextElement()
+            val m = dexNameRe.matchEntire(e.name) ?: continue
+            val num = if (m.groupValues[1].isEmpty()) 1 else m.groupValues[1].toInt()
+            if (num > maxNum) maxNum = num
+            val found = zf.getInputStream(e).use { streamContainsBytes(it, needle) }
+            if (found) {
+                reservedNames.add(e.name)
+                return e.name
+            }
+        }
+        var candidateNum = maxNum + 1
+        while ("classes$candidateNum.dex" in reservedNames) {
+            candidateNum++
+        }
+        val chosen = "classes$candidateNum.dex"
+        reservedNames.add(chosen)
+        return chosen
+    }
+
+    private fun extractEntryToFile(zf: ZipFile, entryName: String, outFile: File) {
+        val entry = zf.getEntry(entryName) ?: error("$entryName missing in Settings.apk")
+        val buf = ByteArray(64 * 1024)
+        zf.getInputStream(entry).use { ins ->
+            FileOutputStream(outFile).use { outs ->
+                while (true) {
+                    val n = ins.read(buf)
+                    if (n <= 0) break
+                    outs.write(buf, 0, n)
+                }
+            }
+        }
+    }
+
+    private fun loadBinaryXmlEntry(zf: ZipFile, entryName: String): ResXmlDocument {
+        val entry = zf.getEntry(entryName) ?: error("Could not load $entryName from Settings.apk")
+        val bytes = zf.getInputStream(entry).use { it.readBytes() }
+        return ResXmlDocument().apply {
+            readBytes(ByteArrayInputStream(bytes))
+        }
     }
 
     fun patchSettings(
@@ -235,116 +298,142 @@ object SettingsPatcher {
         logger: PatchLogger
     ) {
         if (!includeSpoofUi && !includeNotifUi) return
-        logger.log(">>> PATCHING SETTINGS.APK (PURE JAVA ARSCLib 1.4.0)")
+        logger.log(">>> PATCHING SETTINGS.APK (STREAMING BINARY ARSC + ZIP)")
 
         val settingsWork = File(workDir, "settings").apply { deleteRecursively(); mkdirs() }
-        val unaligned = File(settingsWork, "Settings_unaligned.apk")
+        val origArsc = File(settingsWork, "resources_orig.arsc")
+        val patchedArsc = File(settingsWork, "resources_patched.arsc")
+        val replacements = linkedMapOf<String, ZipAligner.EntrySource>()
+        val reservedDexNames = mutableSetOf<String>()
 
-        val apkModule = ApkModule.loadApkFile(settingsIn)
         try {
-            val table = apkModule.tableBlock ?: error("resources.arsc missing in Settings.apk")
-            val pkg = table.currentPackage
-                ?: table.packages.let { if (it.hasNext()) it.next() else null }
-                ?: error("No PackageBlock found in Settings.apk")
-            val showRightArrowId = pkg.getEntry("", "attr", "showRightArrow")?.resourceId ?: 0
-            logger.log("[*] Loaded Settings.apk package=${pkg.name} (showRightArrow=0x${showRightArrowId.toString(16)})")
-
+            val xmlSpecs = mutableListOf<BinaryArscPatcher.XmlEntrySpec>()
             if (includeSpoofUi) {
-                val spoofXmlPath = "res/xml/device_spoof_pif_settings.xml"
-                val spoofDoc = buildSpoofSettingsDoc(pkg, showRightArrowId, includeFlagSecure)
-                putBinaryEntry(apkModule, spoofXmlPath, spoofDoc.toBinaryBytes())
-                val entry = pkg.getOrCreate("", "xml", "device_spoof_pif_settings")
-                entry.setValueAsString(spoofXmlPath)
-                logger.log("[+] Registered $spoofXmlPath (id=0x${entry.resourceId.toString(16)}, flag_secure=$includeFlagSecure)")
-
-                val opsPath = "res/xml/other_personal_settings.xml"
-                val opsDoc = apkModule.loadResXmlDocument(opsPath)
-                    ?: error("Could not load $opsPath from Settings.apk")
-                val opsRoot = opsDoc.documentElement
-                if (!elementHasKey(opsRoot, "device_spoof_pif_settings")) {
-                    val settingsPrefix = if (showRightArrowId != 0) {
-                        opsRoot.getOrCreateNamespace(RES_AUTO_NS, "settings").prefix
-                    } else {
-                        null
-                    }
-                    val targetParent = findElementByKey(opsRoot, "special_feature_category") ?: opsRoot
-                    val prefEl = targetParent.newElementAt(0, PREF_CLS)
-                    prefEl.getOrCreateAndroidAttribute("title", ATTR_TITLE).setValueAsString("Spoofing & integrity")
-                    prefEl.getOrCreateAndroidAttribute("key", ATTR_KEY).setValueAsString("device_spoof_pif_settings")
-                    prefEl.getOrCreateAndroidAttribute("summary", ATTR_SUMMARY)
-                        .setValueAsString("Manage device profiles, Play Integrity certification, and app spoofing")
-                    prefEl.getOrCreateAndroidAttribute("fragment", ATTR_FRAGMENT)
-                        .setValueAsString("com.android.settings.spoof.SpoofSettingsFragment")
-                    if (showRightArrowId != 0 && settingsPrefix != null) {
-                        prefEl.getOrCreateAttribute(RES_AUTO_NS, settingsPrefix, "showRightArrow", showRightArrowId)
-                            .setValueAsBoolean(true)
-                    }
-                    putBinaryEntry(apkModule, opsPath, opsDoc.toBinaryBytes())
-                    logger.log("[+] Added 'Spoofing & integrity' entry to $opsPath")
-                }
-
-                val dexBytes = context.assets.open("payload/spoof/spoof_settings_ui.dex").use { it.readBytes() }
-                val dexName = findNextDexNameFromZipMap(apkModule, "Lcom/android/settings/spoof/SpoofSettingsFragment;")
-                putBinaryEntry(apkModule, dexName, dexBytes)
-                logger.log("[+] Injected SpoofSettingsFragment into $dexName (${dexBytes.size} bytes)")
+                xmlSpecs.add(
+                    BinaryArscPatcher.XmlEntrySpec(
+                        entryName = "device_spoof_pif_settings",
+                        xmlPath = "res/xml/device_spoof_pif_settings.xml"
+                    )
+                )
             }
-
             if (includeNotifUi) {
-                val notifXmlPath = "res/xml/cn_notif_fix_settings.xml"
-                val notifDoc = buildNotifSettingsDoc(pkg)
-                putBinaryEntry(apkModule, notifXmlPath, notifDoc.toBinaryBytes())
-                val entry = pkg.getOrCreate("", "xml", "cn_notif_fix_settings")
-                entry.setValueAsString(notifXmlPath)
-                logger.log("[+] Registered $notifXmlPath (id=0x${entry.resourceId.toString(16)})")
+                xmlSpecs.add(
+                    BinaryArscPatcher.XmlEntrySpec(
+                        entryName = "cn_notif_fix_settings",
+                        xmlPath = "res/xml/cn_notif_fix_settings.xml"
+                    )
+                )
+            }
 
-                val nsbPath = "res/xml/notification_status_bar_settings.xml"
-                val nsbDoc = apkModule.loadResXmlDocument(nsbPath)
-                    ?: error("Could not load $nsbPath from Settings.apk")
-                val nsbRoot = nsbDoc.documentElement
-                if (!elementHasKey(nsbRoot, "cn_notif_fix_settings")) {
-                    var targetParent: ResXmlElement = nsbRoot
-                    var insertIdx = 0
-                    for (anchorKey in listOf("ai_notification_settings", "notification_style_settings", "notification_managing")) {
-                        val anchorEl = findElementByKey(nsbRoot, anchorKey)
-                        if (anchorEl != null) {
-                            val parent = anchorEl.parentElement ?: nsbRoot
-                            targetParent = parent
-                            val idx = parent.indexOf(anchorEl)
-                            insertIdx = if (idx >= 0) idx + 1 else parent.elementsCount
-                            break
-                        }
-                    }
-                    val prefEl = targetParent.newElementAt(insertIdx, "Preference")
-                    prefEl.getOrCreateAndroidAttribute("title", ATTR_TITLE).setValueAsString("CN notification fix")
-                    prefEl.getOrCreateAndroidAttribute("key", ATTR_KEY).setValueAsString("cn_notif_fix_settings")
-                    prefEl.getOrCreateAndroidAttribute("summary", ATTR_SUMMARY)
-                        .setValueAsString("Keep GMS/FCM push active and bypass CN background restrictions")
-                    prefEl.getOrCreateAndroidAttribute("fragment", ATTR_FRAGMENT)
-                        .setValueAsString("com.android.settings.notiffix.NotifFixSettingsFragment")
-                    putBinaryEntry(apkModule, nsbPath, nsbDoc.toBinaryBytes())
-                    logger.log("[+] Added 'CN notification fix' entry to $nsbPath")
+            ZipFile(settingsIn).use { zf ->
+                extractEntryToFile(zf, "resources.arsc", origArsc)
+                val arscResult = BinaryArscPatcher.patch(origArsc, patchedArsc, xmlSpecs)
+                origArsc.delete()
+
+                val showRightArrowId = arscResult.showRightArrowId
+                logger.log(
+                    "[*] Loaded Settings.apk package=${arscResult.packageName} " +
+                        "(showRightArrow=0x${showRightArrowId.toString(16)}, arscModified=${arscResult.modified})"
+                )
+
+                if (arscResult.modified) {
+                    replacements["resources.arsc"] = ZipAligner.EntrySource.FileRef(patchedArsc, stored = true)
                 }
 
-                val dexBytes = context.assets.open("payload/notif/notif_settings_ui.dex").use { it.readBytes() }
-                val dexName = findNextDexNameFromZipMap(apkModule, "Lcom/android/settings/notiffix/NotifFixSettingsFragment;")
-                putBinaryEntry(apkModule, dexName, dexBytes)
-                logger.log("[+] Injected NotifFixSettingsFragment into $dexName (${dexBytes.size} bytes)")
+                if (includeSpoofUi) {
+                    val spoofXmlPath = "res/xml/device_spoof_pif_settings.xml"
+                    val spoofDoc = buildSpoofSettingsDoc(null, showRightArrowId, includeFlagSecure)
+                    replacements[spoofXmlPath] = ZipAligner.EntrySource.Bytes(spoofDoc.toBinaryBytes(), stored = false)
+                    val resId = arscResult.xmlResourceIds["device_spoof_pif_settings"] ?: 0
+                    logger.log("[+] Registered $spoofXmlPath (id=0x${resId.toString(16)}, flag_secure=$includeFlagSecure)")
+
+                    val opsPath = "res/xml/other_personal_settings.xml"
+                    val opsDoc = loadBinaryXmlEntry(zf, opsPath)
+                    val opsRoot = opsDoc.documentElement
+                    if (!elementHasKey(opsRoot, "device_spoof_pif_settings")) {
+                        val settingsPrefix = if (showRightArrowId != 0) {
+                            opsRoot.getOrCreateNamespace(RES_AUTO_NS, "settings").prefix
+                        } else {
+                            null
+                        }
+                        val targetParent = findElementByKey(opsRoot, "special_feature_category") ?: opsRoot
+                        val prefEl = targetParent.newElementAt(0, PREF_CLS)
+                        prefEl.getOrCreateAndroidAttribute("title", ATTR_TITLE).setValueAsString("Spoofing & integrity")
+                        prefEl.getOrCreateAndroidAttribute("key", ATTR_KEY).setValueAsString("device_spoof_pif_settings")
+                        prefEl.getOrCreateAndroidAttribute("summary", ATTR_SUMMARY)
+                            .setValueAsString("Manage device profiles, Play Integrity certification, and app spoofing")
+                        prefEl.getOrCreateAndroidAttribute("fragment", ATTR_FRAGMENT)
+                            .setValueAsString("com.android.settings.spoof.SpoofSettingsFragment")
+                        if (showRightArrowId != 0 && settingsPrefix != null) {
+                            prefEl.getOrCreateAttribute(RES_AUTO_NS, settingsPrefix, "showRightArrow", showRightArrowId)
+                                .setValueAsBoolean(true)
+                        }
+                        replacements[opsPath] = ZipAligner.EntrySource.Bytes(opsDoc.toBinaryBytes(), stored = false)
+                        logger.log("[+] Added 'Spoofing & integrity' entry to $opsPath")
+                    }
+
+                    val dexBytes = context.assets.open("payload/spoof/spoof_settings_ui.dex").use { it.readBytes() }
+                    val dexName = findNextDexNameFromZip(
+                        zf,
+                        "Lcom/android/settings/spoof/SpoofSettingsFragment;",
+                        reservedDexNames
+                    )
+                    replacements[dexName] = ZipAligner.EntrySource.Bytes(dexBytes, stored = true)
+                    logger.log("[+] Injected SpoofSettingsFragment into $dexName (${dexBytes.size} bytes)")
+                }
+
+                if (includeNotifUi) {
+                    val notifXmlPath = "res/xml/cn_notif_fix_settings.xml"
+                    val notifDoc = buildNotifSettingsDoc(null)
+                    replacements[notifXmlPath] = ZipAligner.EntrySource.Bytes(notifDoc.toBinaryBytes(), stored = false)
+                    val resId = arscResult.xmlResourceIds["cn_notif_fix_settings"] ?: 0
+                    logger.log("[+] Registered $notifXmlPath (id=0x${resId.toString(16)})")
+
+                    val nsbPath = "res/xml/notification_status_bar_settings.xml"
+                    val nsbDoc = loadBinaryXmlEntry(zf, nsbPath)
+                    val nsbRoot = nsbDoc.documentElement
+                    if (!elementHasKey(nsbRoot, "cn_notif_fix_settings")) {
+                        var targetParent: ResXmlElement = nsbRoot
+                        var insertIdx = 0
+                        for (anchorKey in listOf("ai_notification_settings", "notification_style_settings", "notification_managing")) {
+                            val anchorEl = findElementByKey(nsbRoot, anchorKey)
+                            if (anchorEl != null) {
+                                val parent = anchorEl.parentElement ?: nsbRoot
+                                targetParent = parent
+                                val idx = parent.indexOf(anchorEl)
+                                insertIdx = if (idx >= 0) idx + 1 else parent.elementsCount
+                                break
+                            }
+                        }
+                        val prefEl = targetParent.newElementAt(insertIdx, "Preference")
+                        prefEl.getOrCreateAndroidAttribute("title", ATTR_TITLE).setValueAsString("CN notification fix")
+                        prefEl.getOrCreateAndroidAttribute("key", ATTR_KEY).setValueAsString("cn_notif_fix_settings")
+                        prefEl.getOrCreateAndroidAttribute("summary", ATTR_SUMMARY)
+                            .setValueAsString("Keep GMS/FCM push active and bypass CN background restrictions")
+                        prefEl.getOrCreateAndroidAttribute("fragment", ATTR_FRAGMENT)
+                            .setValueAsString("com.android.settings.notiffix.NotifFixSettingsFragment")
+                        replacements[nsbPath] = ZipAligner.EntrySource.Bytes(nsbDoc.toBinaryBytes(), stored = false)
+                        logger.log("[+] Added 'CN notification fix' entry to $nsbPath")
+                    }
+
+                    val dexBytes = context.assets.open("payload/notif/notif_settings_ui.dex").use { it.readBytes() }
+                    val dexName = findNextDexNameFromZip(
+                        zf,
+                        "Lcom/android/settings/notiffix/NotifFixSettingsFragment;",
+                        reservedDexNames
+                    )
+                    replacements[dexName] = ZipAligner.EntrySource.Bytes(dexBytes, stored = true)
+                    logger.log("[+] Injected NotifFixSettingsFragment into $dexName (${dexBytes.size} bytes)")
+                }
             }
 
-            apkModule.refreshTable()?.let { warn ->
-                logger.log("[i] ARSCLib refreshTable notice: $warn")
-            }
-
-            logger.log("[*] Writing modified Settings.apk...")
-            apkModule.writeApk(unaligned)
+            logger.log("[*] Streaming & aligning modified Settings.apk (${replacements.size} entries updated)...")
+            ZipAligner.patchAndAlign(settingsIn, settingsOut, replacements, defaultAlign = 4, pageAlignSo = true)
+            logger.log("[*] Verifying Settings.apk...")
+            ZipAligner.verifyZip(settingsOut)
+            logger.log("[+] Generated Settings.apk (SHA-256: ${SmaliPatchUtils.sha256File(settingsOut).take(16)}...)")
         } finally {
-            apkModule.close()
+            settingsWork.deleteRecursively()
         }
-
-        logger.log("[*] Zipaligning & verifying Settings.apk...")
-        ZipAligner.align(unaligned, settingsOut, defaultAlign = 4, pageAlignSo = true)
-        ZipAligner.verifyZip(settingsOut)
-        settingsWork.deleteRecursively()
-        logger.log("[+] Generated Settings.apk (SHA-256: ${SmaliPatchUtils.sha256File(settingsOut).take(16)}...)")
     }
 }

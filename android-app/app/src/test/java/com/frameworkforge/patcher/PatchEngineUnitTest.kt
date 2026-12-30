@@ -1,5 +1,6 @@
 package com.frameworkforge.patcher
 
+import com.frameworkforge.patcher.engine.BinaryArscPatcher
 import com.frameworkforge.patcher.engine.ModuleExporter
 import com.frameworkforge.patcher.engine.SettingsPatcher
 import com.frameworkforge.patcher.engine.SmaliPatchUtils
@@ -7,6 +8,7 @@ import com.frameworkforge.patcher.engine.TwrpExporter
 import com.frameworkforge.patcher.engine.ZipAligner
 import com.frameworkforge.patcher.model.AttestationMode
 import com.frameworkforge.patcher.model.PatchConfig
+import com.reandroid.arsc.chunk.TableBlock
 import com.reandroid.arsc.chunk.xml.ResXmlDocument
 import com.reandroid.arsc.chunk.xml.ResXmlElement
 import org.junit.Assert.assertEquals
@@ -20,6 +22,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 class PatchEngineUnitTest {
@@ -223,6 +226,147 @@ class PatchEngineUnitTest {
         assertTrue(keysNotif.contains("persist.sys.notiffix.enable"))
         assertTrue(keysNotif.contains("persist.sys.notiffix.keep_gms"))
         assertTrue(keysNotif.contains("notiffix_apply_now"))
+    }
+
+    @Test
+    fun testBinaryArscPatcherRoundTripWithArscLib() {
+        val tmpDir = kotlin.io.path.createTempDirectory("ff_arsc_test").toFile()
+        try {
+            val origArsc = File(tmpDir, "orig.arsc")
+            val patchedArsc = File(tmpDir, "patched.arsc")
+            val repatchedArsc = File(tmpDir, "repatched.arsc")
+
+            val table = TableBlock()
+            table.stringPool.setUtf8(true)
+            // Ensure styleCount > 0 in global StringPool so styled-pool streaming path is exercised
+            table.stringPool.getOrCreateStyled("<b>Hello</b> world")
+
+            val pkg = table.newPackage(0x7f, "com.android.settings")
+            val showRightArrow = pkg.getOrCreate("", "attr", "showRightArrow")
+            val expectedShowRightArrowId = showRightArrow.resourceId
+            val existingXml = pkg.getOrCreate("", "xml", "other_personal_settings")
+            existingXml.setValueAsString("res/xml/other_personal_settings.xml")
+            table.refreshFull()
+            table.writeBytes(origArsc)
+
+            val specs = listOf(
+                BinaryArscPatcher.XmlEntrySpec("device_spoof_pif_settings", "res/xml/device_spoof_pif_settings.xml"),
+                BinaryArscPatcher.XmlEntrySpec("cn_notif_fix_settings", "res/xml/cn_notif_fix_settings.xml")
+            )
+            val res1 = BinaryArscPatcher.patch(origArsc, patchedArsc, specs)
+            assertTrue("First patch must modify resources.arsc", res1.modified)
+            assertEquals("com.android.settings", res1.packageName)
+            assertEquals(expectedShowRightArrowId, res1.showRightArrowId)
+            assertEquals(2, res1.xmlResourceIds.size)
+
+            val parsed = TableBlock()
+            parsed.readBytes(patchedArsc)
+            val parsedPkg = parsed.getPackages(0x7f).next()
+            assertEquals(
+                "res/xml/other_personal_settings.xml",
+                parsedPkg.getEntry("", "xml", "other_personal_settings")?.getResValue()?.valueAsString
+            )
+            assertEquals(
+                "res/xml/device_spoof_pif_settings.xml",
+                parsedPkg.getEntry("", "xml", "device_spoof_pif_settings")?.getResValue()?.valueAsString
+            )
+            assertEquals(
+                "res/xml/cn_notif_fix_settings.xml",
+                parsedPkg.getEntry("", "xml", "cn_notif_fix_settings")?.getResValue()?.valueAsString
+            )
+            assertEquals(
+                res1.xmlResourceIds["device_spoof_pif_settings"],
+                parsedPkg.getEntry("", "xml", "device_spoof_pif_settings")?.resourceId
+            )
+            assertEquals(
+                res1.xmlResourceIds["cn_notif_fix_settings"],
+                parsedPkg.getEntry("", "xml", "cn_notif_fix_settings")?.resourceId
+            )
+
+            // Idempotency check
+            val res2 = BinaryArscPatcher.patch(patchedArsc, repatchedArsc, specs)
+            assertFalse("Second patch must be idempotent", res2.modified)
+            assertEquals(res1.xmlResourceIds, res2.xmlResourceIds)
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testZipAlignerPatchAndAlign() {
+        val tmpDir = kotlin.io.path.createTempDirectory("ff_zip_patch_test").toFile()
+        try {
+            val origApk = File(tmpDir, "orig.apk")
+            val outApk = File(tmpDir, "out.apk")
+            val newArscFile = File(tmpDir, "resources_patched.arsc").apply {
+                writeBytes(ByteArray(12345) { (it % 251).toByte() })
+            }
+            val origXmlBytes = "<PreferenceScreen/>".toByteArray(Charsets.UTF_8)
+            val newXmlBytes = "<PreferenceScreen title=\"patched\"/>".toByteArray(Charsets.UTF_8)
+            val keepBytes = ByteArray(2048) { (it xor 0x5A).toByte() }
+            val soBytes = ByteArray(1024) { 0x7F.toByte() }
+            val dex2Bytes = ByteArray(512) { 0x64.toByte() }
+
+            ZipOutputStream(origApk.outputStream()).use { zos ->
+                fun writeStored(name: String, data: ByteArray) {
+                    val crc = CRC32().apply { update(data) }.value
+                    val e = ZipEntry(name).apply {
+                        method = ZipEntry.STORED
+                        size = data.size.toLong()
+                        compressedSize = data.size.toLong()
+                        this.crc = crc
+                    }
+                    zos.putNextEntry(e)
+                    zos.write(data)
+                    zos.closeEntry()
+                }
+                writeStored("resources.arsc", ByteArray(400) { 0x01 })
+                writeStored("classes.dex", keepBytes)
+                writeStored("lib/arm64-v8a/libtest.so", soBytes)
+                zos.putNextEntry(ZipEntry("res/xml/other.xml"))
+                zos.write(origXmlBytes)
+                zos.closeEntry()
+            }
+
+            val replacements = linkedMapOf<String, ZipAligner.EntrySource>(
+                "resources.arsc" to ZipAligner.EntrySource.FileRef(newArscFile, stored = true),
+                "res/xml/other.xml" to ZipAligner.EntrySource.Bytes(newXmlBytes, stored = false),
+                "classes2.dex" to ZipAligner.EntrySource.Bytes(dex2Bytes, stored = true)
+            )
+            ZipAligner.patchAndAlign(origApk, outApk, replacements, defaultAlign = 4, pageAlignSo = true)
+            ZipAligner.verifyZip(outApk)
+
+            // Check alignment in local headers
+            val raw = outApk.readBytes()
+            val bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+            var off = 0
+            while (bb.getInt(off) == 0x04034b50) {
+                val method = bb.getShort(off + 8).toInt()
+                val compSize = bb.getInt(off + 18)
+                val nameLen = bb.getShort(off + 26).toInt()
+                val extraLen = bb.getShort(off + 28).toInt()
+                val name = String(raw, off + 30, nameLen)
+                val dataOff = off + 30 + nameLen + extraLen
+                if (method == ZipEntry.STORED && (name == "resources.arsc" || name == "classes.dex" || name == "classes2.dex")) {
+                    assertEquals("$name must be 4-byte aligned", 0, dataOff % 4)
+                }
+                if (method == ZipEntry.STORED && name.endsWith(".so")) {
+                    assertEquals("$name must be 4096-byte aligned", 0, dataOff % 4096)
+                }
+                off = dataOff + compSize
+            }
+
+            // Check exact contents
+            ZipFile(outApk).use { zf ->
+                assertTrue(zf.getInputStream(zf.getEntry("resources.arsc")).readBytes().contentEquals(newArscFile.readBytes()))
+                assertTrue(zf.getInputStream(zf.getEntry("classes.dex")).readBytes().contentEquals(keepBytes))
+                assertTrue(zf.getInputStream(zf.getEntry("lib/arm64-v8a/libtest.so")).readBytes().contentEquals(soBytes))
+                assertTrue(zf.getInputStream(zf.getEntry("res/xml/other.xml")).readBytes().contentEquals(newXmlBytes))
+                assertTrue(zf.getInputStream(zf.getEntry("classes2.dex")).readBytes().contentEquals(dex2Bytes))
+            }
+        } finally {
+            tmpDir.deleteRecursively()
+        }
     }
 
     @Test

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FrameworkForge Patcher</string>
-    <string name="app_subtitle">HyperOS 4 / Android 17 Standalone Patcher (v2.1.3)</string>
+    <string name="app_subtitle">HyperOS / Android Standalone Patcher v2.1.3</string>
     <string name="notif_channel_name">Patching Progress</string>
     <string name="notif_channel_desc">Menampilkan progres proses patching FrameworkForge</string>
     <string name="section_patches">1. Pilih Jenis Patch</string>

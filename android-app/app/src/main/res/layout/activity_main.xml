@@ -11,15 +11,19 @@
         android:layout_height="wrap_content"
         android:background="@color/ff_primary"
         android:elevation="4dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="10dp"
         app:subtitle="@string/app_subtitle"
         app:subtitleTextColor="#DCEBFF"
         app:title="@string/app_name"
         app:titleTextColor="#FFFFFF" />
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipToPadding="false"
         android:fillViewport="true">
 
         <LinearLayout
